@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: secome
+
+  # 프로파일을 지정하지 않고 실행하면 local 로 동작한다.
+  profiles:
+    default: local
+
+  # 루트의 .env 를 프로퍼티로 읽어들인다. optional 이라 파일이 없어도 부팅된다.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:./.env[.properties]
+
+  jpa:
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
