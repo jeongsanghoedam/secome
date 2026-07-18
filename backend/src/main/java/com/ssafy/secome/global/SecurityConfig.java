@@ -1,6 +1,9 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.auth.infrastructure.JwtProvider;
+import com.ssafy.secome.auth.infrastructure.OAuth2FailureHandler;
+import com.ssafy.secome.auth.infrastructure.OAuth2SuccessHandler;
+import com.ssafy.secome.auth.infrastructure.OAuth2UserService;
 import com.ssafy.secome.auth.presentation.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
@@ -28,7 +31,13 @@ public class SecurityConfig {
     private List<String> allowedOrigins;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtProvider jwtProvider) throws Exception {
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            JwtProvider jwtProvider,
+            OAuth2UserService oAuth2UserService,
+            OAuth2SuccessHandler oAuth2SuccessHandler,
+            OAuth2FailureHandler oAuth2FailureHandler
+    ) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
@@ -43,8 +52,9 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2
-                        .userInfoEndpoint(u -> u.userService())
-                        .successHandler()
+                        .userInfoEndpoint(u -> u.userService(oAuth2UserService))
+                        .successHandler(oAuth2SuccessHandler)
+                        .failureHandler(oAuth2FailureHandler)
                 )
                 .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
 
