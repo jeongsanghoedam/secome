@@ -15,6 +15,23 @@ spring:
   jpa:
     open-in-view: false
 
+  # 시크릿과 환경별로 갈리는 값은 프로파일 쪽에 둔다. 여기는 어디서나 같은 값만.
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            # openid 를 빼는 게 핵심이다. scope 에 openid 가 있으면 Spring 이 OIDC 흐름을 타서
+            # OidcUserService 를 호출하고, 우리가 만든 OAuth2UserService 는 실행되지 않는다.
+            scope:
+              - profile
+              - email
+
+jwt:
+  # 단위는 밀리초.
+  access-token-expiry: ${JWT_ACCESS_TOKEN_EXPIRY:1800000}      # 30분
+  refresh-token-expiry: ${JWT_REFRESH_TOKEN_EXPIRY:1209600000} # 14일
+
 management:
   endpoints:
     web:

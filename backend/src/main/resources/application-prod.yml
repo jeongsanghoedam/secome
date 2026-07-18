@@ -12,6 +12,24 @@ spring:
       # 실사용 데이터가 쌓이기 시작하면 validate 로 바꾸고 Flyway 를 도입한다. (README 참고)
       ddl-auto: update
 
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+
+jwt:
+  secret: ${JWT_SECRET}
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+frontend:
+  redirect-url: ${FRONTEND_REDIRECT_URL}
+  failure-url: ${FRONTEND_FAILURE_URL}
+
 management:
   endpoint:
     health:
