@@ -20,7 +20,7 @@ cd backend && ./gradlew bootRun
 확인:
 
 ```bash
-curl localhost:8080/actuator/health
+curl localhost:8080/api/actuator/health
 # {"status":"UP","components":{"db":{"status":"UP", ...
 ```
 
