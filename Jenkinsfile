@@ -1,0 +1,100 @@
+// secome CI/CD 파이프라인.
+// 빌드·테스트는 모든 브랜치에서, 배포는 main 에서만 돈다.
+// 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
+pipeline {
+    agent any
+
+    options {
+        // 빌드 이력이 무한정 쌓이면 Jenkins 디스크가 찬다.
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        // 무언가 매달려 있을 때 executor 를 영원히 점유하지 않게 한다.
+        timeout(time: 20, unit: 'MINUTES')
+        // 콘솔 로그에 타임스탬프. 어느 스테이지가 느린지 바로 보인다.
+        timestamps()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                // Multibranch Pipeline 이 트리거한 그 브랜치를 그대로 가져온다.
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                // Gradle 프로젝트는 backend/ 아래에 있다. 루트에서 gradlew 를 찾으면 실패한다.
+                dir('backend') {
+                    // clean 은 일부러 넣지 않는다 — 증분 빌드가 훨씬 빠르고,
+                    // 캐시가 꼬이면 Jenkins UI 에서 "Workspace Wipe Out" 하면 된다.
+                    sh './gradlew --no-daemon assemble'
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir('backend') {
+                    // src/test/resources/application.yml 이 H2 를 쓰므로
+                    // 이 서버에 MySQL 이 없어도 된다.
+                    sh './gradlew --no-daemon test'
+                }
+            }
+            post {
+                // 테스트가 실패해도 리포트는 남겨야 원인을 본다. always 인 이유.
+                always {
+                    junit testResults: 'backend/build/test-results/test/*.xml',
+                          allowEmptyResults: true
+                }
+            }
+        }
+
+        stage('Deploy') {
+            // main 에서만 배포한다. 이 조건이 핵심 안전장치다 —
+            // 이 파이프라인은 docker.sock 을 쥐고 있어서 호스트에 대해 사실상 root 다.
+            when { branch 'main' }
+            steps {
+                withCredentials([file(credentialsId: 'secome-prod-env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp "$ENV_FILE" .env
+                        docker compose -p secome -f docker-compose.prod.yml up -d --build
+                    '''
+                }
+
+                // 컨테이너가 "떴다"와 "동작한다"는 다르다. 환경변수가 하나라도 비면
+                // prod 프로파일은 부팅에 실패하는데 up -d 는 그걸 성공으로 본다.
+                sh '''
+                    for i in $(seq 1 30); do
+                        status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
+                        echo "[$i/30] health: $status"
+                        if [ "$status" = "healthy" ]; then echo "배포 성공"; exit 0; fi
+                        if [ "$status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-api; exit 1
+                        fi
+                        sleep 5
+                    done
+                    echo "타임아웃 — 앱이 healthy 가 되지 않았다"
+                    docker logs --tail 80 secome-api
+                    exit 1
+                '''
+            }
+            post {
+                always { sh 'rm -f .env' }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "✅ ${env.BRANCH_NAME} #${env.BUILD_NUMBER} 통과"
+        }
+        failure {
+            echo "❌ ${env.BRANCH_NAME} #${env.BUILD_NUMBER} 실패 — 콘솔 로그 확인"
+        }
+        cleanup {
+            // 다음 빌드를 위해 workspace 를 비운다.
+            // 배포 스테이지에서 .env 를 다루게 되면 이 정리가 특히 중요해진다.
+            cleanWs()
+        }
+    }
+}
