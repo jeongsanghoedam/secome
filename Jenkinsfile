@@ -27,7 +27,10 @@ pipeline {
                 dir('backend') {
                     // clean 은 일부러 넣지 않는다 — 증분 빌드가 훨씬 빠르고,
                     // 캐시가 꼬이면 Jenkins UI 에서 "Workspace Wipe Out" 하면 된다.
-                    sh './gradlew --no-daemon assemble'
+                    //
+                    // assemble 이 아니라 bootJar 인 이유: Deploy 가 쓰는 산출물이
+                    // 부트 jar 하나뿐이라 만들려는 대상을 명시한다.
+                    sh './gradlew --no-daemon bootJar'
                 }
             }
         }
