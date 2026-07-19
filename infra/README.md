@@ -1,0 +1,202 @@
+# secome 인프라 구성
+
+한 대의 EC2 위에 Caddy(호스트) + Docker 컨테이너들이 올라가 있다.
+외부에 열린 포트는 80/443/22 뿐이고, 모든 HTTP 트래픽은 Caddy 가 경로로 갈라 준다.
+
+Jenkins 컨테이너 자체의 운영(빌드·실행 옵션)은 [`jenkins/README.md`](./jenkins/README.md) 참고.
+
+## 전체 그림
+
+```mermaid
+graph TB
+    subgraph 외부
+        U[사용자 / 브라우저]
+        GH[GitHub]
+        GO[Google OAuth]
+    end
+
+    subgraph EC2["EC2 · i15e105.p.ssafy.io"]
+        C[Caddy · :80 :443<br/>systemd]
+
+        subgraph D[Docker]
+            J[jenkins<br/>:8080 in container]
+            A[secome-api<br/>:8080 in container]
+            M[secome-mysql<br/>:3306, 호스트 노출 없음]
+        end
+    end
+
+    U -->|https /api/*| C
+    U -->|https /jenkins/*| C
+    GH -->|webhook POST| C
+    C -->|127.0.0.1:8080| J
+    C -->|127.0.0.1:8081| A
+    A -->|compose 네트워크 mysql:3306| M
+    J -->|docker.sock| D
+    A -.->|OAuth| GO
+```
+
+## 도메인 · 경로 매핑
+
+도메인은 SSAFY 가 발급한 **`i15e105.p.ssafy.io`** 하나뿐이다.
+서브도메인을 못 쓰므로 경로(prefix)로 서비스를 가른다. TLS 인증서는 Caddy 가 자동 발급·갱신한다.
+
+| 경로 | 프록시 대상 | 실제 서비스 | prefix 처리 |
+|---|---|---|---|
+| `/api*` | `127.0.0.1:8081` | Spring Boot | **떼지 않음** |
+| `/jenkins*` | `127.0.0.1:8080` | Jenkins | **떼지 않음** |
+| `/` | — | 현재 `/jenkins/` 로 리다이렉트 (임시) | — |
+
+### prefix 를 떼지 않는 이유
+
+Caddy 의 `reverse_proxy /api*` 는 경로를 그대로 넘긴다. 받는 쪽이 자기 prefix 를 알고 있기 때문이다.
+
+- Spring: `server.servlet.context-path: /api` (`application.yml`)
+- Jenkins: `JENKINS_OPTS=--prefix=/jenkins` (컨테이너 실행 옵션)
+
+`handle_path` 로 바꾸면 Caddy 가 prefix 를 잘라 버려서 양쪽 다 깨진다.
+과거에 이 불일치로 GitHub webhook 이 403(`No valid crumb`)을 맞은 적이 있다.
+
+특히 OAuth 콜백(`/api/login/oauth2/code/google`)은 Spring Security 가 앱 루트 기준으로 고정 생성하므로,
+앱이 context-path 를 아는 방식이어야 경로가 어긋나지 않는다.
+
+### `/` 는 아직 정리되지 않았다
+
+`redir / /jenkins/` 는 Jenkins 만 있던 시절의 흔적이다.
+서비스 도메인 루트가 CI 서버를 보여주는 건 맞지 않으므로, 프론트엔드 배포 시 아래로 교체한다.
+
+```caddyfile
+handle {
+    root * /srv/secome-web
+    try_files {path} /index.html   # SPA 라우팅용
+    file_server
+}
+```
+
+## 포트
+
+| 포트 | 바인딩 | 용도 | 외부 노출 |
+|---|---|---|---|
+| 80, 443 | `*` | Caddy (HTTP/HTTPS) | ✅ 의도됨 |
+| 22 | `0.0.0.0` | SSH | ✅ 의도됨 |
+| 8080 | `127.0.0.1` | Jenkins | ❌ Caddy 경유만 |
+| 8081 | `127.0.0.1` | Spring Boot | ❌ Caddy 경유만 |
+| 3306 | 없음 | MySQL | ❌ compose 네트워크 전용 |
+| 50000 | `0.0.0.0` | Jenkins 에이전트(JNLP) | ⚠️ **불필요하게 열림** — 아래 참고 |
+| 2019 | `127.0.0.1` | Caddy admin API | ❌ |
+| 29418, 8988, 8989 | `*` | 이 인스턴스에 원래 있던 프로세스(java/httpd). secome 과 무관 | ⚠️ 미확인 |
+
+### 앱이 8081 인 이유
+
+8080 은 Jenkins 가 이미 쓰고 있다. 같은 포트를 쓰면 컨테이너가 기동에 실패한다.
+컨테이너 **내부**는 양쪽 다 8080 이고, 호스트 쪽만 8081 로 뺐다.
+
+### 50000 은 닫아야 한다
+
+Jenkins 에이전트용 포트인데, 지금은 별도 에이전트 없이 컨트롤러에서 직접 빌드하므로 쓰이지 않는다.
+원래 컨테이너에는 이 바인딩이 없었고, 컨테이너를 재생성하는 과정에서 잘못 추가됐다.
+다음 재생성 때 `-p 50000:50000` 을 빼면 된다.
+
+## 컨테이너
+
+| 이름 | 이미지 | 포트(호스트:컨테이너) | 영속 데이터 |
+|---|---|---|---|
+| `jenkins` | `jenkins-with-docker:2.568.1` (자체 빌드) | `127.0.0.1:8080:8080` | bind: `/home/ubuntu/jenkins-data` |
+| `secome-api` | `secome-api:latest` (`backend/Dockerfile`) | `127.0.0.1:8081:8080` | 없음 (무상태) |
+| `secome-mysql` | `mysql:8.4` | 없음 | volume: `mysql-data` |
+
+`secome-api` 와 `secome-mysql` 은 `docker-compose.prod.yml` 로 함께 뜨며,
+compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `mysql` 로 찾는다.
+
+Jenkins 컨테이너에는 `/var/run/docker.sock` 이 마운트돼 있다. 배포에 필요하지만,
+파이프라인이 호스트에 대해 사실상 root 권한을 갖는다는 뜻이기도 하다.
+그래서 배포 스테이지에 `when { branch 'main' }` 이 걸려 있다.
+
+## CI/CD 흐름
+
+```mermaid
+sequenceDiagram
+    participant Dev as 개발자
+    participant GH as GitHub
+    participant J as Jenkins
+    participant D as Docker(호스트)
+
+    Dev->>GH: git push
+    GH->>J: webhook POST /jenkins/github-webhook/
+    J->>GH: 레포 clone (github-pat)
+    J->>J: Build (gradlew assemble)
+    J->>J: Test (gradlew test, H2)
+    alt 브랜치가 main
+        J->>J: 크리덴셜 secome-prod-env → workspace/.env
+        J->>D: docker compose -p secome up -d --build
+        D->>D: mysql 기동 → healthy 대기 → app 기동
+        J->>D: health 상태 polling (최대 150초)
+        J->>J: .env 삭제
+    else 그 외 브랜치
+        J-->>J: Deploy 스킵 (when 조건)
+    end
+    J->>GH: 빌드 상태 보고
+```
+
+파이프라인 정의는 레포 루트의 `Jenkinsfile` 이다. Jenkins 는 빌드마다 GitHub 에서 새로 clone 해
+그 안의 Jenkinsfile 을 읽는다 — 서버에 따로 올려 두는 파일이 아니다.
+
+Multibranch Pipeline 이라 Jenkinsfile 이 있는 브랜치만 빌드 대상이 된다.
+
+## 환경변수가 흐르는 경로
+
+```
+Jenkins 크리덴셜 (secome-prod-env, Secret file)
+  └─ 배포 시 workspace/.env 로 복사 (withCredentials 블록 안에서만)
+      └─ docker-compose.prod.yml 의 env_file: .env
+          └─ 컨테이너 환경변수
+              └─ application-prod.yml 의 ${DB_PASSWORD} 등으로 주입
+```
+
+- `application-prod.yml` 은 기본값을 주지 않는다. 값이 비면 **부팅이 실패**한다 — 설정이 빠진 채로 뜨는 사고를 막기 위함이다.
+- `docker-compose.prod.yml` 도 `${DB_PASSWORD:?}` 가드를 걸어 둬서, 값이 없으면 compose 단계에서 먼저 멈춘다.
+- `DB_HOST`/`DB_PORT`/`SPRING_PROFILES_ACTIVE` 는 compose 의 `environment:` 가 덮어쓴다.
+  크리덴셜 `.env` 에 `DB_HOST=localhost` 가 남아 있어도 컨테이너에서는 `mysql` 이 된다.
+- 배포가 끝나면 workspace 의 `.env` 는 삭제되고, `cleanWs()` 로 workspace 자체도 비워진다.
+
+로컬 개발은 같은 메커니즘을 쓴다. 루트의 `.env` 를 `spring.config.import` 로 읽으며,
+`application-local.yml` 에 기본값이 다 있어서 `.env` 없이도 부팅된다.
+
+### 필요한 키
+
+`.env.example` 이 원본이다. 운영 크리덴셜에는 아래가 모두 채워져 있어야 한다.
+
+```
+DB_ROOT_PASSWORD  DB_NAME  DB_USERNAME  DB_PASSWORD
+GOOGLE_CLIENT_ID  GOOGLE_CLIENT_SECRET
+JWT_SECRET
+CORS_ALLOWED_ORIGINS
+FRONTEND_REDIRECT_URL  FRONTEND_FAILURE_URL
+```
+
+## 외부 서비스에 등록해야 하는 값
+
+| 대상 | 값 |
+|---|---|
+| GitHub webhook Payload URL | `https://i15e105.p.ssafy.io/jenkins/github-webhook/` (끝 슬래시 필수) |
+| Jenkins URL 설정 | `https://i15e105.p.ssafy.io/jenkins/` |
+| Google 승인된 리디렉션 URI (운영) | `https://i15e105.p.ssafy.io/api/login/oauth2/code/google` |
+| Google 승인된 리디렉션 URI (로컬) | `http://localhost:8080/api/login/oauth2/code/google` |
+
+## 배포 성공 판정
+
+`docker compose up -d` 는 컨테이너가 뜨기만 하면 성공으로 본다.
+환경변수 하나가 비어 앱이 부팅에 실패해도 마찬가지다.
+
+그래서 컨테이너에 healthcheck 를 걸고(`/api/actuator/health`),
+Jenkins 는 `docker inspect` 로 그 상태가 `healthy` 가 될 때까지 기다린다(최대 150초).
+
+`/actuator/health` 는 `SecurityConfig` 에서 `permitAll` 이다. 인증을 걸면 헬스체크가 401 을 받아
+앱이 정상인데도 배포가 실패로 판정된다. 상세 정보는 `application-prod.yml` 의 `show-details: never` 로 감춘다.
+
+## 아직 정리되지 않은 것
+
+- `/` 루트에 프론트엔드 배치 (현재는 Jenkins 로 리다이렉트)
+- 50000 포트 바인딩 제거
+- 프론트엔드 빌드·배포 파이프라인
+- `ddl-auto: update` → `validate` + Flyway 전환 (실사용 데이터가 쌓이기 전에)
+- 29418 / 8988 / 8989 에서 도는 프로세스의 정체 확인
