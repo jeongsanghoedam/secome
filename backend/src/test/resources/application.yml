@@ -1,0 +1,47 @@
+# 테스트 전용 설정. 클래스패스에서 test 가 main 보다 앞서므로 이 파일이
+# src/main/resources/application.yml 을 "대체"한다 — 병합이 아니다.
+# 그래서 컨텍스트가 뜨는 데 필요한 값을 여기 전부 다시 적어야 한다.
+spring:
+  # local 이 아닌 test 를 기본 프로파일로 둬서 application-local.yml 이 끌려오지 않게 한다.
+  # application-test.yml 은 따로 없고, 필요해지면 그때 만든다.
+  profiles:
+    default: test
+
+  # H2 인메모리. 외부 MySQL 이 없어도 되니 CI 에서 그대로 돈다.
+  datasource:
+    url: jdbc:h2:mem:secome;MODE=MySQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 테스트마다 스키마를 새로 만들고 버린다.
+      ddl-auto: create-drop
+
+  # 실제 구글 호출은 하지 않지만, registration 이 비면 OAuth2 자동설정이 실패한다.
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-client-id
+            client-secret: test-client-secret
+            # main 과 마찬가지로 openid 를 넣지 않는다. 설정 형태를 운영과 맞춰 두는 것.
+            scope:
+              - profile
+              - email
+
+jwt:
+  # HS256 이라 32바이트 이상. 테스트 전용 값이다.
+  secret: test-secret-key-for-hs256-must-be-32-bytes-or-longer
+  access-token-expiry: 1800000
+  refresh-token-expiry: 1209600000
+
+cors:
+  allowed-origins: http://localhost:3000
+
+frontend:
+  redirect-url: http://localhost:3000/oauth/callback
+  failure-url: http://localhost:3000/login?error=oauth
