@@ -1,6 +1,6 @@
-// secome CI 파이프라인.
-// 지금은 빌드/테스트까지만 한다. 배포(CD) 스테이지는 이 파이프라인이 안정적으로
-// 초록불이 된 뒤에 when { branch 'main' } 을 달아서 추가한다.
+// secome CI/CD 파이프라인.
+// 빌드·테스트는 모든 브랜치에서, 배포는 main 에서만 돈다.
+// 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
 pipeline {
     agent any
 
@@ -46,6 +46,40 @@ pipeline {
                     junit testResults: 'backend/build/test-results/test/*.xml',
                           allowEmptyResults: true
                 }
+            }
+        }
+
+        stage('Deploy') {
+            // main 에서만 배포한다. 이 조건이 핵심 안전장치다 —
+            // 이 파이프라인은 docker.sock 을 쥐고 있어서 호스트에 대해 사실상 root 다.
+            when { branch 'main' }
+            steps {
+                withCredentials([file(credentialsId: 'secome-prod-env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp "$ENV_FILE" .env
+                        docker compose -p secome -f docker-compose.prod.yml up -d --build
+                    '''
+                }
+
+                // 컨테이너가 "떴다"와 "동작한다"는 다르다. 환경변수가 하나라도 비면
+                // prod 프로파일은 부팅에 실패하는데 up -d 는 그걸 성공으로 본다.
+                sh '''
+                    for i in $(seq 1 30); do
+                        status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
+                        echo "[$i/30] health: $status"
+                        if [ "$status" = "healthy" ]; then echo "배포 성공"; exit 0; fi
+                        if [ "$status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-api; exit 1
+                        fi
+                        sleep 5
+                    done
+                    echo "타임아웃 — 앱이 healthy 가 되지 않았다"
+                    docker logs --tail 80 secome-api
+                    exit 1
+                '''
+            }
+            post {
+                always { sh 'rm -f .env' }
             }
         }
     }
