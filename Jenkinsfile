@@ -76,18 +76,27 @@ pipeline {
 
                 // 컨테이너가 "떴다"와 "동작한다"는 다르다. 환경변수가 하나라도 비면
                 // prod 프로파일은 부팅에 실패하는데 up -d 는 그걸 성공으로 본다.
+                // secome-web 도 같이 확인한다 — frontend 만 크래시 나도 SUCCESS 로
+                // 판정되던 문제를 막기 위함.
                 sh '''
                     for i in $(seq 1 30); do
-                        status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
-                        echo "[$i/30] health: $status"
-                        if [ "$status" = "healthy" ]; then echo "배포 성공"; exit 0; fi
-                        if [ "$status" = "unhealthy" ]; then
+                        api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
+                        web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                            echo "배포 성공"; exit 0
+                        fi
+                        if [ "$api_status" = "unhealthy" ]; then
                             docker logs --tail 80 secome-api; exit 1
+                        fi
+                        if [ "$web_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-web; exit 1
                         fi
                         sleep 5
                     done
                     echo "타임아웃 — 앱이 healthy 가 되지 않았다"
                     docker logs --tail 80 secome-api
+                    docker logs --tail 80 secome-web
                     exit 1
                 '''
             }
