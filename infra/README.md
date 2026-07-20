@@ -21,7 +21,7 @@ graph TB
         subgraph D[Docker]
             J[jenkins<br/>:8080 in container]
             A[secome-api<br/>:8080 in container]
-            M[secome-mysql<br/>:3306, 호스트 노출 없음]
+            M[secome-postgres<br/>:5432, 호스트 노출 없음]
         end
     end
 
@@ -30,7 +30,7 @@ graph TB
     GH -->|webhook POST| C
     C -->|127.0.0.1:8080| J
     C -->|127.0.0.1:8081| A
-    A -->|compose 네트워크 mysql:3306| M
+    A -->|compose 네트워크 postgres:5432| M
     J -->|docker.sock| D
     A -.->|OAuth| GO
 ```
@@ -80,7 +80,7 @@ handle {
 | 22 | `0.0.0.0` | SSH | ✅ 의도됨 |
 | 8080 | `127.0.0.1` | Jenkins | ❌ Caddy 경유만 |
 | 8081 | `127.0.0.1` | Spring Boot | ❌ Caddy 경유만 |
-| 3306 | 없음 | MySQL | ❌ compose 네트워크 전용 |
+| 5432 | 없음 | PostgreSQL | ❌ compose 네트워크 전용 |
 | 50000 | `0.0.0.0` | Jenkins 에이전트(JNLP) | ⚠️ **불필요하게 열림** — 아래 참고 |
 | 2019 | `127.0.0.1` | Caddy admin API | ❌ |
 | 29418, 8988, 8989 | `*` | 이 인스턴스에 원래 있던 프로세스(java/httpd). secome 과 무관 | ⚠️ 미확인 |
@@ -102,10 +102,10 @@ Jenkins 에이전트용 포트인데, 지금은 별도 에이전트 없이 컨�
 |---|---|---|---|
 | `jenkins` | `jenkins-with-docker:2.568.1` (자체 빌드) | `127.0.0.1:8080:8080` | bind: `/home/ubuntu/jenkins-data` |
 | `secome-api` | `secome-api:latest` (`backend/Dockerfile`) | `127.0.0.1:8081:8080` | 없음 (무상태) |
-| `secome-mysql` | `mysql:8.4` | 없음 | volume: `mysql-data` |
+| `secome-postgres` | `postgres:17` | 없음 | volume: `postgres-data` |
 
-`secome-api` 와 `secome-mysql` 은 `docker-compose.prod.yml` 로 함께 뜨며,
-compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `mysql` 로 찾는다.
+`secome-api` 와 `secome-postgres` 는 `docker-compose.prod.yml` 로 함께 뜨며,
+compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `postgres` 로 찾는다.
 
 Jenkins 컨테이너에는 `/var/run/docker.sock` 이 마운트돼 있다. 배포에 필요하지만,
 파이프라인이 호스트에 대해 사실상 root 권한을 갖는다는 뜻이기도 하다.
@@ -128,7 +128,7 @@ sequenceDiagram
     alt 브랜치가 main
         J->>J: 크리덴셜 secome-prod-env → workspace/.env
         J->>D: docker compose -p secome up -d --build
-        D->>D: mysql 기동 → healthy 대기 → app 기동
+        D->>D: postgres 기동 → healthy 대기 → app 기동
         J->>D: health 상태 polling (최대 150초)
         J->>J: .env 삭제
     else 그 외 브랜치
@@ -155,7 +155,7 @@ Jenkins 크리덴셜 (secome-prod-env, Secret file)
 - `application-prod.yml` 은 기본값을 주지 않는다. 값이 비면 **부팅이 실패**한다 — 설정이 빠진 채로 뜨는 사고를 막기 위함이다.
 - `docker-compose.prod.yml` 도 `${DB_PASSWORD:?}` 가드를 걸어 둬서, 값이 없으면 compose 단계에서 먼저 멈춘다.
 - `DB_HOST`/`DB_PORT`/`SPRING_PROFILES_ACTIVE` 는 compose 의 `environment:` 가 덮어쓴다.
-  크리덴셜 `.env` 에 `DB_HOST=localhost` 가 남아 있어도 컨테이너에서는 `mysql` 이 된다.
+  크리덴셜 `.env` 에 `DB_HOST=localhost` 가 남아 있어도 컨테이너에서는 `postgres` 가 된다.
 - 배포가 끝나면 workspace 의 `.env` 는 삭제되고, `cleanWs()` 로 workspace 자체도 비워진다.
 
 로컬 개발은 같은 메커니즘을 쓴다. 루트의 `.env` 를 `spring.config.import` 로 읽으며,
@@ -166,7 +166,7 @@ Jenkins 크리덴셜 (secome-prod-env, Secret file)
 `.env.example` 이 원본이다. 운영 크리덴셜에는 아래가 모두 채워져 있어야 한다.
 
 ```
-DB_ROOT_PASSWORD  DB_NAME  DB_USERNAME  DB_PASSWORD
+DB_NAME  DB_USERNAME  DB_PASSWORD
 GOOGLE_CLIENT_ID  GOOGLE_CLIENT_SECRET
 JWT_SECRET
 CORS_ALLOWED_ORIGINS
