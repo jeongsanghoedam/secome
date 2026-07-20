@@ -1,0 +1,52 @@
+# 프로젝트 세부 계획
+
+## 1. 서버 환경 설정
+*   **포트 번호:** 
+
+## 2. 사용 모델 구성
+*   **실시간 챗봇 모델:** `Qwen2.5-7B` (양자화 모델 적용)
+*   **문서 임베딩 모델 (RAG용):** `BAAI/bge-m3`
+
+### 2.1. 모델 배포 및 운영 원칙
+> **"GPU 서버에서 학습(러닝) 후 양자화를 진행하며, 버전을 명시하여 자원 대비 가장 효율이 좋은 AI를 선별해 사용한다."**
+*   **학습 및 양자화:** GPU 서버에서 자체 파인튜닝 진행 후, 추론 속도 향상과 VRAM 절약을 위해 양자화(Quantization)를 거침
+*   **버전 관리:** 생성된 각 모델은 반드시 명시적인 버전을 부여하여 추적 및 관리 (예: `v1.0-4bit`)
+*   **최적화:** 성능 평가를 거쳐 가장 가성비/효율이 좋은 최종 모델을 서비스에 투입
+
+## 3. 통신 API 명세
+
+### 3.1. 실시간 챗봇 질의 요청 (Real-time Chatbot)
+회의 중 가벼운 질의응답이나 즉각적인 피드백을 위한 요청 포맷입니다. (Qwen2.5-7B 처리)
+```json
+{
+  "userPrompt": "이거 어떻게 수정해?",                        // 유저 프롬프트
+  "context": "",                                           // 문서기반 요청일 경우 참고해야하는 문서의 제목
+  "outputFormat": "markdown",                              // 출력포멧
+  "currentUrl": "/dashboard/project-123/settings"          // 요청온 url
+}
+```
+
+### 3.2. 회의 종료 후 통합 요약 요청 (Post-Meeting Summary)
+회의가 종료된 후 생성된 전체 STT 스크립트와 참조 문서들을 한 번에 보내 종합적인 회의록/기획서를 GPT-5.5 모델에게 요청하기 위한 포맷입니다.
+```json
+{
+  "sttTranscript": "김개발: 지난 회의에서 말씀드린 대로 FastAPI 서버 세팅은 완료되었습니다.\n이프론트: 네, 확인했습니다. 그럼 오늘 회의에서는 프론트엔드와 백엔드 API 연동 부분을 중점적으로 논의하시죠.\n김개발: 좋습니다. 챗봇 API는 POST /api/v1/chat/ask 로 맞춰두었으니 DTO 구조 맞춰서 작업해 주시면 됩니다.",
+  "previousMinutes": "## 사전 주간 회의 안건\n1. 백엔드(FastAPI) 로컬 환경 구성 공유\n2. 프론트엔드-백엔드 간 API 통신 규격(DTO) 확정",
+  "outputFormat": "markdown"
+}
+```
+
+## 4. 예상 기술 스택 (Tech Stack)
+
+### 4.1. 프로그래밍 언어 및 프레임워크
+*   **언어:** Python 3.10+ (AI 생태계 표준)
+*   **AI 백엔드 서버:** FastAPI (빠른 비동기 API 처리)
+
+### 4.2. AI 모델 서빙 및 학습
+*   **딥러닝 코어:** PyTorch
+*   **모델 로드 및 학습:** Hugging Face `transformers`, `PEFT`, `bitsandbytes` (양자화 및 QLoRA 학습용)
+*   **LLM 서빙 엔진:** `vLLM`, `Ollama` 또는 `TGI` (Qwen2.5-7B의 빠르고 효율적인 추론용)
+
+### 4.3. RAG (검색 증강 생성) 파이프라인
+*   **RAG 프레임워크:** LangChain 또는 LlamaIndex
+*   **Vector DB:** ChromaDB, Milvus, Qdrant 중 택 1 (BAAI/bge-m3로 임베딩된 사내 문서 벡터 저장 및 검색)
