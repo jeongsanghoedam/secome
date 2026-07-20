@@ -1,6 +1,8 @@
 ### OS ###
 .DS_Store
 Thumbs.db
+# WSL 에서 Windows 파일을 옮길 때 딸려오는 Mark of the Web 잔여물
+*:Zone.Identifier
 
 ### IDE ###
 .idea/
