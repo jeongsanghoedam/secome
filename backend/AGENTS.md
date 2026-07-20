@@ -1,0 +1,99 @@
+# 코드 구조 규칙
+
+이 문서는 **확장 가능하고 바꾸기 쉬운 코드**를 만들기 위한 규칙이다.
+DDD 용어를 알 필요는 없다. 아래 규칙만 지키면 결과적으로 그 구조가 된다.
+
+규칙이 현실과 안 맞으면 규칙을 고친다. 코드를 규칙에 억지로 맞추지 않는다.
+
+## 패키지
+
+```
+com.ssafy.secome
+├─ member/          ← 도메인이 먼저, 레이어가 나중
+│  ├─ domain/
+│  ├─ application/
+│  ├─ presentation/
+│  └─ infrastructure/
+├─ auth/
+└─ global/          ← 도메인에 속하지 않는 설정 (SecurityConfig 등)
+```
+
+`controller/`, `service/`, `dto/` 처럼 **레이어를 최상위로 두지 않는다.** 그렇게 나누면
+"회원 기능"이 네 폴더에 흩어져서, 나중에 도메인 단위로 떼어낼 수 없다.
+
+| 레이어 | 하는 일 | 대표 파일 |
+| --- | --- | --- |
+| `domain` | 규칙과 상태. 이 도메인의 말(用語)로만 쓰여 있다 | `member/domain/Member.java` |
+| `application` | 도메인 객체를 조합해 하나의 유스케이스를 완성한다 | `member/application/MemberRegistrationService.java` |
+| `presentation` | HTTP 를 도메인 요청으로 번역한다 | `auth/presentation/JwtAuthenticationFilter.java` |
+| `infrastructure` | 바깥 세계(외부 API, 라이브러리) 연결 | `auth/infrastructure/JwtProvider.java` |
+
+## 규칙
+
+**1. 의존은 안쪽으로만 흐른다.**
+`presentation`, `infrastructure` → `application` → `domain`.
+`domain` 패키지의 클래스는 다른 레이어를 **import 하지 않는다.**
+
+> 예외: `domain` 에 JPA 애노테이션(`@Entity`, `@Column`)은 허용한다. 분리하려면 도메인
+> 객체와 영속 객체를 따로 두고 매핑 코드를 써야 하는데, 지금 규모에선 그 비용이 더 크다.
+> 하지만 `@Service`, `@Component`, `@Transactional` 같은 **Spring 애노테이션은 domain 에
+> 넣지 않는다.** 이건 타협할 이유가 없다.
+
+**2. 도메인끼리는 `application` 을 통해서만 대화한다.**
+다른 도메인의 엔티티(`Member`)를 직접 가져다 쓰지 않는다. 대신 `record` 로 된 Command 를
+넘긴다. 변환 책임은 **부르는 쪽**이 진다.
+
+```java
+// auth/infrastructure/OAuth2UserService.java — 이 형태를 따른다
+private SocialMemberRegisterCommand toCommand(OAuthUserInfo userInfo) {
+    return new SocialMemberRegisterCommand(userInfo.provider(), userInfo.oauthId(), userInfo.email());
+}
+```
+
+엔티티를 그냥 넘기면 `member` 의 필드 하나 바꿀 때 `auth` 가 같이 깨진다. Command 는 그
+연결을 끊어주는 유일한 지점이다.
+
+**3. 도메인 간 순환 금지.**
+`auth` 가 `member` 를 쓰면, `member` 는 `auth` 를 쓰지 않는다. 서로 물면 둘 다 손댈 수
+없는 덩어리가 된다. 양방향이 필요해 보이면 대개 설계가 틀린 것이니 먼저 상의한다.
+
+**4. 엔티티에 setter 를 만들지 않는다.**
+생성은 정적 팩토리(`Member.register(...)`), 변경은 **의도가 드러나는 메서드**로 한다.
+`setStatus(CANCELED)` 대신 `cancel()`. setter 가 열려 있으면 "언제 어디서 바뀌는지"를
+아무도 추적할 수 없다.
+
+**5. 함수 하나는 한 가지 일만 한다.**
+함수 설명에 "그리고"가 들어가면 쪼갠다. 이름을 짧게 못 짓겠으면 두 가지를 하고 있는 것이다.
+
+**6. 인터페이스는 구현체가 둘이 될 때 만든다.**
+구현이 하나뿐인 인터페이스, 만들 게 하나뿐인 팩토리, 안 바뀌는 값의 설정은 만들지 않는다.
+"나중에 바뀔지도 몰라서"는 근거가 아니다. 실제로 바뀔 때 그 자리에서 뽑아내면 된다.
+
+**7. `@Transactional` 은 `application` 에만 붙인다.**
+트랜잭션 경계 = 유스케이스 경계. `domain` 이나 `presentation` 에 붙었다면 책임이 잘못
+놓인 것이다.
+
+## 새 기능을 만들 때 순서
+
+1. **어느 도메인의 일인가?** 기존 도메인에 없으면 새 패키지를 만든다.
+2. `domain` 에 규칙을 먼저 쓴다. DB, HTTP 는 아직 생각하지 않는다.
+3. `application` 에 유스케이스 하나를 함수 하나로 만든다.
+4. `presentation` / `infrastructure` 로 바깥에 연결한다.
+
+3번에서 함수 이름이 안 나오면 요구사항이 덜 정해진 것이다. 코드보다 그걸 먼저 정리한다.
+
+## 지금은 하지 않는 것
+
+| 안 하는 것 | 도입 시점 |
+| --- | --- |
+| 멀티모듈 | 배포 단위를 나눠야 할 때. 위 규칙만 지키면 그때 폴더째 떼면 된다 |
+| 도메인 이벤트 | 한 유스케이스가 도메인 3개 이상을 직접 호출하기 시작할 때 |
+| 포트/어댑터 인터페이스 | 구현체가 실제로 둘이 될 때 (규칙 6) |
+| CQRS, 이벤트 소싱 | 계획 없음 |
+
+## AI 에게
+
+- 위 규칙과 어긋나는 코드를 발견하면 **고치기 전에 알린다.** 규칙이 틀렸을 수도 있다.
+- 확신이 없으면 추상화를 넣지 말고 **질문한다.** 잘못된 추상화는 중복보다 되돌리기 어렵다.
+- 기존 파일에 이미 있는 패턴을 먼저 찾는다. 비슷한 걸 새로 만들지 않는다.
+- 설명이 코드보다 길어지면 설명을 지운다.
