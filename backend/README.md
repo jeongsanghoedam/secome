@@ -1,15 +1,15 @@
 # secome backend
 
-Spring Boot 3.5 / Java 21 / MySQL 8.4
+Spring Boot 3.5 / Java 21 / PostgreSQL 17
 
 ## 로컬 실행
 
-MySQL 은 저장소 루트의 `docker-compose.yml` 로 띄운다.
+PostgreSQL 은 저장소 루트의 `docker-compose.yml` 로 띄운다.
 
 ```bash
 cd ..                     # 저장소 루트
 cp .env.example .env      # 기본값 그대로 써도 동작한다
-docker compose up -d      # MySQL 8.4
+docker compose up -d      # PostgreSQL 17
 
 cd backend && ./gradlew bootRun
 ```
@@ -26,12 +26,12 @@ curl localhost:8080/api/actuator/health
 
 `db.status` 가 `UP` 이면 DB 연결까지 정상이다.
 
-### 3306 포트가 이미 사용 중이라면
+### 5432 포트가 이미 사용 중이라면
 
-로컬에 MySQL 이 설치돼 있으면 컨테이너와 충돌한다. 루트 `.env` 에서 포트만 바꾸면 된다.
+로컬에 PostgreSQL 이 설치돼 있으면 컨테이너와 충돌한다. 루트 `.env` 에서 포트만 바꾸면 된다.
 
 ```
-DB_PORT=3307
+DB_PORT=5433
 ```
 
 `DB_PORT` 는 컨테이너의 호스트 포트와 앱의 접속 포트에 함께 걸려 있어서 이 한 줄이면
@@ -46,7 +46,7 @@ docker compose down -v && docker compose up -d
 ```
 
 `-v` 가 있어야 데이터가 지워진다. `docker compose down` 만 하면 컨테이너만 사라지고
-데이터는 `secome_mysql-data` 볼륨에 남는다.
+데이터는 `secome_postgres-data` 볼륨에 남는다.
 
 ## 설정 구조
 

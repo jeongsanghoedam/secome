@@ -39,7 +39,7 @@ pipeline {
             steps {
                 dir('backend') {
                     // src/test/resources/application.yml 이 H2 를 쓰므로
-                    // 이 서버에 MySQL 이 없어도 된다.
+                    // 이 서버에 PostgreSQL 이 없어도 된다.
                     sh './gradlew --no-daemon test'
                 }
             }
