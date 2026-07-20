@@ -7,9 +7,9 @@ spring:
   profiles:
     default: test
 
-  # H2 인메모리. 외부 MySQL 이 없어도 되니 CI 에서 그대로 돈다.
+  # H2 인메모리. 외부 PostgreSQL 이 없어도 되니 CI 에서 그대로 돈다.
   datasource:
-    url: jdbc:h2:mem:secome;MODE=MySQL;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:secome;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
     username: sa
     password:
