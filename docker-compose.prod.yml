@@ -52,5 +52,14 @@ services:
       retries: 24
       start_period: 20s
 
+  web:
+    build: ./frontend
+    image: secome-web:latest
+    container_name: secome-web
+    restart: unless-stopped
+    ports:
+      # 외부 노출은 Caddy 를 통해서만 한다 (app 과 동일한 패턴).
+      - "127.0.0.1:3000:3000"
+
 volumes:
   mysql-data:
