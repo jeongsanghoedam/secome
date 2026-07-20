@@ -1,5 +1,5 @@
 // secome CI/CD 파이프라인.
-// 빌드·테스트는 모든 브랜치에서, 배포는 main 에서만 돈다.
+// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서, 배포는 main 에서만 돈다.
 // 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
 pipeline {
     agent any
@@ -49,6 +49,16 @@ pipeline {
                     junit testResults: 'backend/build/test-results/test/*.xml',
                           allowEmptyResults: true
                 }
+            }
+        }
+
+        stage('Frontend Build') {
+            steps {
+                // 프론트엔드는 Jenkins 컨테이너에 pnpm 이 없어서 gradlew 처럼 호스트에서
+                // 직접 빌드할 수 없다. 대신 이미지 빌드 자체(pnpm install → pnpm build)가
+                // Dockerfile 안에서 일어나므로, 여기서 미리 이미지를 만들어 실패 지점을
+                // Deploy 단계와 분리한다. 실행(pnpm start)은 Deploy 의 docker compose 가 담당한다.
+                sh 'docker build -t secome-web:latest ./frontend'
             }
         }
 
