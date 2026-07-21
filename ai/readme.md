@@ -50,3 +50,40 @@
 ### 4.3. RAG (검색 증강 생성) 파이프라인
 *   **RAG 프레임워크:** LangChain 또는 LlamaIndex
 *   **Vector DB:** ChromaDB, Milvus, Qdrant 중 택 1 (BAAI/bge-m3로 임베딩된 사내 문서 벡터 저장 및 검색)
+
+## 5. 모델 가중치 다운로드 및 허깅페이스 업로드 가이드
+
+AI 모델을 로컬 환경에 다운로드하거나, 학습(Fine-tuning)된 모델을 허깅페이스에 업로드하기 위한 파이썬 스크립트가 준비되어 있습니다. 
+명령어에 인자를 복잡하게 입력할 필요 없이, `.env` 파일 설정만으로 간단하게 사용할 수 있습니다.
+
+### 5.1. 초기 설정 (필수)
+1. **관련 패키지 설치**
+   `ai` 폴더 위치에서 아래 명령어를 실행하여 필수 패키지를 설치합니다.
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. **환경 변수 세팅 (.env)**
+   프로젝트 루트(`S15P11E105`)에 있는 `.env` 파일 하단에 발급받은 허깅페이스 토큰을 기입합니다.
+   ```env
+   # S15P11E105/.env
+   HUGGINGFACE_TOKEN=본인의_허깅페이스_토큰
+   ```
+
+### 5.2. 기본 AI 모델 (ai 폴더 메인)
+`ai` 폴더 메인에 위치한 스크립트는 서비스에 쓰일 메인 모델(`tnscjf3146/secomiAi`)을 관리합니다.
+* **모델 다운로드:** 
+  ```bash
+  python download_model.py
+  ```
+  명령어 실행 시, 상위 폴더의 `.env`를 자동으로 참조하여 `ai/secomiai` 폴더에 모델이 다운로드됩니다.
+* **모델 업로드(Push):**
+  ```bash
+  python push_model.py
+  ```
+  작업 완료 후 `ai/secomiai` 폴더 전체를 허깅페이스 리포지토리로 바로 업로드합니다.
+
+### 5.3. 모델 학습 (ai/learning 폴더)
+학습(Train/Fine-tuning)용 스크립트는 `learning` 폴더 내에 별도로 준비되어 있습니다.
+1. `learning/.env.example`을 참고하여 `learning/.env`를 만들고, `MODEL_REPO_ID` 등의 값을 목적에 맞게 수정합니다.
+2. **베이스 모델 다운로드:** `ai/learning` 디렉토리에서 `python download_model.py`를 실행하면 `learning/model` 폴더에 학습을 시작할 모델이 받아집니다.
+3. **학습 결과 모델 업로드:** 학습이 끝나고 가중치가 업데이트된 뒤, `python push_model.py`를 실행하면 `learning/model` 폴더의 결과물이 허깅페이스 리포지토리로 즉시 푸시됩니다.
