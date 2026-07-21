@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import React, { useState } from 'react';
 
 interface SidebarGroupProps {
   label: string;

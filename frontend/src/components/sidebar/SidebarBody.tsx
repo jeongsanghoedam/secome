@@ -1,6 +1,7 @@
 import { Megaphone, ChartPie, FileText, Volume2, MessageCircle } from 'lucide-react';
-import SidebarItem from './SidebarItem';
+
 import SidebarGroup from './SidebarGroup';
+import SidebarItem from './SidebarItem';
 
 export default function SidebarBody() {
   return (
