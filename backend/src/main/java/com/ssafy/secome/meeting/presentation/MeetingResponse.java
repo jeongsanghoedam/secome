@@ -10,15 +10,10 @@ public record MeetingResponse(
         Long teamId,
         String title,
         Instant startAt,
-        Instant endAt,
-        List<Participant> participants,
-        List<SessionResponse> sessions
+        List<Participant> participants
 ) {
 
     public record Participant(Long memberId, ParticipantRole role) {
-    }
-
-    public record SessionResponse(String topic, int durationMinutes, List<String> goals) {
     }
 
     public static MeetingResponse from(Meeting meeting) {
@@ -26,13 +21,8 @@ public record MeetingResponse(
                 .map(participant -> new Participant(participant.getMemberId(), participant.getRole()))
                 .toList();
 
-        List<SessionResponse> sessions = meeting.getSessions().stream()
-                .map(session -> new SessionResponse(session.getTopic(), session.getDurationMinutes(), session.getGoals()))
-                .toList();
-
         return new MeetingResponse(
                 meeting.getId(), meeting.getTeamId(), meeting.getTitle(),
-                meeting.getStartAt(), meeting.getEndAt(),
-                participants, sessions);
+                meeting.getStartAt(), participants);
     }
 }

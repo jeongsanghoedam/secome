@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.ssafy.secome.meeting.application.CreateMeetingCommand.SessionCommand;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
@@ -38,8 +37,7 @@ class CreateMeetingServiceTest {
     private CreateMeetingCommand command(Long teamId, Long hostId, Set<Long> participants) {
         return new CreateMeetingCommand(
                 teamId, hostId, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
-                participants,
-                List.of(new SessionCommand("주제", 20, List.of("목표"))));
+                participants);
     }
 
     @Test

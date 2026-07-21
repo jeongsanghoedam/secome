@@ -2,9 +2,7 @@ package com.ssafy.secome.meeting.application;
 
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
-import com.ssafy.secome.meeting.domain.Session;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,11 +18,8 @@ public class CreateMeetingService {
     @Transactional
     public Meeting create(CreateMeetingCommand command) {
         Set<Long> participantIds = removeHost(command.teamId(), command.hostId(), command.participantMemberIds());
-        List<Session> sessions = command.sessions().stream()
-                .map(session -> Session.create(session.topic(), session.durationMinutes(), session.goals()))
-                .toList();
 
-        Meeting meeting = Meeting.create(command.teamId(), command.title(), command.startAt(), sessions);
+        Meeting meeting = Meeting.create(command.teamId(), command.title(), command.startAt());
         meeting.addHost(command.hostId());
         participantIds.forEach(meeting::addParticipant);
 
