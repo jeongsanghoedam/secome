@@ -21,8 +21,8 @@ function CallbackHandler() {
   }, [router, searchParams]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg-secondary p-4">
-      <div className="text-text-secondary text-sm">로그인 처리 중...</div>
+    <div className="flex min-h-screen items-center justify-center bg-bg-tertiary p-4">
+      <div className="w-full max-w-md rounded-md bg-bg-primary p-8 text-center shadow-card">로그인 처리 중...</div>
     </div>
   );
 }
