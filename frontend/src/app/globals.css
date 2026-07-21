@@ -37,6 +37,11 @@
   --color-warning: #F5A623;
   --color-error: #E74C3C;
 
+  /* Buttons */
+  --color-btn-primary: #1A1A1A;
+  --color-btn-secondary: #6B6B6B;
+  --color-text-btn: #F0F0F0;
+
 
   /* ════════════════════════════════════════════════
      MESSAGING
