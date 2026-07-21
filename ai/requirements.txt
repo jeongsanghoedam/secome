@@ -1,2 +1,8 @@
 huggingface_hub
 python-dotenv
+transformers
+torch
+accelerate
+bitsandbytes
+fastapi
+uvicorn

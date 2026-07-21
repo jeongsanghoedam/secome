@@ -9,7 +9,9 @@ load_dotenv(dotenv_path=env_path)
 
 repo_id = "tnscjf3146/secomiAi"
 token = os.getenv("HUGGINGFACE_TOKEN")
-local_dir = str(Path(__file__).parent / "model")
+
+# 양자화가 완료된 quan 폴더를 푸시 대상으로 지정
+local_dir = str(Path(__file__).parent / "quan")
 
 if not os.path.exists(local_dir):
     print(f"오류: 업로드할 '{local_dir}' 폴더가 없습니다.")

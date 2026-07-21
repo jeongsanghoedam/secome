@@ -2,3 +2,4 @@
 # 무거운 모델 파일들이 Git에 올라가지 않도록 예외 처리
 /model/
 /learning/model/
+/learning/quan/
