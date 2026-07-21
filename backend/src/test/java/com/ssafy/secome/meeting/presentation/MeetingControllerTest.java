@@ -7,8 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.meeting.application.CreateMeetingService;
+import com.ssafy.secome.meeting.application.CreatedMeeting;
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,9 +35,10 @@ class MeetingControllerTest {
     @DisplayName("정상 요청이면 201 과 회의 정보(호스트/참가자)를 반환한다")
     void 정상_생성_201() throws Exception {
         Meeting meeting = Meeting.create(1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"));
-        meeting.addHost(1L);
-        meeting.addParticipant(2L);
-        when(createMeetingService.create(any())).thenReturn(meeting);
+        List<MeetingParticipant> participants = List.of(
+                MeetingParticipant.host(10L, 1L),
+                MeetingParticipant.participant(10L, 2L));
+        when(createMeetingService.create(any())).thenReturn(new CreatedMeeting(meeting, participants));
 
         String body = """
                 {

@@ -15,21 +15,17 @@ class MeetingRepositoryTest {
     private MeetingRepository meetingRepository;
 
     @Test
-    @DisplayName("회의를 참가자와 함께 저장하고 그대로 다시 읽는다")
+    @DisplayName("회의를 저장하고 그대로 다시 읽는다")
     void 저장_후_조회() {
         Meeting meeting = Meeting.create(1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"));
-        meeting.addHost(1L);
-        meeting.addParticipant(2L);
 
         Long savedId = meetingRepository.saveAndFlush(meeting).getId();
         meetingRepository.flush();
 
         Meeting found = meetingRepository.findById(savedId).orElseThrow();
+        assertThat(found.getTeamId()).isEqualTo(1L);
+        assertThat(found.getTitle()).isEqualTo("킥오프");
         assertThat(found.getStartAt()).isEqualTo(Instant.parse("2026-07-21T14:00:00Z"));
-        assertThat(found.getParticipants())
-                .extracting(MeetingParticipant::getMemberId, MeetingParticipant::getRole)
-                .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(1L, ParticipantRole.HOST),
-                        org.assertj.core.groups.Tuple.tuple(2L, ParticipantRole.PARTICIPANT));
+        assertThat(found.getCreatedAt()).isNotNull();
     }
 }

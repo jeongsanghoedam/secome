@@ -1,8 +1,12 @@
 package com.ssafy.secome.meeting.application;
 
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,17 +17,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreateMeetingService {
 
     private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
     private final TeamMembershipReader teamMembershipReader;
 
     @Transactional
-    public Meeting create(CreateMeetingCommand command) {
+    public CreatedMeeting create(CreateMeetingCommand command) {
         Set<Long> participantIds = removeHost(command.teamId(), command.hostId(), command.participantMemberIds());
 
-        Meeting meeting = Meeting.create(command.teamId(), command.title(), command.startAt());
-        meeting.addHost(command.hostId());
-        participantIds.forEach(meeting::addParticipant);
+        Meeting meeting = meetingRepository.save(
+                Meeting.create(command.teamId(), command.title(), command.startAt()));
 
-        return meetingRepository.save(meeting);
+        List<MeetingParticipant> participants = new ArrayList<>();
+        participants.add(MeetingParticipant.host(meeting.getId(), command.hostId()));
+        participantIds.forEach(id -> participants.add(MeetingParticipant.participant(meeting.getId(), id)));
+
+        return new CreatedMeeting(meeting, meetingParticipantRepository.saveAll(participants));
     }
 
     private Set<Long> removeHost(Long teamId, Long hostId, Set<Long> participantMemberIds) {

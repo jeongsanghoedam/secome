@@ -22,6 +22,9 @@ public class MeetingParticipant {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "meeting_id", nullable = false)
+    private Long meetingId;
+
     @Column(name = "member_id", nullable = false)
     private Long memberId;
 
@@ -29,16 +32,17 @@ public class MeetingParticipant {
     @Column(nullable = false, length = 20)
     private ParticipantRole role;
 
-    private MeetingParticipant(Long memberId, ParticipantRole role) {
+    private MeetingParticipant(Long meetingId, Long memberId, ParticipantRole role) {
+        this.meetingId = meetingId;
         this.memberId = memberId;
         this.role = role;
     }
 
-    public static MeetingParticipant host(Long memberId) {
-        return new MeetingParticipant(memberId, ParticipantRole.HOST);
+    public static MeetingParticipant host(Long meetingId, Long memberId) {
+        return new MeetingParticipant(meetingId, memberId, ParticipantRole.HOST);
     }
 
-    public static MeetingParticipant participant(Long memberId) {
-        return new MeetingParticipant(memberId, ParticipantRole.PARTICIPANT);
+    public static MeetingParticipant participant(Long meetingId, Long memberId) {
+        return new MeetingParticipant(meetingId, memberId, ParticipantRole.PARTICIPANT);
     }
 }

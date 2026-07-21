@@ -2,6 +2,7 @@ package com.ssafy.secome.meeting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
 import java.time.Instant;
@@ -27,6 +29,9 @@ class CreateMeetingServiceTest {
 
     @Mock
     private MeetingRepository meetingRepository;
+
+    @Mock
+    private MeetingParticipantRepository meetingParticipantRepository;
 
     @Mock
     private TeamMembershipReader teamMembershipReader;
@@ -73,15 +78,16 @@ class CreateMeetingServiceTest {
     void 정상_생성() {
         when(teamMembershipReader.isMember(eq(1L), anyLong())).thenReturn(true);
         when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(meetingParticipantRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
 
-        Meeting meeting = createMeetingService.create(
+        CreatedMeeting created = createMeetingService.create(
                 command(1L, 1L, new LinkedHashSet<>(List.of(1L, 2L, 3L))));
 
-        assertThat(meeting.getParticipants())
+        assertThat(created.participants())
                 .extracting(MeetingParticipant::getMemberId, MeetingParticipant::getRole)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(1L, ParticipantRole.HOST),
-                        org.assertj.core.groups.Tuple.tuple(2L, ParticipantRole.PARTICIPANT),
-                        org.assertj.core.groups.Tuple.tuple(3L, ParticipantRole.PARTICIPANT));
+                        tuple(1L, ParticipantRole.HOST),
+                        tuple(2L, ParticipantRole.PARTICIPANT),
+                        tuple(3L, ParticipantRole.PARTICIPANT));
     }
 }
