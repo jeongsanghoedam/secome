@@ -38,4 +38,29 @@ class MeetingRepositoryTest {
                         org.assertj.core.groups.Tuple.tuple(1L, ParticipantRole.HOST),
                         org.assertj.core.groups.Tuple.tuple(2L, ParticipantRole.PARTICIPANT));
     }
+
+    @Test
+    @DisplayName("findByIdWithParticipants 는 participants 가 초기화된 채로 반환한다")
+    void participants_fetch_join_조회() {
+        Meeting meeting = Meeting.create(1L, "킥오프",
+                Instant.parse("2026-07-21T14:00:00Z"),
+                List.of(Session.create("주제", 20, List.of("목표"))));
+        meeting.addHost(1L);
+        meeting.addParticipant(2L);
+        Long savedId = meetingRepository.saveAndFlush(meeting).getId();
+
+        Meeting found = meetingRepository.findByIdWithParticipants(savedId).orElseThrow();
+
+        assertThat(found.getParticipants())
+                .extracting(MeetingParticipant::getMemberId, MeetingParticipant::getRole)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1L, ParticipantRole.HOST),
+                        org.assertj.core.groups.Tuple.tuple(2L, ParticipantRole.PARTICIPANT));
+    }
+
+    @Test
+    @DisplayName("findByIdWithParticipants 는 존재하지 않는 id 면 빈 값이다")
+    void 없는_회의_조회() {
+        assertThat(meetingRepository.findByIdWithParticipants(999L)).isEmpty();
+    }
 }

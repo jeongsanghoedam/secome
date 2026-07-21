@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -83,6 +84,16 @@ public class Meeting {
 
     public void addParticipant(Long memberId) {
         participants.add(MeetingParticipant.participant(memberId));
+    }
+
+    public Optional<MeetingParticipant> findParticipant(Long memberId) {
+        return participants.stream()
+                .filter(participant -> participant.getMemberId().equals(memberId))
+                .findFirst();
+    }
+
+    public boolean hasEnded(Instant now) {
+        return !now.isBefore(endAt);
     }
 
     private static long totalDurationMinutes(List<Session> sessions) {

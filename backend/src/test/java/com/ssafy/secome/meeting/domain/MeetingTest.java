@@ -3,8 +3,10 @@ package com.ssafy.secome.meeting.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,5 +56,54 @@ class MeetingTest {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(1L, ParticipantRole.HOST),
                         org.assertj.core.groups.Tuple.tuple(2L, ParticipantRole.PARTICIPANT));
+    }
+
+    @Test
+    @DisplayName("초대된 참가자는 findParticipant 로 찾을 수 있다")
+    void findParticipant_초대됨() {
+        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now(), List.of(session(10)));
+        meeting.addHost(1L);
+        meeting.addParticipant(2L);
+
+        Optional<MeetingParticipant> found = meeting.findParticipant(2L);
+
+        assertThat(found).isPresent();
+        assertThat(found.get().getRole()).isEqualTo(ParticipantRole.PARTICIPANT);
+    }
+
+    @Test
+    @DisplayName("초대 안 된 사용자는 findParticipant 가 빈 값이다")
+    void findParticipant_초대안됨() {
+        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now(), List.of(session(10)));
+        meeting.addHost(1L);
+
+        assertThat(meeting.findParticipant(999L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("endAt 이전이면 종료되지 않음")
+    void hasEnded_종료전() {
+        Instant startAt = Instant.parse("2026-07-21T14:00:00Z");
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt, List.of(session(30)));
+
+        assertThat(meeting.hasEnded(startAt.plus(Duration.ofMinutes(10)))).isFalse();
+    }
+
+    @Test
+    @DisplayName("endAt 정각이면 종료된 것으로 본다(경계 포함)")
+    void hasEnded_경계포함() {
+        Instant startAt = Instant.parse("2026-07-21T14:00:00Z");
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt, List.of(session(30)));
+
+        assertThat(meeting.hasEnded(meeting.getEndAt())).isTrue();
+    }
+
+    @Test
+    @DisplayName("endAt 이후면 종료됨")
+    void hasEnded_종료후() {
+        Instant startAt = Instant.parse("2026-07-21T14:00:00Z");
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt, List.of(session(30)));
+
+        assertThat(meeting.hasEnded(meeting.getEndAt().plus(Duration.ofMinutes(1)))).isTrue();
     }
 }
