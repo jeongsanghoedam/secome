@@ -67,4 +67,7 @@
 
 | 번호 | 제목 | 상태 |
 | --- | --- | --- |
-| _아직 없음_ | | |
+| [0001](0001-domain-first-package-structure.md) | 도메인 우선 패키지 구조 | Accepted |
+| [0002](0002-jwt-oauth2-authentication.md) | JWT·OAuth2 인증 모델 | Accepted |
+| [0003](0003-postgresql.md) | PostgreSQL 채택 | Accepted |
+| [0004](0004-common-error-response.md) | 공통 예외 응답 형식 | Accepted |
