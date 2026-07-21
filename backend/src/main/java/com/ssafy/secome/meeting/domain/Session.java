@@ -1,7 +1,16 @@
 package com.ssafy.secome.meeting.domain;
 
-import jakarta.persistence.*;
-
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
@@ -14,9 +23,15 @@ import lombok.NoArgsConstructor;
 @Table(name = "meeting_session")
 public class Session {
 
+    private static final int MIN_DURATION_MINUTES = 3;
+    private static final int MAX_GOALS = 10;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "meeting_id", nullable = false)
+    private Long meetingId;
 
     @Column(nullable = false)
     private String topic;
@@ -30,26 +45,33 @@ public class Session {
     @Column(name = "goal", nullable = false)
     private List<String> goals = new ArrayList<>();
 
-    private Session(String topic, int durationMinutes, List<String> goals) {
+    private Session(Long meetingId, String topic, int durationMinutes, List<String> goals) {
+        this.meetingId = meetingId;
         this.topic = topic;
         this.durationMinutes = durationMinutes;
         this.goals = goals;
     }
 
-    public static Session create(String topic, int durationMinutes, List<String> goals) {
-        validate(topic, durationMinutes, goals);
-        return new Session(topic, durationMinutes, List.copyOf(goals));
+    public static Session create(Long meetingId, String topic, int durationMinutes, List<String> goals) {
+        validate(meetingId, topic, durationMinutes, goals);
+        return new Session(meetingId, topic, durationMinutes, List.copyOf(goals));
     }
 
-    private static void validate(String topic, int durationMinutes, List<String> goals) {
+    private static void validate(Long meetingId, String topic, int durationMinutes, List<String> goals) {
+        if (meetingId == null) {
+            throw new IllegalArgumentException("회의 ID는 필수입니다.");
+        }
         if (topic == null || topic.isBlank()) {
             throw new IllegalArgumentException("세션 주제는 비어 있을 수 없습니다.");
         }
-        if (durationMinutes <= 0) {
-            throw new IllegalArgumentException("세션 소요 시간은 1분 이상이어야 합니다.");
+        if (durationMinutes < MIN_DURATION_MINUTES) {
+            throw new IllegalArgumentException("세션 소요 시간은 " + MIN_DURATION_MINUTES + "분 이상이어야 합니다.");
         }
         if (goals == null || goals.isEmpty()) {
             throw new IllegalArgumentException("세션 목표는 최소 1개여야 합니다.");
+        }
+        if (goals.size() > MAX_GOALS) {
+            throw new IllegalArgumentException("세션 목표는 최대 " + MAX_GOALS + "개까지 가능합니다.");
         }
         for (String goal : goals) {
             if (goal == null || goal.isBlank()) {
