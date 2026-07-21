@@ -35,6 +35,14 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.MEETING_005, request);
     }
 
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(
+            NotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.COMMON_002, request);
+    }
+
     private ResponseEntity<ErrorResponse> build(
             ErrorCode errorCode,
             HttpServletRequest request
