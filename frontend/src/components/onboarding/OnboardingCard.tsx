@@ -1,7 +1,7 @@
 'use client';
 
-import JoinProjectForm from './JoinProjectForm';
 import CreateProjectForm from './CreateProjectForm';
+import JoinProjectForm from './JoinProjectForm';
 
 export default function OnboardingCard() {
   return (
