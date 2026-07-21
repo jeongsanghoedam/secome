@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 
-import TanstackQueryLayout from '@/layouts/TanstackQueryLayout';
 import MSWProvider from '@/components/MSWProvider';
+import TanstackQueryLayout from '@/layouts/TanstackQueryLayout';
 
 import './globals.css';
 
