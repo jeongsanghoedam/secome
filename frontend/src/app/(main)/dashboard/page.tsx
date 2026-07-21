@@ -5,13 +5,17 @@ import { useRouter } from 'next/navigation';
 export default function DashboardPage() {
   const router = useRouter();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     // 쿠키 제거 (이름이 accessToken인 경우)
     document.cookie = 'accessToken=; Max-Age=0; path=/';
     // 추가적으로 세션 쿠키 등 백엔드에서 설정한 쿠키 이름이 있다면 함께 지워줍니다.
 
-    // 백엔드 로그아웃 API 호출이 필요하다면 여기서 호출
-    // await fetch('/api/auth/logout', { method: 'POST' });
+    // 백엔드 로그아웃 API 호출
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (e) {
+      console.error('Logout API failed', e);
+    }
 
     // 로그인 페이지로 리다이렉트
     router.push('/login');
