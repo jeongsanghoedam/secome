@@ -7,7 +7,8 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
 
     COMMON_001(HttpStatus.BAD_REQUEST, "COMMON_001", "잘못된 요청입니다."),
-    MEETING_004(HttpStatus.FORBIDDEN, "MEETING_004", "해당 팀의 멤버가 아닙니다.");
+    MEETING_004(HttpStatus.FORBIDDEN, "MEETING_004", "해당 팀의 멤버가 아닙니다."),
+    MEETING_005(HttpStatus.FORBIDDEN, "MEETING_005", "해당 회의의 참가자가 아닙니다.");
 
     private final HttpStatus status;
     private final String code;
