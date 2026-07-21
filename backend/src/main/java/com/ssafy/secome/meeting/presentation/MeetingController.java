@@ -26,6 +26,6 @@ public class MeetingController {
     ) {
         CreatedMeeting created = createMeetingService.create(request.toCommand(hostId));
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(MeetingResponse.from(created.meeting(), created.participants()));
+                .body(MeetingResponse.from(created));
     }
 }

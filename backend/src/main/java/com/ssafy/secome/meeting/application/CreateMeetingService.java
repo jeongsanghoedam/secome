@@ -31,7 +31,12 @@ public class CreateMeetingService {
         participants.add(MeetingParticipant.host(meeting.getId(), command.hostId()));
         participantIds.forEach(id -> participants.add(MeetingParticipant.participant(meeting.getId(), id)));
 
-        return new CreatedMeeting(meeting, meetingParticipantRepository.saveAll(participants));
+        List<CreatedMeeting.Participant> participantViews = meetingParticipantRepository.saveAll(participants).stream()
+                .map(participant -> new CreatedMeeting.Participant(participant.getMemberId(), participant.getRole()))
+                .toList();
+
+        return new CreatedMeeting(
+                meeting.getId(), meeting.getTeamId(), meeting.getTitle(), meeting.getStartAt(), participantViews);
     }
 
     private Set<Long> removeHost(Long teamId, Long hostId, Set<Long> participantMemberIds) {

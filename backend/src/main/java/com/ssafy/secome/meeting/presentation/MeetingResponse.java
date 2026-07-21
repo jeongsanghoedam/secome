@@ -1,8 +1,6 @@
 package com.ssafy.secome.meeting.presentation;
 
-import com.ssafy.secome.meeting.domain.Meeting;
-import com.ssafy.secome.meeting.domain.MeetingParticipant;
-import com.ssafy.secome.meeting.domain.ParticipantRole;
+import com.ssafy.secome.meeting.application.CreatedMeeting;
 import java.time.Instant;
 import java.util.List;
 
@@ -11,19 +9,11 @@ public record MeetingResponse(
         Long teamId,
         String title,
         Instant startAt,
-        List<Participant> participants
+        List<CreatedMeeting.Participant> participants
 ) {
 
-    public record Participant(Long memberId, ParticipantRole role) {
-    }
-
-    public static MeetingResponse from(Meeting meeting, List<MeetingParticipant> participants) {
-        List<Participant> participantViews = participants.stream()
-                .map(participant -> new Participant(participant.getMemberId(), participant.getRole()))
-                .toList();
-
+    public static MeetingResponse from(CreatedMeeting created) {
         return new MeetingResponse(
-                meeting.getId(), meeting.getTeamId(), meeting.getTitle(),
-                meeting.getStartAt(), participantViews);
+                created.id(), created.teamId(), created.title(), created.startAt(), created.participants());
     }
 }

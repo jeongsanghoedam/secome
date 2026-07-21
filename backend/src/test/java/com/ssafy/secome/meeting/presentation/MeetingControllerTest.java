@@ -8,8 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
-import com.ssafy.secome.meeting.domain.Meeting;
-import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.ParticipantRole;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -34,11 +33,12 @@ class MeetingControllerTest {
     @Test
     @DisplayName("정상 요청이면 201 과 회의 정보(호스트/참가자)를 반환한다")
     void 정상_생성_201() throws Exception {
-        Meeting meeting = Meeting.create(1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"));
-        List<MeetingParticipant> participants = List.of(
-                MeetingParticipant.host(10L, 1L),
-                MeetingParticipant.participant(10L, 2L));
-        when(createMeetingService.create(any())).thenReturn(new CreatedMeeting(meeting, participants));
+        CreatedMeeting created = new CreatedMeeting(
+                10L, 1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                List.of(
+                        new CreatedMeeting.Participant(1L, ParticipantRole.HOST),
+                        new CreatedMeeting.Participant(2L, ParticipantRole.PARTICIPANT)));
+        when(createMeetingService.create(any())).thenReturn(created);
 
         String body = """
                 {

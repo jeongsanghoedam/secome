@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.ssafy.secome.meeting.domain.Meeting;
-import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
@@ -84,7 +83,7 @@ class CreateMeetingServiceTest {
                 command(1L, 1L, new LinkedHashSet<>(List.of(1L, 2L, 3L))));
 
         assertThat(created.participants())
-                .extracting(MeetingParticipant::getMemberId, MeetingParticipant::getRole)
+                .extracting(CreatedMeeting.Participant::memberId, CreatedMeeting.Participant::role)
                 .containsExactly(
                         tuple(1L, ParticipantRole.HOST),
                         tuple(2L, ParticipantRole.PARTICIPANT),
