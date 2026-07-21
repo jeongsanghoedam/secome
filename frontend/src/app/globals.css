@@ -11,6 +11,8 @@
   /* 메인 콘텐츠 영역 */
   --color-bg-secondary: #F7F7F5;
   /* 사이드바·패널 */
+  --color-bg-tertiary: #EFEFED;
+  /* 앱 기본 배경 */
   --color-bg-hover: #EFEFED;
   /* hover / active */
   --color-bg-active: #E8E8E5;

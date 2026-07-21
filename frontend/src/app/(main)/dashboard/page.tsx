@@ -18,7 +18,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg-secondary p-4">
+    <main className="flex min-h-screen items-center justify-center bg-bg-tertiary p-4">
       <div className="w-full max-w-md rounded-md bg-bg-primary p-8 text-center shadow-card">
         <h1 className="mb-8 text-3xl font-bold text-primary">Success!</h1>
         <button
