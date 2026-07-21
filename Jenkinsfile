@@ -70,7 +70,10 @@ pipeline {
                 withCredentials([file(credentialsId: 'secome-prod-env', variable: 'ENV_FILE')]) {
                     sh '''
                         cp "$ENV_FILE" .env
-                        docker compose -p secome -f docker-compose.prod.yml up -d --build
+                        # --remove-orphans: compose 파일에서 서비스를 빼도(mysql -> postgres
+                        # 전환 때처럼) 컨테이너가 EC2 에 orphan 으로 계속 남는다. 이게 없어서
+                        # secome-mysql 을 수동으로 SSH 들어가 지워야 했다.
+                        docker compose -p secome -f docker-compose.prod.yml up -d --build --remove-orphans
                     '''
                 }
 
