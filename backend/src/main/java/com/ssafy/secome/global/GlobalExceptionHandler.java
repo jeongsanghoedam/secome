@@ -1,5 +1,6 @@
 package com.ssafy.secome.global;
 
+import com.ssafy.secome.meeting.application.LiveKitCommunicationException;
 import com.ssafy.secome.meeting.application.MeetingFullException;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
@@ -51,6 +52,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.MEETING_006, request);
+    }
+
+    @ExceptionHandler(LiveKitCommunicationException.class)
+    public ResponseEntity<ErrorResponse> handleLiveKitCommunication(
+            LiveKitCommunicationException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.COMMON_500, request);
     }
 
     private ResponseEntity<ErrorResponse> build(

@@ -2,6 +2,7 @@ package com.ssafy.secome.global;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ssafy.secome.meeting.application.LiveKitCommunicationException;
 import com.ssafy.secome.meeting.application.MeetingFullException;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
@@ -65,5 +66,16 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().code()).isEqualTo("MEETING_006");
+    }
+
+    @Test
+    @DisplayName("LiveKitCommunicationException 은 500 COMMON_500 으로 매핑된다")
+    void liveKitCommunication_매핑() {
+        ResponseEntity<ErrorResponse> response =
+                handler.handleLiveKitCommunication(new LiveKitCommunicationException("연결 실패"), request());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        Assertions.assertNotNull(response.getBody());
+        assertThat(response.getBody().code()).isEqualTo("COMMON_500");
     }
 }
