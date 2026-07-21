@@ -12,17 +12,24 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(
-            MethodArgumentNotValidException e, HttpServletRequest request) {
+            MethodArgumentNotValidException e,
+            HttpServletRequest request
+    ) {
         return build(ErrorCode.COMMON_001, request);
     }
 
     @ExceptionHandler(NotTeamMemberException.class)
     public ResponseEntity<ErrorResponse> handleNotTeamMember(
-            NotTeamMemberException e, HttpServletRequest request) {
+            NotTeamMemberException e,
+            HttpServletRequest request
+    ) {
         return build(ErrorCode.MEETING_004, request);
     }
 
-    private ResponseEntity<ErrorResponse> build(ErrorCode errorCode, HttpServletRequest request) {
+    private ResponseEntity<ErrorResponse> build(
+            ErrorCode errorCode,
+            HttpServletRequest request
+    ) {
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, request.getRequestURI()));
     }
