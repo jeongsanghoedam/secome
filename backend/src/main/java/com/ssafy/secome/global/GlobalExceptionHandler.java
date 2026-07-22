@@ -1,9 +1,5 @@
 package com.ssafy.secome.global;
 
-import com.ssafy.secome.meeting.application.LiveKitCommunicationException;
-import com.ssafy.secome.meeting.application.MeetingFullException;
-import com.ssafy.secome.meeting.application.MeetingNotFoundException;
-import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotTeamMemberException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +56,22 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.COMMON_500, request);
+    }
+
+    @ExceptionHandler(NotMeetingParticipantException.class)
+    public ResponseEntity<ErrorResponse> handleNotMeetingParticipant(
+            NotMeetingParticipantException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_005, request);
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(
+            NotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.COMMON_002, request);
     }
 
     private ResponseEntity<ErrorResponse> build(

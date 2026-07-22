@@ -4,6 +4,7 @@ import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,8 +29,9 @@ public class MeetingController {
             @AuthenticationPrincipal Long hostId,
             @Valid @RequestBody CreateMeetingRequest request
     ) {
-        Meeting meeting = createMeetingService.create(request.toCommand(hostId));
-        return ResponseEntity.status(HttpStatus.CREATED).body(MeetingResponse.from(meeting));
+        CreatedMeeting created = createMeetingService.create(request.toCommand(hostId));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(MeetingResponse.from(created));
     }
 
     @PostMapping("/{meetingId}/join")
