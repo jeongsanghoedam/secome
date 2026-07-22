@@ -54,7 +54,7 @@ class MeetingControllerTest {
 
         String body = """
                 {
-                  "teamId": 1,
+                  "projectId": 1,
                   "title": "킥오프",
                   "startAt": "2026-07-21T14:00:00Z",
                   "participantMemberIds": [2]
@@ -76,7 +76,7 @@ class MeetingControllerTest {
     void 제목_누락_400() throws Exception {
         String body = """
                 {
-                  "teamId": 1,
+                  "projectId": 1,
                   "title": " ",
                   "startAt": "2026-07-21T14:00:00Z",
                   "participantMemberIds": [2]
@@ -95,7 +95,7 @@ class MeetingControllerTest {
     void 참가자_누락_400() throws Exception {
         String body = """
                 {
-                  "teamId": 1,
+                  "projectId": 1,
                   "title": "킥오프",
                   "startAt": "2026-07-21T14:00:00Z",
                   "participantMemberIds": []

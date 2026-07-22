@@ -18,9 +18,9 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.COMMON_001, request);
     }
 
-    @ExceptionHandler(NotTeamMemberException.class)
-    public ResponseEntity<ErrorResponse> handleNotTeamMember(
-            NotTeamMemberException e,
+    @ExceptionHandler(NotProjectMemberException.class)
+    public ResponseEntity<ErrorResponse> handleNotProjectMember(
+            NotProjectMemberException e,
             HttpServletRequest request
     ) {
         return build(ErrorCode.MEETING_004, request);

@@ -1,5 +1,6 @@
 package com.ssafy.secome.meeting.application;
 
+import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -23,13 +24,13 @@ public class MeetingService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final SessionRepository sessionRepository;
     private final MemberReader memberReader;
-    private final TeamMembershipReader teamMembershipReader;
+    private final ProjectMembershipReader projectMembershipReader;
 
     @Transactional(readOnly = true)
-    public List<MeetingSummary> list(Long teamId, Long requesterId) {
-        requireTeamMember(teamId, requesterId);
+    public List<MeetingSummary> list(Long projectId, Long requesterId) {
+        requireProjectMember(projectId, requesterId);
 
-        List<Meeting> meetings = meetingRepository.findByTeamId(teamId);
+        List<Meeting> meetings = meetingRepository.findByProjectId(projectId);
         if (meetings.isEmpty()) {
             return List.of();
         }
@@ -58,9 +59,9 @@ public class MeetingService {
                 .toList();
     }
 
-    private void requireTeamMember(Long teamId, Long requesterId) {
-        if (!teamMembershipReader.isMember(teamId, requesterId)) {
-            throw new NotTeamMemberException(requesterId);
+    private void requireProjectMember(Long projectId, Long requesterId) {
+        if (!projectMembershipReader.isMember(projectId, requesterId)) {
+            throw new NotProjectMemberException(requesterId);
         }
     }
 }

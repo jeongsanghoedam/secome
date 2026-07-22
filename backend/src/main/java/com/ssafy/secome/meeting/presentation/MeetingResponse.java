@@ -6,7 +6,7 @@ import java.util.List;
 
 public record MeetingResponse(
         Long id,
-        Long teamId,
+        Long projectId,
         String title,
         Instant startAt,
         List<CreatedMeeting.Participant> participants
@@ -14,6 +14,6 @@ public record MeetingResponse(
 
     public static MeetingResponse from(CreatedMeeting created) {
         return new MeetingResponse(
-                created.id(), created.teamId(), created.title(), created.startAt(), created.participants());
+                created.id(), created.projectId(), created.title(), created.startAt(), created.participants());
     }
 }
