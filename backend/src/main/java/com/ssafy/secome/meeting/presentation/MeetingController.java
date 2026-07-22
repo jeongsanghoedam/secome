@@ -1,6 +1,8 @@
 package com.ssafy.secome.meeting.presentation;
 
 import com.ssafy.secome.meeting.application.CreateMeetingService;
+import com.ssafy.secome.meeting.application.MeetingEndResult;
+import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.domain.Meeting;
@@ -23,6 +25,7 @@ public class MeetingController {
 
     private final CreateMeetingService createMeetingService;
     private final MeetingJoinService meetingJoinService;
+    private final MeetingEndService meetingEndService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -41,5 +44,14 @@ public class MeetingController {
     ) {
         MeetingJoinResult result = meetingJoinService.join(meetingId, memberId);
         return ResponseEntity.ok(MeetingJoinResponse.from(result));
+    }
+
+    @PostMapping("/{meetingId}/end")
+    public ResponseEntity<MeetingEndResponse> end(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long meetingId
+    ) {
+        MeetingEndResult result = meetingEndService.end(meetingId, memberId);
+        return ResponseEntity.ok(MeetingEndResponse.from(result));
     }
 }

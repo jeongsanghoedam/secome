@@ -138,6 +138,50 @@ class MeetingJoinServiceTest {
     }
 
     @Test
+    @DisplayName("자연 종료 시각 전이지만 명시적으로 종료된 회의는 MeetingNotFoundException")
+    void 명시적으로_종료된_회의() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        meeting.beginEnding(Instant.now());
+        meeting.end(Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
+                .isInstanceOf(MeetingNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("자연 종료 시각 전이지만 종료 진행 중(ENDING)인 회의도 MeetingNotFoundException")
+    void 종료_진행중인_회의() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        meeting.beginEnding(Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+
+        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
+                .isInstanceOf(MeetingNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("입장 절차가 진행되는 동안 회의가 종료되면 토큰 발급 직전 재확인에서 걸러진다")
+    void 입장_도중_종료되면_토큰_미발급() throws IOException {
+        Long meetingId = 1L;
+        Meeting active = meeting(meetingId, Instant.now().plusSeconds(3600));
+        Meeting closed = meeting(meetingId, Instant.now().plusSeconds(3600));
+        closed.beginEnding(Instant.now());
+        closed.end(Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(active), Optional.of(closed));
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L),
+                MeetingParticipant.participant(meetingId, 2L)));
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
+                .isInstanceOf(MeetingNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("정원 10명이 채워진 방에 신규 입장하면 MeetingFullException")
     void 정원_초과() throws IOException {
         stubInvited(1L, Instant.now(), 1L, 2L);

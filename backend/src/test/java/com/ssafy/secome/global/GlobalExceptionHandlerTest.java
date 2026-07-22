@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.ssafy.secome.meeting.application.LiveKitCommunicationException;
 import com.ssafy.secome.meeting.application.MeetingFullException;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
+import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import org.junit.jupiter.api.Assertions;
@@ -66,6 +67,17 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().code()).isEqualTo("MEETING_006");
+    }
+
+    @Test
+    @DisplayName("NotHostException 은 403 AUTH_005 로 매핑된다")
+    void notHost_매핑() {
+        ResponseEntity<ErrorResponse> response =
+                handler.handleNotHost(new NotHostException(), request());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Assertions.assertNotNull(response.getBody());
+        assertThat(response.getBody().code()).isEqualTo("AUTH_005");
     }
 
     @Test

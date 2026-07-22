@@ -13,7 +13,6 @@ import io.livekit.server.CanSubscribe;
 import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
 import io.livekit.server.RoomServiceClient;
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,7 +20,6 @@ import livekit.LivekitModels;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import retrofit2.Call;
 import retrofit2.Response;
 
 @Service
@@ -57,15 +55,26 @@ public class MeetingJoinService {
         String identity = memberId.toString();
         ensureCapacity(roomName, identity);
 
+        if (isJoinClosedNow(meetingId)) {
+            throw new MeetingNotFoundException();
+        }
+
         String token = issueAccessToken(roomName, identity, me.getRole());
         return new MeetingJoinResult(meetingId, livekitUrl, token, me.getRole());
     }
 
     private boolean hasEnded(Meeting meeting) {
+        if (meeting.isJoinClosed()) {
+            return true;
+        }
         List<Session> sessions = sessionRepository.findByMeetingId(meeting.getId());
         int totalMinutes = sessions.stream().mapToInt(Session::getDurationMinutes).sum();
         Instant endAt = meeting.getStartAt().plus(Duration.ofMinutes(totalMinutes));
         return !Instant.now().isBefore(endAt);
+    }
+
+    private boolean isJoinClosedNow(Long meetingId) {
+        return meetingRepository.findById(meetingId).map(Meeting::isJoinClosed).orElse(true);
     }
 
     private void ensureCapacity(String roomName, String identity) {
@@ -77,7 +86,8 @@ public class MeetingJoinService {
     }
 
     private List<LivekitModels.ParticipantInfo> listParticipantsOrCreate(String roomName) {
-        Response<List<LivekitModels.ParticipantInfo>> res = execute(roomServiceClient.listParticipants(roomName));
+        Response<List<LivekitModels.ParticipantInfo>> res =
+                LiveKitCalls.execute(roomServiceClient.listParticipants(roomName));
         if (res.code() == 404) {
             return createRoomThenList(roomName);
         }
@@ -87,14 +97,15 @@ public class MeetingJoinService {
     private List<LivekitModels.ParticipantInfo> createRoomThenList(String roomName) {
         // 룸이 없다 = 최초 입장. maxParticipants 를 LiveKit 레벨에 걸어서
         // 체크-후-발급 사이 레이스가 나도 11번째 접속은 LiveKit 연결 단계에서 거부되게 한다.
-        Response<LivekitModels.Room> createRes = execute(
+        Response<LivekitModels.Room> createRes = LiveKitCalls.execute(
                 roomServiceClient.createRoom(roomName, null, MAX_PARTICIPANTS, null, null, null, null, null, null));
         if (createRes.isSuccessful()) {
             return List.of(); // 내가 최초로 만든 룸 — 참가자 없음이 확실
         }
         // createRoom이 실패했다 = 동시 최초 입장으로 다른 요청이 이미 만들었을 수 있다.
         // 정확한 실패 코드를 짚지 않고, listParticipants 를 한 번 재조회해서 그 결과로 계속 진행한다.
-        Response<List<LivekitModels.ParticipantInfo>> retry = execute(roomServiceClient.listParticipants(roomName));
+        Response<List<LivekitModels.ParticipantInfo>> retry =
+                LiveKitCalls.execute(roomServiceClient.listParticipants(roomName));
         return body(retry);
     }
 
@@ -103,14 +114,6 @@ public class MeetingJoinService {
             throw new LiveKitCommunicationException("LiveKit 호출 실패: " + res.code());
         }
         return res.body();
-    }
-
-    private <T> Response<T> execute(Call<T> call) {
-        try {
-            return call.execute();
-        } catch (IOException e) {
-            throw new LiveKitCommunicationException(e);
-        }
     }
 
     private String issueAccessToken(String roomName, String identity, ParticipantRole role) {
