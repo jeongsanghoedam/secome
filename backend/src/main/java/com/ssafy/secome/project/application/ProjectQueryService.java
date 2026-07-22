@@ -1,5 +1,6 @@
 package com.ssafy.secome.project.application;
 
+import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
@@ -36,5 +37,23 @@ public class ProjectQueryService {
                         roleByProjectId.get(project.getId())
                 ))
                 .toList();
+    }
+
+    // 프로젝트 하나의 상세 정보(인원수 포함) 조회. 없으면 404
+    @Transactional(readOnly = true)
+    public ProjectDetailResult getProjectDetail(Long projectId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId));
+
+        long memberCount = projectMemberRepository.countByProjectId(projectId);
+
+        return new ProjectDetailResult(
+                project.getId(),
+                project.getProjectName(),
+                project.getDescription(),
+                memberCount,
+                project.getCreatedBy(),
+                project.getCreatedAt()
+        );
     }
 }

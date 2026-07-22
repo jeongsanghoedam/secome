@@ -2,6 +2,7 @@ package com.ssafy.secome.project.presentation;
 
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
+import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.Project;
 import jakarta.validation.Valid;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,5 +41,13 @@ public class ProjectController {
             @AuthenticationPrincipal Long memberId
     ) {
         return ResponseEntity.ok(projectQueryService.findMyProjects(memberId));
+    }
+
+    // 프로젝트 상세 조회
+    @GetMapping("/{projectId}")
+    public ResponseEntity<ProjectDetailResult> getProject(
+            @PathVariable Long projectId
+    ) {
+        return ResponseEntity.ok(projectQueryService.getProjectDetail(projectId));
     }
 }
