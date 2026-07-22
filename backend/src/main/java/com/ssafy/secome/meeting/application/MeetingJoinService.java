@@ -55,15 +55,26 @@ public class MeetingJoinService {
         String identity = memberId.toString();
         ensureCapacity(roomName, identity);
 
+        if (isJoinClosedNow(meetingId)) {
+            throw new MeetingNotFoundException();
+        }
+
         String token = issueAccessToken(roomName, identity, me.getRole());
         return new MeetingJoinResult(meetingId, livekitUrl, token, me.getRole());
     }
 
     private boolean hasEnded(Meeting meeting) {
+        if (meeting.isJoinClosed()) {
+            return true;
+        }
         List<Session> sessions = sessionRepository.findByMeetingId(meeting.getId());
         int totalMinutes = sessions.stream().mapToInt(Session::getDurationMinutes).sum();
         Instant endAt = meeting.getStartAt().plus(Duration.ofMinutes(totalMinutes));
         return !Instant.now().isBefore(endAt);
+    }
+
+    private boolean isJoinClosedNow(Long meetingId) {
+        return meetingRepository.findById(meetingId).map(Meeting::isJoinClosed).orElse(true);
     }
 
     private void ensureCapacity(String roomName, String identity) {
