@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+.env
+.git/
+model/
+
+# llama.cpp binaries
+*.dll
+*.exe
+*.zip
+llama.cpp/

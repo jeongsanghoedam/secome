@@ -6,7 +6,7 @@ import java.util.List;
 
 public record CreatedMeeting(
         Long id,
-        Long teamId,
+        Long projectId,
         String title,
         Instant startAt,
         List<Participant> participants
