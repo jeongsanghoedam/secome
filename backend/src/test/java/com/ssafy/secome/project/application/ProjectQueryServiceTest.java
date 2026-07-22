@@ -1,15 +1,19 @@
 package com.ssafy.secome.project.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.BDDMockito.given;
 
+import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,5 +75,33 @@ class ProjectQueryServiceTest {
         List<MyProjectResult> result = projectQueryService.findMyProjects(10L);
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("프로젝트 상세 정보를 인원수와 함께 반환한다")
+    void 상세_조회() {
+        Project project = project(1L, "정상회담 MVP");
+        Instant createdAt = Instant.parse("2026-07-16T16:32:00Z");
+        ReflectionTestUtils.setField(project, "createdAt", createdAt);
+
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project));
+        given(projectMemberRepository.countByProjectId(1L)).willReturn(4L);
+
+        ProjectDetailResult result = projectQueryService.getProjectDetail(1L);
+
+        assertThat(result.projectId()).isEqualTo(1L);
+        assertThat(result.projectName()).isEqualTo("정상회담 MVP");
+        assertThat(result.memberCount()).isEqualTo(4L);
+        assertThat(result.createdBy()).isEqualTo(1L);
+        assertThat(result.createdAt()).isEqualTo(createdAt);
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 프로젝트를 조회하면 NotFoundException")
+    void 상세_조회_존재하지_않음() {
+        given(projectRepository.findById(999L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> projectQueryService.getProjectDetail(999L))
+                .isInstanceOf(NotFoundException.class);
     }
 }

@@ -6,10 +6,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
+import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.ProjectRole;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,5 +57,31 @@ class ProjectControllerTest {
         mockMvc.perform(get("/projects/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET /{projectId} 는 200 과 프로젝트 상세 정보를 반환한다")
+    void 상세_조회_200() throws Exception {
+        when(projectQueryService.getProjectDetail(1L)).thenReturn(
+                new ProjectDetailResult(1L, "정상회담 MVP", "설명", 4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
+        );
+
+        mockMvc.perform(get("/projects/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(1))
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"))
+                .andExpect(jsonPath("$.memberCount").value(4))
+                .andExpect(jsonPath("$.createdBy").value(7));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    void 상세_조회_없음_404() throws Exception {
+        when(projectQueryService.getProjectDetail(999L))
+                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+
+        mockMvc.perform(get("/projects/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
     }
 }

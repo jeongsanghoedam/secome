@@ -23,7 +23,7 @@ class MeetingRepositoryTest {
         meetingRepository.flush();
 
         Meeting found = meetingRepository.findById(savedId).orElseThrow();
-        assertThat(found.getTeamId()).isEqualTo(1L);
+        assertThat(found.getProjectId()).isEqualTo(1L);
         assertThat(found.getTitle()).isEqualTo("킥오프");
         assertThat(found.getStartAt()).isEqualTo(Instant.parse("2026-07-21T14:00:00Z"));
         assertThat(found.getCreatedAt()).isNotNull();

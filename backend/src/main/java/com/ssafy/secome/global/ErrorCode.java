@@ -23,7 +23,7 @@ public enum ErrorCode {
     MEETING_001(HttpStatus.NOT_FOUND, "MEETING_001", "회의를 찾을 수 없습니다."),
     MEETING_002(HttpStatus.BAD_REQUEST, "MEETING_002", "요청한 안건이 해당 회의에 속하지 않습니다."),
     MEETING_003(HttpStatus.FORBIDDEN, "MEETING_003", "해당 회의의 대화 로그를 조회할 권한이 없습니다."),
-    MEETING_004(HttpStatus.FORBIDDEN, "MEETING_004", "해당 팀의 멤버가 아닙니다."),
+    MEETING_004(HttpStatus.FORBIDDEN, "MEETING_004", "해당 프로젝트의 멤버가 아닙니다."),
     MEETING_005(HttpStatus.FORBIDDEN, "MEETING_005",  "초대받지 않은 회의입니다."),
     MEETING_006(HttpStatus.CONFLICT, "MEETING_006", "회의 정원이 초과되었습니다."),
     MEETING_007(HttpStatus.NOT_FOUND, "MEETING_007", "대상 참가자를 찾을 수 없습니다."),

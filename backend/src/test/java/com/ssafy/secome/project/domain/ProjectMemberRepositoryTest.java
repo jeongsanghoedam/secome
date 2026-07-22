@@ -48,4 +48,20 @@ class ProjectMemberRepositoryTest {
 
         assertThat(result).isEmpty();
     }
+
+    @Test
+    @DisplayName("프로젝트의 멤버 수를 센다")
+    void 멤버_수_카운트() {
+        projectMemberRepository.saveAndFlush(ProjectMember.leader(1L, 10L));
+        projectMemberRepository.saveAndFlush(ProjectMember.leader(1L, 20L));
+        projectMemberRepository.saveAndFlush(ProjectMember.leader(2L, 30L)); // 다른 프로젝트
+
+        assertThat(projectMemberRepository.countByProjectId(1L)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("멤버가 없는 프로젝트는 0을 반환한다")
+    void 멤버_수_없음() {
+        assertThat(projectMemberRepository.countByProjectId(999L)).isEqualTo(0);
+    }
 }

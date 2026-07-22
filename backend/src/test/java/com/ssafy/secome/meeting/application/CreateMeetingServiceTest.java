@@ -1,5 +1,7 @@
 package com.ssafy.secome.meeting.application;
 
+import com.ssafy.secome.project.application.ProjectMembershipReader;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -33,40 +35,40 @@ class CreateMeetingServiceTest {
     private MeetingParticipantRepository meetingParticipantRepository;
 
     @Mock
-    private TeamMembershipReader teamMembershipReader;
+    private ProjectMembershipReader projectMembershipReader;
 
     @InjectMocks
     private CreateMeetingService createMeetingService;
 
-    private CreateMeetingCommand command(Long teamId, Long hostId, Set<Long> participants) {
+    private CreateMeetingCommand command(Long projectId, Long hostId, Set<Long> participants) {
         return new CreateMeetingCommand(
-                teamId, hostId, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                projectId, hostId, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
                 participants);
     }
 
     @Test
-    @DisplayName("호스트가 팀 멤버가 아니면 예외")
+    @DisplayName("호스트가 프로젝트 멤버가 아니면 예외")
     void 호스트_비멤버() {
-        when(teamMembershipReader.isMember(1L, 1L)).thenReturn(false);
+        when(projectMembershipReader.isMember(1L, 1L)).thenReturn(false);
 
         assertThatThrownBy(() -> createMeetingService.create(command(1L, 1L, Set.of(2L))))
-                .isInstanceOf(NotTeamMemberException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 
     @Test
-    @DisplayName("참가자 중 팀 멤버가 아닌 사람이 있으면 예외")
+    @DisplayName("참가자 중 프로젝트 멤버가 아닌 사람이 있으면 예외")
     void 참가자_비멤버() {
-        when(teamMembershipReader.isMember(1L, 1L)).thenReturn(true);
-        when(teamMembershipReader.isMember(1L, 2L)).thenReturn(false);
+        when(projectMembershipReader.isMember(1L, 1L)).thenReturn(true);
+        when(projectMembershipReader.isMember(1L, 2L)).thenReturn(false);
 
         assertThatThrownBy(() -> createMeetingService.create(command(1L, 1L, Set.of(2L))))
-                .isInstanceOf(NotTeamMemberException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 
     @Test
     @DisplayName("초대 목록에 호스트만 있으면 참가자가 없어 예외")
     void 호스트만_초대하면_예외() {
-        when(teamMembershipReader.isMember(1L, 1L)).thenReturn(true);
+        when(projectMembershipReader.isMember(1L, 1L)).thenReturn(true);
 
         assertThatThrownBy(() -> createMeetingService.create(command(1L, 1L, Set.of(1L))))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -75,7 +77,7 @@ class CreateMeetingServiceTest {
     @Test
     @DisplayName("초대 목록에 호스트가 섞여 있어도 호스트로만 담고 나머지는 참가자로 담는다")
     void 정상_생성() {
-        when(teamMembershipReader.isMember(eq(1L), anyLong())).thenReturn(true);
+        when(projectMembershipReader.isMember(eq(1L), anyLong())).thenReturn(true);
         when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
         when(meetingParticipantRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
 
