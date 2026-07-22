@@ -1,7 +1,6 @@
 package com.ssafy.secome.meeting.application;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 
 public record CreateMeetingCommand(
@@ -9,10 +8,6 @@ public record CreateMeetingCommand(
         Long hostId,
         String title,
         Instant startAt,
-        Set<Long> participantMemberIds,
-        List<SessionCommand> sessions
+        Set<Long> participantMemberIds
 ) {
-
-    public record SessionCommand(String topic, int durationMinutes, List<String> goals) {
-    }
 }

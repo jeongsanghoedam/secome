@@ -1,8 +1,10 @@
 package com.ssafy.secome.meeting.application;
 
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
-import com.ssafy.secome.meeting.domain.Session;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -15,20 +17,26 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreateMeetingService {
 
     private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
     private final TeamMembershipReader teamMembershipReader;
 
     @Transactional
-    public Meeting create(CreateMeetingCommand command) {
+    public CreatedMeeting create(CreateMeetingCommand command) {
         Set<Long> participantIds = removeHost(command.teamId(), command.hostId(), command.participantMemberIds());
-        List<Session> sessions = command.sessions().stream()
-                .map(session -> Session.create(session.topic(), session.durationMinutes(), session.goals()))
+
+        Meeting meeting = meetingRepository.save(
+                Meeting.create(command.teamId(), command.title(), command.startAt()));
+
+        List<MeetingParticipant> participants = new ArrayList<>();
+        participants.add(MeetingParticipant.host(meeting.getId(), command.hostId()));
+        participantIds.forEach(id -> participants.add(MeetingParticipant.participant(meeting.getId(), id)));
+
+        List<CreatedMeeting.Participant> participantViews = meetingParticipantRepository.saveAll(participants).stream()
+                .map(participant -> new CreatedMeeting.Participant(participant.getMemberId(), participant.getRole()))
                 .toList();
 
-        Meeting meeting = Meeting.create(command.teamId(), command.title(), command.startAt(), sessions);
-        meeting.addHost(command.hostId());
-        participantIds.forEach(meeting::addParticipant);
-
-        return meetingRepository.save(meeting);
+        return new CreatedMeeting(
+                meeting.getId(), meeting.getTeamId(), meeting.getTitle(), meeting.getStartAt(), participantViews);
     }
 
     private Set<Long> removeHost(Long teamId, Long hostId, Set<Long> participantMemberIds) {
