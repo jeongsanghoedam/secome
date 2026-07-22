@@ -87,3 +87,49 @@ AI 모델을 로컬 환경에 다운로드하거나, 학습(Fine-tuning)된 모�
 1. `learning/.env.example`을 참고하여 `learning/.env`를 만들고, `MODEL_REPO_ID` 등의 값을 목적에 맞게 수정합니다.
 2. **베이스 모델 다운로드:** `ai/learning` 디렉토리에서 `python download_model.py`를 실행하면 `learning/model` 폴더에 학습을 시작할 모델이 받아집니다.
 3. **학습 결과 모델 업로드:** 학습이 끝나고 가중치가 업데이트된 뒤, `python push_model.py`를 실행하면 `learning/model` 폴더의 결과물이 허깅페이스 리포지토리로 즉시 푸시됩니다.
+
+---
+
+## 6. 전체 폴더 및 파일 구조
+
+FastAPI의 Layered Architecture 패턴에 맞춘 `ai/` 디렉토리의 전체 구조입니다.
+
+```text
+ai/
+  ├ .env                        # (Git 제외) 환경변수 (HuggingFace 토큰 등)
+  ├ .dockerignore               # 도커 빌드 시 제외할 파일 목록
+  ├ .gitignore                  # Git 커밋 시 제외할 파일 목록
+  ├ Dockerfile                  # Ollama + FastAPI 통합 도커 컨테이너 빌드 파일
+  ├ Modelfile                   # Ollama 전용 모델 세팅 (ChatML 템플릿, 시스템 프롬프트)
+  ├ download_model.py           # HuggingFace에서 서빙용 메인 GGUF 가중치 다운로드 스크립트
+  ├ main.py                     # FastAPI 애플리케이션 진입점 (Entry Point)
+  ├ readme.md                   # AI 프로젝트 문서
+  ├ requirements.txt            # 파이썬 패키지 의존성 목록
+  ├ start.sh                    # 도커 컨테이너 실행 시 구동을 조율하는 자동화 스크립트
+  │
+  ├ api/                        # API 라우터 (엔드포인트) 모음
+  │   ├ urls.py                 # 앱 내 모든 라우터를 한 곳에 모아 main.py로 전달
+  │   └ views/
+  │       ├ ai_views.py         # AI 챗봇의 핵심 API (스트리밍 텍스트 생성 등)
+  │       └ home_views.py       # 테스트용 브라우저 UI 렌더링 라우터
+  │
+  ├ core/                       # 코어 설정
+  │   └ config.py               # 서버 전역 설정값 및 환경 변수 로드 클래스
+  │
+  ├ learning/                   # 모델 파인튜닝 및 커스텀 에셋
+  │   ├ .env.example            # 학습 전용 환경변수 템플릿
+  │   ├ download_model.py       # 학습용 베이스 모델 다운로드 스크립트
+  │   ├ push_model.py           # 학습/양자화가 끝난 모델을 HuggingFace에 업로드
+  │   ├ quantize_model.py       # llama.cpp를 활용한 자동 GGUF 양자화 스크립트
+  │   ├ model/                  # 학습용 베이스 원본 가중치 폴더
+  │   └ quan/                   # 양자화가 완료된 파일들이 담기는 폴더
+  │
+  ├ model/                      # 서빙용 로컬 모델 저장소
+  │   └ qwen2.5-7b-q5_k_m.gguf  # 챗봇용 메인 모델 가중치 파일 (다운로드 됨)
+  │
+  ├ schemas/                    # DTO (Data Transfer Object)
+  │   └ ai_schemas.py           # Pydantic을 이용한 클라이언트 요청/응답 형식 검증
+  │
+  └ services/                   # 비즈니스 로직
+      └ ai_service.py           # Ollama 백그라운드 엔진과 통신하는 싱글톤 서비스
+```

@@ -1,55 +1,92 @@
-import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from core.config import MODEL_DIR
+import requests
+import json
 
 class AIService:
     _instance = None
     
     def __new__(cls):
-        # 싱글톤 패턴으로 모델이 메모리에 한 번만 올라가도록 관리
+        # 싱글톤 패턴 유지
         if cls._instance is None:
             cls._instance = super(AIService, cls).__new__(cls)
             cls._instance._initialize()
         return cls._instance
 
     def _initialize(self):
-        print(f"'{MODEL_DIR}'에서 모델을 불러오는 중입니다... 잠시만 기다려주세요!")
-        try:
-            self.tokenizer = AutoTokenizer.from_pretrained(MODEL_DIR)
-            self.model = AutoModelForCausalLM.from_pretrained(
-                MODEL_DIR,
-                device_map="auto",
-                torch_dtype=torch.float16
-            )
-            print("✅ 모델 로드 완료!")
-        except Exception as e:
-            print(f"❌ 모델 로드 실패: {e}")
-            self.tokenizer = None
-            self.model = None
+        # Ollama 환경에서는 파이썬 메모리에 모델을 로드하지 않습니다!
+        # 대신 Ollama 서버가 켜져 있는지 주소를 세팅합니다.
+        self.ollama_url = "http://127.0.0.1:11434/api/chat"
+        # 나중에 GGUF 모델을 Ollama에 등록하실 때 사용할 이름입니다.
+        self.model_name = "secomiai"
+        print("✅ Ollama API 통신 준비 완료!")
 
     def generate(self, prompt: str, max_tokens: int = 150) -> dict:
-        if self.model is None or self.tokenizer is None:
-            return {"error": "모델이 제대로 로드되지 않았습니다. 서버 로그를 확인하세요."}
+        print(f"\n▶️ [Ollama 연산 시작] 입력된 프롬프트: {prompt}")
         
-        # 터미널에 연산 진입을 알리는 로그 출력
-        print(f"\\n▶️ [모델 연산 시작] 입력된 프롬프트: {prompt}")
-        print(f"⏳ 모델이 답변을 생성하고 있습니다. (CPU 환경일 경우 시간이 다소 소요됩니다...)")
+        # 앞서 알려드린 시스템 프롬프트(ChatML 방식)를 적용한 대화 목록 구성
+        messages = [
+            {"role": "system", "content": "너는 친절하고 명확하게 대답해주는 AI 챗봇이야. 유저의 질문에 대화 형식으로 자연스럽게 답변해줘."},
+            {"role": "user", "content": prompt}
+        ]
         
-        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+        payload = {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": False,
+            "options": {
+                "num_predict": max_tokens
+            }
+        }
         
-        with torch.no_grad():
-            outputs = self.model.generate(
-                **inputs,
-                max_new_tokens=max_tokens,
-                pad_token_id=self.tokenizer.eos_token_id
-            )
+        try:
+            response = requests.post(self.ollama_url, json=payload, timeout=60)
+            response.raise_for_status()
+            
+            result_json = response.json()
+            generated_text = result_json.get("message", {}).get("content", "")
+            
+            print(f"✅ [Ollama 연산 완료] 생성된 텍스트 반환됨!\n")
+            return {"generated_text": generated_text}
+            
+        except requests.exceptions.ConnectionError:
+            error_msg = "❌ Ollama 서버와 연결할 수 없습니다. Ollama 프로그램이 켜져 있는지 확인해주세요."
+            print(error_msg)
+            return {"error": error_msg}
+        except Exception as e:
+            error_msg = f"❌ Ollama 호출 중 오류 발생: {e}"
+            print(error_msg)
+            return {"error": error_msg}
+
+    def generate_stream(self, prompt: str, max_tokens: int = 150):
+        print(f"\n▶️ [Ollama 스트리밍 연산 시작] 입력된 프롬프트: {prompt}")
         
-        generated_text = self.tokenizer.decode(outputs[0], skip_special_tokens=True)
+        messages = [
+            {"role": "system", "content": "너는 친절하고 명확하게 대답해주는 AI 챗봇이야. 유저의 질문에 대화 형식으로 자연스럽게 답변해줘."},
+            {"role": "user", "content": prompt}
+        ]
         
-        # 터미널에 완료를 알리는 로그 출력
-        print(f"✅ [모델 연산 완료] 생성된 텍스트 반환됨!\\n")
+        payload = {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": True,
+            "options": {
+                "num_predict": max_tokens
+            }
+        }
         
-        return {"generated_text": generated_text}
+        try:
+            with requests.post(self.ollama_url, json=payload, stream=True, timeout=60) as response:
+                response.raise_for_status()
+                # chunk_size=1로 설정하여 버퍼링 없이 즉각적으로 한 줄씩 읽어오게 합니다.
+                for line in response.iter_lines(chunk_size=1):
+                    if line:
+                        chunk = json.loads(line)
+                        content = chunk.get("message", {}).get("content", "")
+                        if content:
+                            yield content
+            print(f"\n✅ [Ollama 스트리밍 연산 완료]\n")
+        except Exception as e:
+            print(f"❌ Ollama 스트리밍 호출 중 오류 발생: {e}")
+            yield f"\n[오류 발생: {e}]"
 
 # 외부에서는 ai_service 인스턴스를 import해서 사용
 ai_service = AIService()

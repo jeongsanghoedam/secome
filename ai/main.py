@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from api.urls import api_router
 
 app = FastAPI(
-    title="SecomiAI Server",
+    title="SecomeAI Server",
     description="Layered Architecture 기반의 AI 서버입니다."
 )
 
