@@ -1,7 +1,30 @@
 # 프로젝트 세부 계획
 
-## 1. 서버 환경 설정
-*   **포트 번호:** 
+## 1. 서버 환경 설정 및 로컬 실행 방법
+
+현재 AI 서버는 로컬 Ollama 모델 대신 외부 GMS API(외부 LLM)를 활용하여 구동됩니다. 서버를 띄우기 위해서는 다음 과정을 진행해 주세요.
+
+### 1.1. 환경 변수 세팅
+프로젝트 최상단(`S15P11E105`)에 있는 `.env` 파일에 발급받은 GMS API 키를 기입해야 합니다.
+```env
+# S15P11E105/.env
+GMS_KEY=your_gms_api_key_here
+```
+
+### 1.2. 필수 패키지 설치
+`ai` 폴더로 이동하여 파이썬 의존성 패키지를 설치합니다.
+```bash
+cd ai
+pip install -r requirements.txt
+```
+
+### 1.3. 서버 실행
+FastAPI 개발용 서버(Uvicorn)를 구동합니다.
+```bash
+uvicorn main:app --reload --port 7777
+```
+*   **기본 포트 번호:** `7777` (기본 설정)
+*   **접속 확인:** 웹 브라우저에서 `http://127.0.0.1:7777/docs` 로 접속하시면 Swagger API 문서를 확인하실 수 있습니다.
 
 ## 2. 사용 모델 구성
 *   **실시간 챗봇 모델:** `Qwen2.5-7B` (양자화 모델 적용)
@@ -133,3 +156,103 @@ ai/
   └ services/                   # 비즈니스 로직
       └ ai_service.py           # Ollama 백그라운드 엔진과 통신하는 싱글톤 서비스
 ```
+
+---
+
+## 7. 서비스 개요 및 RAG 도입 아이디어 (Secome 프로젝트)
+
+### 7.1. 프로젝트 서비스 분석 결과
+**Secome** 프로젝트는 회의(Meeting)와 프로젝트 관리(Project Management)를 결합한 **AI 기반 스마트 회의 및 협업 플랫폼**.
+- **핵심 기능:** 실시간 STT를 통한 회의 기록, 회의록 자동 요약, 프로젝트 문서 및 참여 멤버 관리, 회의 중 실시간 AI 질의응답
+- **AI의 역할:** 
+  - **진행 중:** Qwen2.5 모델이 회의 중 발생하는 질문에 실시간 피드백 제공 -> RAG를 통해 사내 문서 기반으로 문서 검색 기능, 용어질문 외부 llm에 요청
+  - **종료 후:** 회의 STT 스크립트와 참조 문서(`MeetingReferenceDocument`)를 종합하여 체계적인 회의록 및 기획서 자동 생성 ->외부 llm에 생성 요청
+
+### 7.2. 수정된 AI 역할에 맞춘 RAG 챗봇 활용 시나리오
+현재 준비 중인 AI 스택(FastAPI, Ollama/Qwen, `BAAI/bge-m3` 임베딩)과 외부 LLM을 분리하여 각자의 강점을 살리는 시나리오입니다.
+
+1. **회의 중 실시간 사내 문서 검색 (RAG + Qwen2.5)**
+   - **개요:** 회의 중 "이전에 작성한 기획서 A에서 이 부분 어떻게 결정했었지?" 같은 프로젝트 특화 질문이 들어오면, 챗봇이 사내 문서(`Document`)나 이전 회의록(`Meeting`)을 벡터 검색(RAG)합니다.
+   - **방식:** 로컬 Qwen2.5 모델이 검색된 컨텍스트를 바탕으로 사내 정보를 유출 없이 안전하고 빠르게 요약해 제공합니다.
+
+2. **회의 중 일반 용어 및 외부 지식 응답 (외부 LLM)**
+   - **개요:** 회의 중 "이 기술 스택의 장단점이 뭐야?"와 같이 범용적이고 방대한 지식이 필요한 용어/개념 질문이 발생할 수 있습니다.
+   - **방식:** 사내 문서 검색(RAG)을 거치지 않고 질문을 외부 LLM(GPT-4o 등)으로 라우팅하여, 고품질의 지식을 실시간으로 제공받습니다.
+
+3. **종료 후 외부 LLM 기반 통합 요약 (Post-Meeting)**
+   - **개요:** 회의가 종료되면 산발적인 대화 내용과 첨부된 자료를 모아 하나의 정돈된 기획서나 회의록으로 만들어야 합니다.
+   - **방식:** 생성된 전체 STT 스크립트와 참조 문서(`MeetingReferenceDocument`)를 종합하여 추론 능력이 뛰어난 외부 LLM에 전달, 완성도 높은 문서를 자동 생성합니다.
+
+---
+
+## 8. 핵심 기능 기반 AI 시스템 구조 및 흐름 (Architecture & Flow)
+
+7.1에서 정의된 AI의 역할(진행 중/종료 후)을 달성하기 위한 구체적인 시스템 파이프라인 구조입니다.
+
+### 8.1. 실시간 STT를 통한 회의 기록
+*   **음성 스트리밍:** 클라이언트(웹/앱)에서 회의 중 발생하는 음성 데이터를 실시간으로 스트리밍 전송
+*   **STT 변환:** STT 엔진(예: Whisper 등)을 통해 음성을 텍스트로 실시간 변환
+*   **저장 및 동기화:** 변환된 텍스트 스크립트는 백엔드를 거쳐 실시간으로 참가자 화면에 브로드캐스팅되며, DB(PostgreSQL)에 누적 저장
+
+### 8.2. 회의 중 실시간 AI 질의응답 (RAG & 외부 LLM 라우팅)
+회의 중 챗봇에게 질문이 들어오면, **질문 분석 및 라우팅(Router)** 로직이 동작합니다.
+*   **사내 프로젝트 문서 검색 (RAG + 내부 LLM):** 
+    1. 질문을 `bge-m3`로 임베딩하여 Vector DB(pgvector)에서 관련 프로젝트 문서나 이전 회의록을 검색
+    2. 로컬의 `Qwen2.5` 모델에 검색된 내용을 컨텍스트로 주입하여 보안이 유지되는 답변 생성
+*   **일반 용어 질문 (외부 LLM):** 
+    1. 프로젝트 무관/일반 지식 질문으로 판별될 경우 RAG 과정을 생략
+    2. 외부 LLM API(GPT-4o, Claude 등)에 직접 질의하여 고품질 답변을 받아 화면에 제공
+
+### 8.3. 회의 종료 후 회의록/기획서 자동 생성 (외부 LLM)
+*   **데이터 취합:** 회의 종료 시, 해당 세션의 **전체 STT 스크립트**와 연결된 **참조 문서(`MeetingReferenceDocument`)**를 모두 취합
+*   **생성 요청:** 문맥 추론과 문서 구조화 능력이 압도적인 **외부 LLM**으로 취합된 데이터를 전송하여 요약 및 생성 요청
+*   **결과물 저장:** Action Item, 결정 사항 등이 정리된 체계적인 회의록/기획서를 반환받아 DB에 저장
+
+### 8.4. 프로젝트 문서 및 지식 베이스(Vector DB) 관리
+*   **CRUD 관리:** Spring Boot 백엔드에서 사용자 및 문서(`Document`), 회의(`Meeting`) 엔티티 관리
+*   **문서 임베딩 파이프라인:** 새로운 기획서/문서가 업로드되거나 회의록이 생성될 때마다 AI 서버로 이벤트 전달
+*   **벡터화 및 동기화:** AI 서버는 텍스트를 Chunking 후, `BAAI/bge-m3` 모델로 임베딩하여 DB(pgvector)에 실시간 반영(Upsert)함으로써 사내 문서 검색(RAG)의 정확도 유지
+
+
+챗봇 경량화 모델 gpt-4.1-nano
+```
+curl "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $GMS_KEY" \
+  -d '{
+    "model": "gpt-4.1-nano",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Answer in Korean"
+      },
+      {
+        "role": "user",
+        "content": "Summarize the 2024 total production data."
+      }
+    ],
+    "max_tokens": 4096,
+    "temperature": 0.3
+  }'
+  ```
+
+  요약 llm gpt-5
+
+  ```
+  curl "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $GMS_KEY" \
+  -d '{
+    "model": "gpt-5",
+    "messages": [
+      {
+        "role": "developer",
+        "content": "Answer in Korean"
+      },
+      {
+        "role": "user",
+        "content": "Summarize the 2024 total production data."
+      }
+    ]
+  }'
+  ```

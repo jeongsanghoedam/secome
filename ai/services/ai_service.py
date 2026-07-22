@@ -1,5 +1,6 @@
 import requests
 import json
+from core.config import GMS_KEY, GMS_API_URL
 
 
 class AIService:
@@ -13,86 +14,93 @@ class AIService:
         return cls._instance
 
     def _initialize(self):
-        # Ollama 환경에서는 파이썬 메모리에 모델을 로드하지 않습니다!
-        # 대신 Ollama 서버가 켜져 있는지 주소를 세팅합니다.
-        self.ollama_url = "http://127.0.0.1:11434/api/chat"
-        # 나중에 GGUF 모델을 Ollama에 등록하실 때 사용할 이름입니다.
-        self.model_name = "secomiai"
-        print("✅ Ollama API 통신 준비 완료!")
-
-    def generate(self, prompt: str, max_tokens: int = 150) -> dict:
-        print(f"\n▶️ [Ollama 연산 시작] 입력된 프롬프트: {prompt}")
-
-        # 앞서 알려드린 시스템 프롬프트(ChatML 방식)를 적용한 대화 목록 구성
-        messages = [
-            {
-                "role": "system",
-                "content": "너는 친절하고 명확하게 대답해주는 AI 챗봇이야. 유저의 질문에 대화 형식으로 자연스럽게 답변해줘.",
-            },
-            {"role": "user", "content": prompt},
-        ]
-
-        payload = {
-            "model": self.model_name,
-            "messages": messages,
-            "stream": False,
-            "options": {"num_predict": max_tokens},
+        self.api_url = GMS_API_URL
+        self.headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {GMS_KEY}",
         }
+        print("✅ GMS API(외부 LLM) 통신 준비 완료!")
 
-        try:
-            response = requests.post(self.ollama_url, json=payload, timeout=60)
-            response.raise_for_status()
-
-            result_json = response.json()
-            generated_text = result_json.get("message", {}).get("content", "")
-
-            print("✅ [Ollama 연산 완료] 생성된 텍스트 반환됨!\n")
-            return {"generated_text": generated_text}
-
-        except requests.exceptions.ConnectionError:
-            error_msg = "❌ Ollama 서버와 연결할 수 없습니다. Ollama 프로그램이 켜져 있는지 확인해주세요."
-            print(error_msg)
-            return {"error": error_msg}
-        except Exception as e:
-            error_msg = f"❌ Ollama 호출 중 오류 발생: {e}"
-            print(error_msg)
-            return {"error": error_msg}
-
-    def generate_stream(self, prompt: str, max_tokens: int = 150):
-        print(f"\n▶️ [Ollama 스트리밍 연산 시작] 입력된 프롬프트: {prompt}")
-
-        messages = [
-            {
-                "role": "system",
-                "content": "너는 친절하고 명확하게 대답해주는 AI 챗봇이야. 유저의 질문에 대화 형식으로 자연스럽게 답변해줘.",
-            },
-            {"role": "user", "content": prompt},
-        ]
+    def generate_chat_stream(self, prompt: str, max_tokens: int = 4096):
+        """회의 중 실시간 챗봇 질의응답용 (스트리밍) - gpt-4.1-nano 모델 사용"""
+        print(f"\n▶️ [GMS 실시간 챗봇 연산 시작] 입력된 프롬프트: {prompt}")
 
         payload = {
-            "model": self.model_name,
-            "messages": messages,
+            "model": "gpt-4.1-nano",
+            "messages": [
+                {"role": "system", "content": "Answer in Korean"},
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_tokens,
+            "temperature": 0.3,
             "stream": True,
-            "options": {"num_predict": max_tokens},
         }
 
         try:
             with requests.post(
-                self.ollama_url, json=payload, stream=True, timeout=60
+                self.api_url, headers=self.headers, json=payload, stream=True, timeout=60
             ) as response:
                 response.raise_for_status()
-                # chunk_size=1로 설정하여 버퍼링 없이 즉각적으로 한 줄씩 읽어오게 합니다.
-                for line in response.iter_lines(chunk_size=1):
+                for line in response.iter_lines(decode_unicode=True):
                     if line:
-                        chunk = json.loads(line)
-                        content = chunk.get("message", {}).get("content", "")
-                        if content:
-                            yield content
-            print("\n✅ [Ollama 스트리밍 연산 완료]\n")
+                        # Server-Sent Events (SSE) 파싱 ("data: {...}")
+                        if line.startswith("data: "):
+                            data_str = line[6:]
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                                choices = chunk.get("choices", [])
+                                if choices:
+                                    delta = choices[0].get("delta", {})
+                                    content = delta.get("content", "")
+                                    if content:
+                                        yield content
+                            except json.JSONDecodeError:
+                                pass
+            print("\n✅ [GMS 스트리밍 연산 완료]\n")
         except Exception as e:
-            print(f"❌ Ollama 스트리밍 호출 중 오류 발생: {e}")
+            print(f"❌ GMS 스트리밍 호출 중 오류 발생: {e}")
             yield f"\n[오류 발생: {e}]"
+
+    def generate_summary(self, stt_transcript: str, previous_minutes: str = "") -> dict:
+        """회의 종료 후 통합 요약용 - gpt-5 모델 사용"""
+        print(f"\n▶️ [GMS 통합 요약 연산 시작]")
+        
+        prompt = f"다음은 회의 STT 스크립트입니다.\n{stt_transcript}\n\n"
+        if previous_minutes:
+            prompt += f"참조 문서(이전 회의록 등):\n{previous_minutes}\n\n"
+        prompt += "위 내용을 종합하여 체계적인 회의록/기획서를 작성해 주세요."
+
+        payload = {
+            "model": "gpt-5",
+            "messages": [
+                {"role": "developer", "content": "Answer in Korean"},
+                {"role": "user", "content": prompt},
+            ],
+            # 스트리밍 없이 한 번에 반환
+        }
+
+        try:
+            response = requests.post(self.api_url, headers=self.headers, json=payload, timeout=120)
+            response.raise_for_status()
+            
+            result_json = response.json()
+            generated_text = result_json.get("choices", [])[0].get("message", {}).get("content", "")
+            
+            print("✅ [GMS 요약 연산 완료]\n")
+            return {"generated_text": generated_text}
+            
+        except requests.exceptions.HTTPError as e:
+            error_msg = f"❌ GMS API 호출 HTTP 오류: {e.response.text}"
+            print(error_msg)
+            return {"error": error_msg}
+        except Exception as e:
+            error_msg = f"❌ GMS API 호출 중 오류 발생: {e}"
+            print(error_msg)
+            return {"error": error_msg}
 
 
 # 외부에서는 ai_service 인스턴스를 import해서 사용
 ai_service = AIService()
+
