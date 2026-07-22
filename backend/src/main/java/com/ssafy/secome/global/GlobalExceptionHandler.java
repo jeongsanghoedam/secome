@@ -71,7 +71,7 @@ public class GlobalExceptionHandler {
             NotFoundException e,
             HttpServletRequest request
     ) {
-        return build(ErrorCode.COMMON_002, request);
+        return build(ErrorCode.COMMON_004, request);
     }
 
     private ResponseEntity<ErrorResponse> build(
