@@ -11,6 +11,7 @@ Thumbs.db
 *.ipr
 .vscode/
 out/
+.agents/
 
 ### 환경 변수 / 시크릿 ###
 # .env.example 은 커밋해서 팀원이 필요한 키를 알 수 있게 한다

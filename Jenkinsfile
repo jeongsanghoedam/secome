@@ -1,5 +1,5 @@
 // secome CI/CD 파이프라인.
-// 빌드·테스트는 모든 브랜치에서, 배포는 main 에서만 돈다.
+// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서, 배포는 main 에서만 돈다.
 // 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
 pipeline {
     agent any
@@ -39,7 +39,7 @@ pipeline {
             steps {
                 dir('backend') {
                     // src/test/resources/application.yml 이 H2 를 쓰므로
-                    // 이 서버에 MySQL 이 없어도 된다.
+                    // 이 서버에 PostgreSQL 이 없어도 된다.
                     sh './gradlew --no-daemon test'
                 }
             }
@@ -52,6 +52,16 @@ pipeline {
             }
         }
 
+        stage('Frontend Build') {
+            steps {
+                // 프론트엔드는 Jenkins 컨테이너에 pnpm 이 없어서 gradlew 처럼 호스트에서
+                // 직접 빌드할 수 없다. 대신 이미지 빌드 자체(pnpm install → pnpm build)가
+                // Dockerfile 안에서 일어나므로, 여기서 미리 이미지를 만들어 실패 지점을
+                // Deploy 단계와 분리한다. 실행(pnpm start)은 Deploy 의 docker compose 가 담당한다.
+                sh 'docker build -t secome-web:latest ./frontend'
+            }
+        }
+
         stage('Deploy') {
             // main 에서만 배포한다. 이 조건이 핵심 안전장치다 —
             // 이 파이프라인은 docker.sock 을 쥐고 있어서 호스트에 대해 사실상 root 다.
@@ -60,24 +70,36 @@ pipeline {
                 withCredentials([file(credentialsId: 'secome-prod-env', variable: 'ENV_FILE')]) {
                     sh '''
                         cp "$ENV_FILE" .env
-                        docker compose -p secome -f docker-compose.prod.yml up -d --build
+                        # --remove-orphans: compose 파일에서 서비스를 빼도(mysql -> postgres
+                        # 전환 때처럼) 컨테이너가 EC2 에 orphan 으로 계속 남는다. 이게 없어서
+                        # secome-mysql 을 수동으로 SSH 들어가 지워야 했다.
+                        docker compose -p secome -f docker-compose.prod.yml up -d --build --remove-orphans
                     '''
                 }
 
                 // 컨테이너가 "떴다"와 "동작한다"는 다르다. 환경변수가 하나라도 비면
                 // prod 프로파일은 부팅에 실패하는데 up -d 는 그걸 성공으로 본다.
+                // secome-web 도 같이 확인한다 — frontend 만 크래시 나도 SUCCESS 로
+                // 판정되던 문제를 막기 위함.
                 sh '''
                     for i in $(seq 1 30); do
-                        status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
-                        echo "[$i/30] health: $status"
-                        if [ "$status" = "healthy" ]; then echo "배포 성공"; exit 0; fi
-                        if [ "$status" = "unhealthy" ]; then
+                        api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
+                        web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                            echo "배포 성공"; exit 0
+                        fi
+                        if [ "$api_status" = "unhealthy" ]; then
                             docker logs --tail 80 secome-api; exit 1
+                        fi
+                        if [ "$web_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-web; exit 1
                         fi
                         sleep 5
                     done
                     echo "타임아웃 — 앱이 healthy 가 되지 않았다"
                     docker logs --tail 80 secome-api
+                    docker logs --tail 80 secome-web
                     exit 1
                 '''
             }

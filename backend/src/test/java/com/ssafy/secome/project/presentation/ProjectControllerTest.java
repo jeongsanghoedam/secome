@@ -1,0 +1,87 @@
+package com.ssafy.secome.project.presentation;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.project.application.MyProjectResult;
+import com.ssafy.secome.project.application.ProjectCreationService;
+import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.domain.ProjectRole;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(ProjectController.class)
+@AutoConfigureMockMvc(addFilters = false)
+class ProjectControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private ProjectCreationService projectCreationService;
+
+    @MockitoBean
+    private ProjectQueryService projectQueryService;
+
+    @Test
+    @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
+    void 목록_조회_200() throws Exception {
+        when(projectQueryService.findMyProjects(any())).thenReturn(List.of(
+                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER)
+        ));
+
+        mockMvc.perform(get("/projects/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].projectId").value(1))
+                .andExpect(jsonPath("$[0].projectName").value("정상회담 MVP"))
+                .andExpect(jsonPath("$[0].role").value("LEADER"));
+    }
+
+    @Test
+    @DisplayName("GET /me 는 소속된 프로젝트가 없으면 200 과 빈 배열을 반환한다")
+    void 목록_조회_빈결과_200() throws Exception {
+        when(projectQueryService.findMyProjects(any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/projects/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET /{projectId} 는 200 과 프로젝트 상세 정보를 반환한다")
+    void 상세_조회_200() throws Exception {
+        when(projectQueryService.getProjectDetail(1L)).thenReturn(
+                new ProjectDetailResult(1L, "정상회담 MVP", "설명", 4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
+        );
+
+        mockMvc.perform(get("/projects/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(1))
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"))
+                .andExpect(jsonPath("$.memberCount").value(4))
+                .andExpect(jsonPath("$.createdBy").value(7));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    void 상세_조회_없음_404() throws Exception {
+        when(projectQueryService.getProjectDetail(999L))
+                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+
+        mockMvc.perform(get("/projects/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+}

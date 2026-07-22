@@ -1,24 +1,20 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: secome-mysql
+  postgres:
+    image: postgres:17
+    container_name: secome-postgres
     ports:
-      - "${DB_PORT:-3306}:3306"
+      - "${DB_PORT:-5432}:5432"
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
-      MYSQL_DATABASE: ${DB_NAME:-secome}
-      MYSQL_USER: ${DB_USERNAME:-secome}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-secome}
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
+      POSTGRES_DB: ${DB_NAME:-secome}
+      POSTGRES_USER: ${DB_USERNAME:-secome}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secome}
     volumes:
-      - mysql-data:/var/lib/mysql
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-root}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-secome} -d ${DB_NAME:-secome}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
-  mysql-data:
+  postgres-data:

@@ -1,26 +1,220 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap");
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* ════════════════════════════════════════════════
+     BASE COLORS
+     ════════════════════════════════════════════════ */
+
+  /* Surface */
+  --color-bg-primary: #FFFFFF;
+  /* 메인 콘텐츠 영역 */
+  --color-bg-secondary: #F7F7F5;
+  /* 사이드바·패널 */
+  --color-bg-tertiary: #EFEFED;
+  /* 앱 기본 배경 */
+  --color-bg-hover: #EFEFED;
+  /* hover / active */
+  --color-bg-active: #E8E8E5;
+  /* 선택된 채널·페이지 항목 */
+  --color-border: #E9E9E7;
+  /* 구분선·테두리 */
+
+  /* Text */
+  --color-text-primary: #1A1A1A;
+  --color-text-secondary: #6B6B6B;
+  --color-text-muted: #ABABAB;
+  /* placeholder */
+  --color-text-on-accent: #FFFFFF;
+  /* accent 배경 위 텍스트 */
+
+  /* Brand accent  (Discord Blurple 계열) */
+  --color-accent: #5865F2;
+  --color-accent-hover: #4752C4;
+  --color-accent-light: #EEF0FD;
+  /* accent 배경 tint — 활성 채널 bg */
+
+  /* Semantic */
+  --color-success: #2FA84F;
+  --color-warning: #F5A623;
+  --color-error: #E74C3C;
+
+  /* Buttons */
+  --color-btn-primary: #1A1A1A;
+  --color-btn-secondary: #6B6B6B;
+  --color-text-btn: #F0F0F0;
+
+
+  /* ════════════════════════════════════════════════
+     MESSAGING
+     ════════════════════════════════════════════════ */
+
+  /* 읽지 않은 메시지 · 알림 배지 */
+  --color-unread: #1A1A1A;
+  /* 읽지 않은 채널 텍스트 */
+  --color-badge: #E74C3C;
+  /* 멘션 배지 배경 */
+  --color-badge-text: #FFFFFF;
+
+  /* 메시지 영역 */
+  --color-msg-hover: #F4F4F2;
+  /* 메시지 행 hover */
+  --color-msg-mention-bg: #FFF8E6;
+  /* @mention 하이라이트 행 배경 */
+  --color-msg-mention-bar: #F5A623;
+  /* mention 행 왼쪽 강조 바 */
+  --color-msg-own-bg: #F0F0FE;
+  /* 내 DM 메시지 버블 */
+  --color-msg-reaction-bg: #F0F0EF;
+  /* 이모지 리액션 칩 배경 */
+  --color-msg-reaction-active-bg: #EEF0FD;
+  /* 내가 누른 리액션 배경 */
+  --color-msg-thread-line: #E9E9E7;
+  /* 스레드 연결선 */
+
+  /* 온라인 프레즌스 (Discord 4-state) */
+  --color-presence-online: #2FA84F;
+  /* 초록 — 온라인 */
+  --color-presence-idle: #F5A623;
+  /* 노랑 — 자리비움 */
+  --color-presence-busy: #E74C3C;
+  /* 빨강 — 방해금지 */
+  --color-presence-offline: #ABABAB;
+  /* 회색 — 오프라인 */
+
+
+  /* ════════════════════════════════════════════════
+     DOCUMENT  (Notion 기능 전용)
+     ════════════════════════════════════════════════ */
+
+  --color-bg-callout: #F0F0EF;
+  /* 콜아웃 블록 배경 */
+  --color-bg-code: #F3F3F1;
+  /* 코드블록·인라인 코드 */
+  --color-bg-selection: #D4D8FB;
+  /* 텍스트 드래그 선택 */
+  --color-bg-tooltip: #1A1A1A;
+  /* 툴팁 배경 */
+
+  /* Notion 10색 라벨 팔레트 — text / background 쌍 */
+  --color-tag-gray: #787774;
+  --color-tag-gray-bg: #F1F1EF;
+  --color-tag-brown: #9F6B53;
+  --color-tag-brown-bg: #F4EEEE;
+  --color-tag-orange: #D9730D;
+  --color-tag-orange-bg: #FBECDD;
+  --color-tag-yellow: #CB912F;
+  --color-tag-yellow-bg: #FBF3DB;
+  --color-tag-green: #448361;
+  --color-tag-green-bg: #EDF3EC;
+  --color-tag-blue: #337EA9;
+  --color-tag-blue-bg: #E7F3F8;
+  --color-tag-purple: #9065B0;
+  --color-tag-purple-bg: #F4F0F7;
+  --color-tag-pink: #C14C8A;
+  --color-tag-pink-bg: #FAF0F5;
+  --color-tag-red: #D44C47;
+  --color-tag-red-bg: #FDEBEC;
+
+
+  /* ════════════════════════════════════════════════
+     TYPOGRAPHY
+     ════════════════════════════════════════════════ */
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code", "JetBrains Mono", ui-monospace, monospace;
+
+
+  /* ════════════════════════════════════════════════
+     SHAPE
+     ════════════════════════════════════════════════ */
+
+  --radius-sm: 6px;
+  /* input, 태그 */
+  --radius-md: 8px;
+  /* 카드, 드롭다운 */
+  --radius-lg: 12px;
+  /* 모달 */
+  --radius-full: 9999px;
+  /* 뱃지, 아바타, 온라인 점 */
+
+
+  /* ════════════════════════════════════════════════
+     SHADOW
+     ════════════════════════════════════════════════ */
+
+  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.08);
+  --shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.18);
+
+
+  /* ════════════════════════════════════════════════
+     MOTION
+     ════════════════════════════════════════════════ */
+
+  --transition-fast: 100ms ease;
+  /* hover 색상 */
+  --transition-base: 200ms ease;
+  /* 패널·아코디언 토글 */
+
+
+  /* ════════════════════════════════════════════════
+     Z-INDEX
+     ════════════════════════════════════════════════ */
+
+  --z-dropdown: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+
+
+  /* ════════════════════════════════════════════════
+     LAYOUT  (Slack/Discord 3-column + Notion 문서 뷰)
+     ════════════════════════════════════════════════ */
+
+  --thread-panel-width: 360px;
+  /* 스레드·상세 패널 (우측) */
+  --topbar-height: 48px;
+  /* 상단 네비게이션 바 */
+
+  --content-max-width: 900px;
+  /* 문서 본문 최대 너비 */
+
+
+  /* ════════════════════════════════════════════════
+     SPACING  (base 4px)
+     ════════════════════════════════════════════════ */
+
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-5: 20px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* ────────────────────────────────────────────────
+   GLOBAL BASE STYLES
+   ──────────────────────────────────────────────── */
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 텍스트 드래그 선택 색상 */
+::selection {
+  background-color: var(--color-bg-selection);
+  color: var(--color-text-primary);
+}
+
+/* 코드 요소 기본 폰트 */
+code,
+kbd,
+pre {
+  font-family: var(--font-mono);
+  font-size: 13px;
 }
