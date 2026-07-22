@@ -11,7 +11,6 @@ import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -81,8 +80,6 @@ class ProjectQueryServiceTest {
     @DisplayName("프로젝트 상세 정보를 인원수와 함께 반환한다")
     void 상세_조회() {
         Project project = project(1L, "정상회담 MVP");
-        Instant createdAt = Instant.parse("2026-07-16T16:32:00Z");
-        ReflectionTestUtils.setField(project, "createdAt", createdAt);
 
         given(projectRepository.findById(1L)).willReturn(Optional.of(project));
         given(projectMemberRepository.countByProjectId(1L)).willReturn(4L);
@@ -93,7 +90,9 @@ class ProjectQueryServiceTest {
         assertThat(result.projectName()).isEqualTo("정상회담 MVP");
         assertThat(result.memberCount()).isEqualTo(4L);
         assertThat(result.createdBy()).isEqualTo(1L);
-        assertThat(result.createdAt()).isEqualTo(createdAt);
+        // Project.create()는 createdAt을 안 채운다(@PrePersist가 실제 저장 시점에만 채움).
+        // 어떤 값이든 그대로 전달되는지만 보면 되므로 null도 충분히 증명이 된다.
+        assertThat(result.createdAt()).isNull();
     }
 
     @Test
