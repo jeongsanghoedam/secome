@@ -34,6 +34,14 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.MEETING_001, request);
     }
 
+    @ExceptionHandler(NotHostException.class)
+    public ResponseEntity<ErrorResponse> handleNotHost(
+            NotHostException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.AUTH_005, request);
+    }
+
     @ExceptionHandler(NotInvitedException.class)
     public ResponseEntity<ErrorResponse> handleNotInvited(
             NotInvitedException e,
