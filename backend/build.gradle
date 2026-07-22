@@ -36,7 +36,27 @@ dependencies {
     testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'com.h2database:h2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // Source: https://mvnrepository.com/artifact/io.livekit/livekit-server
+    implementation 'io.livekit:livekit-server:0.14.0'
 }
 
-tasks.named('test') { useJUnitPlatform() }
+tasks.named('test') {
+    useJUnitPlatform {
+        excludeTags 'manual'
+    }
+}
+
+// 외부 서비스(LiveKit Cloud 등)에 실제로 네트워크 요청을 보내는 수동 확인용 테스트.
+// 기본 test에는 포함되지 않고, `./gradlew manualTest`로 명시적으로 실행할 때만 돈다.
+tasks.register('manualTest', Test) {
+    group = 'verification'
+    description = '외부 서비스에 실제로 연결하는 수동 확인용 테스트 (@Tag("manual"))'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'manual'
+    }
+}
+
 tasks.named('jar') { enabled = false }

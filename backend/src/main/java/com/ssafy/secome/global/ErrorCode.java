@@ -1,0 +1,45 @@
+package com.ssafy.secome.global;
+
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
+@Getter
+public enum ErrorCode {
+
+    COMMON_001(HttpStatus.BAD_REQUEST, "COMMON_001", "잘못된 요청입니다."),
+    COMMON_002(HttpStatus.UNAUTHORIZED, "COMMON_002", "인증이 필요합니다."),
+    COMMON_003(HttpStatus.FORBIDDEN, "COMMON_003", "접근 권한이 없습니다."),
+    COMMON_004(HttpStatus.NOT_FOUND, "COMMON_004", "요청한 리소스를 찾을 수 없습니다."),
+    COMMON_005(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_005", "지원하지 않는 HTTP 메서드입니다."),
+    COMMON_500(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
+
+    AUTH_001(HttpStatus.UNAUTHORIZED, "AUTH_001", "Access Token이 유효하지 않거나 만료되었습니다."),
+    AUTH_002(HttpStatus.UNAUTHORIZED, "AUTH_002", "Refresh Token이 없습니다."),
+    AUTH_003(HttpStatus.UNAUTHORIZED, "AUTH_003", "Refresh Token이 위조되었거나 서버 저장값과 일치하지 않습니다."),
+    AUTH_004(HttpStatus.UNAUTHORIZED, "AUTH_004", "Refresh Token이 만료되었습니다."),
+    AUTH_005(HttpStatus.FORBIDDEN, "AUTH_005", "권한이 부족합니다."),
+    AUTH_006(HttpStatus.UNAUTHORIZED, "AUTH_006", "구글 OAuth 인증에 실패했습니다."),
+
+    MEETING_001(HttpStatus.NOT_FOUND, "MEETING_001", "회의를 찾을 수 없습니다."),
+    MEETING_002(HttpStatus.BAD_REQUEST, "MEETING_002", "요청한 안건이 해당 회의에 속하지 않습니다."),
+    MEETING_003(HttpStatus.FORBIDDEN, "MEETING_003", "해당 회의의 대화 로그를 조회할 권한이 없습니다."),
+    MEETING_004(HttpStatus.FORBIDDEN, "MEETING_004", "해당 팀의 멤버가 아닙니다."),
+    MEETING_005(HttpStatus.FORBIDDEN, "MEETING_005",  "초대받지 않은 회의입니다."),
+    MEETING_006(HttpStatus.CONFLICT, "MEETING_006", "회의 정원이 초과되었습니다."),
+    MEETING_007(HttpStatus.NOT_FOUND, "MEETING_007", "대상 참가자를 찾을 수 없습니다."),
+    MEETING_008(HttpStatus.BAD_REQUEST, "MEETING_008", "자기 자신을 강퇴 대상으로 지정할 수 없습니다."),
+
+    DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
+    DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
+    DOC_003(HttpStatus.BAD_REQUEST, "DOC_003", "유효하지 않은 문서 카테고리입니다.");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+
+    ErrorCode(HttpStatus status, String code, String message) {
+        this.status = status;
+        this.code = code;
+        this.message = message;
+    }
+}

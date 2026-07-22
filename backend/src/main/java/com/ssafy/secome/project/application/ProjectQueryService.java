@@ -1,0 +1,40 @@
+package com.ssafy.secome.project.application;
+
+import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectMemberRepository;
+import com.ssafy.secome.project.domain.ProjectRepository;
+import com.ssafy.secome.project.domain.ProjectRole;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ProjectQueryService {
+
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+
+    // 내가 속한 프로젝트 목록을, 각 프로젝트에서의 내 역할과 함께 조회
+    @Transactional(readOnly = true)
+    public List<MyProjectResult> findMyProjects(Long memberId) {
+        List<ProjectMember> memberships = projectMemberRepository.findByMemberId(memberId);
+
+        Map<Long, ProjectRole> roleByProjectId = memberships.stream()
+                .collect(Collectors.toMap(ProjectMember::getProjectId, ProjectMember::getRole));
+
+        List<Project> projects = projectRepository.findAllById(roleByProjectId.keySet());
+
+        return projects.stream()
+                .map(project -> new MyProjectResult(
+                        project.getId(),
+                        project.getProjectName(),
+                        roleByProjectId.get(project.getId())
+                ))
+                .toList();
+    }
+}
