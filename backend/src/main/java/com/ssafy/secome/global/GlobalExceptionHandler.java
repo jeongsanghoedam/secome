@@ -1,6 +1,6 @@
 package com.ssafy.secome.global;
 
-import com.ssafy.secome.meeting.application.NotTeamMemberException;
+import com.ssafy.secome.meeting.application.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;

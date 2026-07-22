@@ -53,17 +53,6 @@ public class Meeting {
         return new Meeting(teamId, title, startAt);
     }
 
-    public Optional<MeetingParticipant> findParticipant(Long memberId) {
-        return participants.stream()
-                .filter(participant -> participant.getMemberId().equals(memberId))
-                .findFirst();
-    }
-
-    public boolean hasEnded(Instant now) {
-        return !now.isBefore(endAt);
-    }
-
-
     @PrePersist
     void onPersist() {
         this.createdAt = Instant.now();

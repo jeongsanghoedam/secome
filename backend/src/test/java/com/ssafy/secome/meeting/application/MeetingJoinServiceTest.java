@@ -10,9 +10,12 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
 import com.ssafy.secome.meeting.domain.Session;
+import com.ssafy.secome.meeting.domain.SessionRepository;
 import io.livekit.server.RoomServiceClient;
 import java.io.IOException;
 import java.time.Instant;
@@ -42,24 +45,38 @@ class MeetingJoinServiceTest {
     private MeetingRepository meetingRepository;
 
     @Mock
+    private MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
+    private SessionRepository sessionRepository;
+
+    @Mock
     private RoomServiceClient roomServiceClient;
 
     private MeetingJoinService meetingJoinService;
 
     @BeforeEach
     void setUp() {
-        meetingJoinService = new MeetingJoinService(meetingRepository, roomServiceClient);
+        meetingJoinService = new MeetingJoinService(
+                meetingRepository, meetingParticipantRepository, sessionRepository, roomServiceClient);
         ReflectionTestUtils.setField(meetingJoinService, "livekitUrl", LIVEKIT_URL);
         ReflectionTestUtils.setField(meetingJoinService, "apiKey", "test-api-key");
         ReflectionTestUtils.setField(meetingJoinService, "apiSecret", "test-api-secret");
     }
 
-    private Meeting invitedMeeting(Long hostId, Long participantId) {
-        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now(),
-                List.of(Session.create("주제", 20, List.of("목표"))));
-        meeting.addHost(hostId);
-        meeting.addParticipant(participantId);
+    private Meeting meeting(Long meetingId, Instant startAt) {
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt);
+        ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
+    }
+
+    private void stubInvited(Long meetingId, Instant startAt, Long hostId, Long participantId) {
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting(meetingId, startAt)));
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, hostId),
+                MeetingParticipant.participant(meetingId, participantId)));
+        when(sessionRepository.findByMeetingId(meetingId))
+                .thenReturn(List.of(Session.create(meetingId, "주제", 20, List.of("목표"))));
     }
 
     @SuppressWarnings("unchecked")
@@ -92,8 +109,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("초대 안 된 사용자는 NotInvitedException")
     void 초대_안됨() {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
 
         assertThatThrownBy(() -> meetingJoinService.join(1L, 999L))
                 .isInstanceOf(NotInvitedException.class);
@@ -102,7 +118,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("회의를 찾을 수 없으면 MeetingNotFoundException")
     void 회의_없음() {
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.empty());
+        when(meetingRepository.findById(1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
                 .isInstanceOf(MeetingNotFoundException.class);
@@ -111,12 +127,11 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("종료된 회의(endAt 경계 포함)는 MeetingNotFoundException")
     void 종료된_회의() {
-        Meeting meeting = Meeting.create(1L, "킥오프",
-                Instant.now().minusSeconds(3600),
-                List.of(Session.create("주제", 20, List.of("목표"))));
-        meeting.addHost(1L);
-        meeting.addParticipant(2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        Long meetingId = 1L;
+        when(meetingRepository.findById(meetingId))
+                .thenReturn(Optional.of(meeting(meetingId, Instant.now().minusSeconds(3600))));
+        when(sessionRepository.findByMeetingId(meetingId))
+                .thenReturn(List.of(Session.create(meetingId, "주제", 20, List.of("목표"))));
 
         assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
                 .isInstanceOf(MeetingNotFoundException.class);
@@ -125,8 +140,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("정원 10명이 채워진 방에 신규 입장하면 MeetingFullException")
     void 정원_초과() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
 
         List<LivekitModels.ParticipantInfo> tenParticipants = List.of(
                 participant("101"), participant("102"), participant("103"), participant("104"), participant("105"),
@@ -141,8 +155,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("정원 10명이어도 본인이 이미 목록에 있으면 재접속으로 정상 발급")
     void 재접속_정상_발급() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
 
         List<LivekitModels.ParticipantInfo> tenParticipants = List.of(
                 participant("2"), participant("102"), participant("103"), participant("104"), participant("105"),
@@ -160,8 +173,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("존재하지 않는 룸(404)이면 createRoom(maxParticipants=10) 후 정상 발급")
     void 최초_입장_룸_생성() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
         Call<List<LivekitModels.ParticipantInfo>> listCall = listParticipantsCall(notFound());
         when(roomServiceClient.listParticipants("1")).thenReturn(listCall);
         Call<LivekitModels.Room> createCall =
@@ -177,8 +189,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("createRoom이 실패해도 재조회한 listParticipants가 성공이면 그 결과로 정상 발급(동시 최초 입장)")
     void 동시_최초_입장_재조회로_복구() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
 
         Call<List<LivekitModels.ParticipantInfo>> firstCall = listParticipantsCall(notFound());
         Call<List<LivekitModels.ParticipantInfo>> retryCall = listParticipantsCall(ok(List.of()));
@@ -196,8 +207,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("createRoom 실패 후 재조회도 실패하면 LiveKitCommunicationException")
     void createRoom_실패_재조회도_실패() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
 
         Call<List<LivekitModels.ParticipantInfo>> firstCall = listParticipantsCall(notFound());
         Call<List<LivekitModels.ParticipantInfo>> retryCall = listParticipantsCall(
@@ -215,8 +225,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("listParticipants가 404가 아닌 비정상 응답이면 LiveKitCommunicationException")
     void listParticipants_비정상_응답() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
         Call<List<LivekitModels.ParticipantInfo>> call =
                 listParticipantsCall(Response.error(500, ResponseBody.create("{}", MediaType.get("application/json"))));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
@@ -228,8 +237,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("room 이름은 접두어 없이 meetingId 문자열 그대로 전달된다")
     void room_이름_접두어_없음() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(42L)).thenReturn(Optional.of(meeting));
+        stubInvited(42L, Instant.now(), 1L, 2L);
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
         when(roomServiceClient.listParticipants(anyString())).thenReturn(call);
 
@@ -241,8 +249,7 @@ class MeetingJoinServiceTest {
     @Test
     @DisplayName("발급된 토큰의 attributes[role] 이 참가자 role 과 일치한다(metadata 아님)")
     void 토큰_role_attributes() throws IOException {
-        Meeting meeting = invitedMeeting(1L, 2L);
-        when(meetingRepository.findByIdWithParticipants(1L)).thenReturn(Optional.of(meeting));
+        stubInvited(1L, Instant.now(), 1L, 2L);
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 

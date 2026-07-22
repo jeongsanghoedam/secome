@@ -2,8 +2,11 @@ package com.ssafy.secome.meeting.application;
 
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
+import com.ssafy.secome.meeting.domain.Session;
+import com.ssafy.secome.meeting.domain.SessionRepository;
 import io.livekit.server.AccessToken;
 import io.livekit.server.CanPublish;
 import io.livekit.server.CanSubscribe;
@@ -11,6 +14,7 @@ import io.livekit.server.RoomJoin;
 import io.livekit.server.RoomName;
 import io.livekit.server.RoomServiceClient;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import livekit.LivekitModels;
@@ -27,6 +31,8 @@ public class MeetingJoinService {
     private static final int MAX_PARTICIPANTS = 10;
 
     private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
+    private final SessionRepository sessionRepository;
     private final RoomServiceClient roomServiceClient;
 
     @Value("${livekit.url}")
@@ -37,12 +43,14 @@ public class MeetingJoinService {
     private String apiSecret;
 
     public MeetingJoinResult join(Long meetingId, Long memberId) {
-        Meeting meeting = meetingRepository.findByIdWithParticipants(meetingId)
+        Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(MeetingNotFoundException::new);
-        if (meeting.hasEnded(Instant.now())) {
+        if (hasEnded(meeting)) {
             throw new MeetingNotFoundException();
         }
-        MeetingParticipant me = meeting.findParticipant(memberId)
+        MeetingParticipant me = meetingParticipantRepository.findByMeetingId(meetingId).stream()
+                .filter(participant -> participant.getMemberId().equals(memberId))
+                .findFirst()
                 .orElseThrow(NotInvitedException::new);
 
         String roomName = meetingId.toString();
@@ -51,6 +59,13 @@ public class MeetingJoinService {
 
         String token = issueAccessToken(roomName, identity, me.getRole());
         return new MeetingJoinResult(meetingId, livekitUrl, token, me.getRole());
+    }
+
+    private boolean hasEnded(Meeting meeting) {
+        List<Session> sessions = sessionRepository.findByMeetingId(meeting.getId());
+        int totalMinutes = sessions.stream().mapToInt(Session::getDurationMinutes).sum();
+        Instant endAt = meeting.getStartAt().plus(Duration.ofMinutes(totalMinutes));
+        return !Instant.now().isBefore(endAt);
     }
 
     private void ensureCapacity(String roomName, String identity) {
