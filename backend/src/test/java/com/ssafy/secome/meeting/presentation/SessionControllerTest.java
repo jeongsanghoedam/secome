@@ -106,13 +106,13 @@ class SessionControllerTest {
     }
 
     @Test
-    @DisplayName("GET 회의가 없으면 404 COMMON_002")
+    @DisplayName("GET 회의가 없으면 404 COMMON_004")
     void 조회_회의없음_404() throws Exception {
         when(sessionService.getSessions(eq(10L), any()))
                 .thenThrow(new NotFoundException("존재하지 않는 회의"));
 
         mockMvc.perform(get("/meetings/10/sessions"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_002"));
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
     }
 }
