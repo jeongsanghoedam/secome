@@ -6,7 +6,7 @@ import com.ssafy.secome.meeting.application.LiveKitCommunicationException;
 import com.ssafy.secome.meeting.application.MeetingFullException;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
-import com.ssafy.secome.meeting.application.NotTeamMemberException;
+import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,10 +25,10 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("NotTeamMemberException 은 403 MEETING_004 로 매핑된다")
-    void notTeamMember_매핑() {
+    @DisplayName("NotProjectMemberException 은 403 MEETING_004 로 매핑된다")
+    void notProjectMember_매핑() {
         ResponseEntity<ErrorResponse> response =
-                handler.handleNotTeamMember(new NotTeamMemberException(2L), request());
+                handler.handleNotProjectMember(new NotProjectMemberException(2L), request());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         Assertions.assertNotNull(response.getBody());

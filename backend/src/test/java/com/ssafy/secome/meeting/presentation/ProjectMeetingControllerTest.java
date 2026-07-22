@@ -19,9 +19,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(TeamMeetingController.class)
+@WebMvcTest(ProjectMeetingController.class)
 @AutoConfigureMockMvc(addFilters = false)
-class TeamMeetingControllerTest {
+class ProjectMeetingControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -30,13 +30,13 @@ class TeamMeetingControllerTest {
     private MeetingService meetingService;
 
     @Test
-    @DisplayName("팀의 회의 요약 목록을 반환한다")
-    void 팀_회의_목록_200() throws Exception {
+    @DisplayName("프로젝트의 회의 요약 목록을 반환한다")
+    void 프로젝트_회의_목록_200() throws Exception {
         when(meetingService.list(eq(1L), any())).thenReturn(List.of(
                 new MeetingSummary(10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
                         35, "호스트김", 2, List.of("주제1", "주제2"))));
 
-        mockMvc.perform(get("/teams/1/meetings"))
+        mockMvc.perform(get("/projects/1/meetings"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].title").value("킥오프"))
                 .andExpect(jsonPath("$[0].totalDurationMinutes").value(35))

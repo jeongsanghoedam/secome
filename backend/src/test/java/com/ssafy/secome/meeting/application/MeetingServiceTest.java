@@ -14,17 +14,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class MeetingServiceTest {
 
     @Mock
-    private TeamMembershipReader teamMembershipReader;
+    private ProjectMembershipReader projectMembershipReader;
 
     @InjectMocks
     private MeetingService meetingService;
 
     @Test
-    @DisplayName("요청자가 팀 멤버가 아니면 목록을 조회할 수 없다")
+    @DisplayName("요청자가 프로젝트 멤버가 아니면 목록을 조회할 수 없다")
     void 비멤버_조회_불가() {
-        given(teamMembershipReader.isMember(1L, 99L)).willReturn(false);
+        given(projectMembershipReader.isMember(1L, 99L)).willReturn(false);
 
         assertThatThrownBy(() -> meetingService.list(1L, 99L))
-                .isInstanceOf(NotTeamMemberException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }

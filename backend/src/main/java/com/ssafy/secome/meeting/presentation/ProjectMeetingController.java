@@ -12,17 +12,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/teams/{teamId}/meetings")
+@RequestMapping("/projects/{projectId}/meetings")
 @RequiredArgsConstructor
-public class TeamMeetingController {
+public class ProjectMeetingController {
 
     private final MeetingService meetingService;
 
     @GetMapping
     public ResponseEntity<List<MeetingSummary>> list(
             @AuthenticationPrincipal Long requesterId,
-            @PathVariable Long teamId
+            @PathVariable Long projectId
     ) {
-        return ResponseEntity.ok(meetingService.list(teamId, requesterId));
+        return ResponseEntity.ok(meetingService.list(projectId, requesterId));
     }
 }

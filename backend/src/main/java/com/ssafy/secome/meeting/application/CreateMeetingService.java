@@ -18,14 +18,14 @@ public class CreateMeetingService {
 
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
-    private final TeamMembershipReader teamMembershipReader;
+    private final ProjectMembershipReader projectMembershipReader;
 
     @Transactional
     public CreatedMeeting create(CreateMeetingCommand command) {
-        Set<Long> participantIds = removeHost(command.teamId(), command.hostId(), command.participantMemberIds());
+        Set<Long> participantIds = removeHost(command.projectId(), command.hostId(), command.participantMemberIds());
 
         Meeting meeting = meetingRepository.save(
-                Meeting.create(command.teamId(), command.title(), command.startAt()));
+                Meeting.create(command.projectId(), command.title(), command.startAt()));
 
         List<MeetingParticipant> participants = new ArrayList<>();
         participants.add(MeetingParticipant.host(meeting.getId(), command.hostId()));
@@ -36,11 +36,11 @@ public class CreateMeetingService {
                 .toList();
 
         return new CreatedMeeting(
-                meeting.getId(), meeting.getTeamId(), meeting.getTitle(), meeting.getStartAt(), participantViews);
+                meeting.getId(), meeting.getProjectId(), meeting.getTitle(), meeting.getStartAt(), participantViews);
     }
 
-    private Set<Long> removeHost(Long teamId, Long hostId, Set<Long> participantMemberIds) {
-        requireTeamMember(teamId, hostId);
+    private Set<Long> removeHost(Long projectId, Long hostId, Set<Long> participantMemberIds) {
+        requireProjectMember(projectId, hostId);
 
         Set<Long> participantIds = new LinkedHashSet<>(participantMemberIds);
         participantIds.remove(hostId);
@@ -48,14 +48,14 @@ public class CreateMeetingService {
         if (participantIds.isEmpty()) {
             throw new IllegalArgumentException("호스트 외 참가자가 최소 1명 필요합니다.");
         }
-        participantIds.forEach(participantId -> requireTeamMember(teamId, participantId));
+        participantIds.forEach(participantId -> requireProjectMember(projectId, participantId));
 
         return participantIds;
     }
 
-    private void requireTeamMember(Long teamId, Long memberId) {
-        if (!teamMembershipReader.isMember(teamId, memberId)) {
-            throw new NotTeamMemberException(memberId);
+    private void requireProjectMember(Long projectId, Long memberId) {
+        if (!projectMembershipReader.isMember(projectId, memberId)) {
+            throw new NotProjectMemberException(memberId);
         }
     }
 }

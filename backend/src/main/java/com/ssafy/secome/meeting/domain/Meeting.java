@@ -22,8 +22,8 @@ public class Meeting {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "team_id", nullable = false)
-    private Long teamId;
+    @Column(name = "project_id", nullable = false)
+    private Long projectId;
 
     @Column(nullable = false)
     private String title;
@@ -34,15 +34,15 @@ public class Meeting {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    private Meeting(Long teamId, String title, Instant startAt) {
-        this.teamId = teamId;
+    private Meeting(Long projectId, String title, Instant startAt) {
+        this.projectId = projectId;
         this.title = title;
         this.startAt = startAt;
     }
 
-    public static Meeting create(Long teamId, String title, Instant startAt) {
-        if (teamId == null) {
-            throw new IllegalArgumentException("팀 ID는 필수입니다.");
+    public static Meeting create(Long projectId, String title, Instant startAt) {
+        if (projectId == null) {
+            throw new IllegalArgumentException("프로젝트 ID는 필수입니다.");
         }
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("회의 제목은 비어 있을 수 없습니다.");
@@ -50,7 +50,7 @@ public class Meeting {
         if (startAt == null) {
             throw new IllegalArgumentException("회의 시작 시각은 필수입니다.");
         }
-        return new Meeting(teamId, title, startAt);
+        return new Meeting(projectId, title, startAt);
     }
 
     @PrePersist
