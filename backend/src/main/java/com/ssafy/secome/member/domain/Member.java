@@ -35,6 +35,9 @@ public class Member {
     @Column(length = 255)
     private String email;
 
+    @Column(length = 100)
+    private String name;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
