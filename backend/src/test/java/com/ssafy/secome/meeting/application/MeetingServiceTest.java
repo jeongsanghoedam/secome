@@ -1,5 +1,7 @@
 package com.ssafy.secome.meeting.application;
 
+import com.ssafy.secome.project.application.ProjectMembershipReader;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 

@@ -1,5 +1,6 @@
 package com.ssafy.secome.meeting.application;
 
+import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
