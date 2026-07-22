@@ -3,6 +3,7 @@ from fastapi.responses import HTMLResponse
 
 router = APIRouter()
 
+
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 def root():
     return """

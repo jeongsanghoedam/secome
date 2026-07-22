@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 # 프로젝트 최상단 디렉토리 기준

@@ -14,10 +14,7 @@ local_dir = str(Path(__file__).parent / "model")
 print(f"Downloading '{repo_id}' to '{local_dir}'...")
 
 downloaded_path = snapshot_download(
-    repo_id=repo_id,
-    local_dir=local_dir,
-    local_dir_use_symlinks=False,
-    token=token
+    repo_id=repo_id, local_dir=local_dir, local_dir_use_symlinks=False, token=token
 )
 
 print(f"다운로드 완료: {downloaded_path}")

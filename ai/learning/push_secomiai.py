@@ -22,10 +22,6 @@ print(f"Pushing '{local_dir}' to Hugging Face Hub ('{repo_id}')...")
 api = HfApi(token=token)
 
 # 폴더 전체를 허깅페이스 리포지토리에 업로드
-api.upload_folder(
-    folder_path=local_dir,
-    repo_id=repo_id,
-    repo_type="model"
-)
+api.upload_folder(folder_path=local_dir, repo_id=repo_id, repo_type="model")
 
 print(f"업로드 완료! (https://huggingface.co/{repo_id})")
