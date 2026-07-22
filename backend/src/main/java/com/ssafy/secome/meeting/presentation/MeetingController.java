@@ -1,12 +1,16 @@
 package com.ssafy.secome.meeting.presentation;
 
 import com.ssafy.secome.meeting.application.CreateMeetingService;
+import com.ssafy.secome.meeting.application.MeetingJoinResult;
+import com.ssafy.secome.meeting.application.MeetingJoinService;
+import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeetingController {
 
     private final CreateMeetingService createMeetingService;
+    private final MeetingJoinService meetingJoinService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -27,5 +32,14 @@ public class MeetingController {
         CreatedMeeting created = createMeetingService.create(request.toCommand(hostId));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(MeetingResponse.from(created));
+    }
+
+    @PostMapping("/{meetingId}/join")
+    public ResponseEntity<MeetingJoinResponse> join(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long meetingId
+    ) {
+        MeetingJoinResult result = meetingJoinService.join(meetingId, memberId);
+        return ResponseEntity.ok(MeetingJoinResponse.from(result));
     }
 }
