@@ -74,42 +74,23 @@ uvicorn main:app --reload --port 7777
 *   **RAG 프레임워크:** LangChain 또는 LlamaIndex
 *   **Vector DB:** ChromaDB, Milvus, Qdrant 중 택 1 (BAAI/bge-m3로 임베딩된 사내 문서 벡터 저장 및 검색)
 
-## 5. 모델 가중치 다운로드 및 허깅페이스 업로드 가이드
+## 5. (선택) 로컬 GPU 모델 가중치 관리 가이드
 
-AI 모델을 로컬 환경에 다운로드하거나, 학습(Fine-tuning)된 모델을 허깅페이스에 업로드하기 위한 파이썬 스크립트가 준비되어 있습니다. 
-명령어에 인자를 복잡하게 입력할 필요 없이, `.env` 파일 설정만으로 간단하게 사용할 수 있습니다.
+> **참고:** 현재 이 스크립트들은 `ai/gpu_setup/` 폴더로 모두 분리(격리)되어 있습니다. API 게이트웨이만 구동할 때는 필요하지 않으며, 자체 GPU 서버에서 로컬 모델을 구동하거나 학습(Fine-tuning)시킬 때만 사용합니다.
 
-### 5.1. 초기 설정 (필수)
-1. **관련 패키지 설치**
-   `ai` 폴더 위치에서 아래 명령어를 실행하여 필수 패키지를 설치합니다.
-   ```bash
-   pip install -r requirements.txt
-   ```
-2. **환경 변수 세팅 (.env)**
-   프로젝트 루트(`S15P11E105`)에 있는 `.env` 파일 하단에 발급받은 허깅페이스 토큰을 기입합니다.
-   ```env
-   # S15P11E105/.env
-   HUGGINGFACE_TOKEN=본인의_허깅페이스_토큰
-   ```
+### 5.1. 초기 설정
+`ai/gpu_setup/` 폴더 위치에서 필요한 패키지(`requirements_gpu.txt`)를 별도로 설치하여 사용합니다.
 
-### 5.2. 기본 AI 모델 (ai 폴더 메인)
-`ai` 폴더 메인에 위치한 스크립트는 서비스에 쓰일 메인 모델(`tnscjf3146/secomiAi`)을 관리합니다.
-* **모델 다운로드:** 
-  ```bash
-  python download_model.py
-  ```
-  명령어 실행 시, 상위 폴더의 `.env`를 자동으로 참조하여 `ai/secomiai` 폴더에 모델이 다운로드됩니다.
-* **모델 업로드(Push):**
-  ```bash
-  python push_model.py
-  ```
-  작업 완료 후 `ai/secomiai` 폴더 전체를 허깅페이스 리포지토리로 바로 업로드합니다.
+### 5.2. 기본 AI 모델 (gpu_setup 폴더 메인)
+`gpu_setup` 폴더 메인에 위치한 스크립트는 서빙에 쓰일 메인 모델을 관리합니다.
+* **모델 다운로드:** `python download_model.py`
+* **모델 업로드(Push):** `python push_model.py` (해당 파일이 있을 경우)
 
-### 5.3. 모델 학습 (ai/learning 폴더)
-학습(Train/Fine-tuning)용 스크립트는 `learning` 폴더 내에 별도로 준비되어 있습니다.
-1. `learning/.env.example`을 참고하여 `learning/.env`를 만들고, `MODEL_REPO_ID` 등의 값을 목적에 맞게 수정합니다.
-2. **베이스 모델 다운로드:** `ai/learning` 디렉토리에서 `python download_model.py`를 실행하면 `learning/model` 폴더에 학습을 시작할 모델이 받아집니다.
-3. **학습 결과 모델 업로드:** 학습이 끝나고 가중치가 업데이트된 뒤, `python push_model.py`를 실행하면 `learning/model` 폴더의 결과물이 허깅페이스 리포지토리로 즉시 푸시됩니다.
+### 5.3. 모델 학습 (gpu_setup/learning 폴더)
+학습(Train/Fine-tuning)용 스크립트는 `gpu_setup/learning` 폴더 내에 별도로 준비되어 있습니다.
+1. `learning/.env.example`을 참고하여 `learning/.env`를 만듭니다.
+2. **베이스 모델 다운로드:** `python download_model.py` 실행
+3. **학습 결과 모델 업로드:** 학습 후 업데이트된 가중치를 `python push_model.py`로 푸시합니다.
 
 ---
 
@@ -119,42 +100,36 @@ FastAPI의 Layered Architecture 패턴에 맞춘 `ai/` 디렉토리의 전체 �
 
 ```text
 ai/
-  ├ .env                        # (Git 제외) 환경변수 (HuggingFace 토큰 등)
-  ├ .dockerignore               # 도커 빌드 시 제외할 파일 목록
-  ├ .gitignore                  # Git 커밋 시 제외할 파일 목록
-  ├ Dockerfile                  # Ollama + FastAPI 통합 도커 컨테이너 빌드 파일
-  ├ Modelfile                   # Ollama 전용 모델 세팅 (ChatML 템플릿, 시스템 프롬프트)
-  ├ download_model.py           # HuggingFace에서 서빙용 메인 GGUF 가중치 다운로드 스크립트
-  ├ main.py                     # FastAPI 애플리케이션 진입점 (Entry Point)
-  ├ readme.md                   # AI 프로젝트 문서
-  ├ requirements.txt            # 파이썬 패키지 의존성 목록
-  ├ start.sh                    # 도커 컨테이너 실행 시 구동을 조율하는 자동화 스크립트
+  ├ .env
+  ├ .dockerignore
+  ├ .gitignore
+  ├ Dockerfile                  # FastAPI 웹 서버 전용 도커 빌드 파일
+  ├ main.py                     # FastAPI 애플리케이션 진입점
+  ├ readme.md
+  ├ requirements.txt
   │
-  ├ api/                        # API 라우터 (엔드포인트) 모음
+  ├ api/                        # API 라우터
   │   ├ urls.py                 # 앱 내 모든 라우터를 한 곳에 모아 main.py로 전달
   │   └ views/
-  │       ├ ai_views.py         # AI 챗봇의 핵심 API (스트리밍 텍스트 생성 등)
+  │       ├ ai_views.py         # AI 챗봇의 핵심 API
   │       └ home_views.py       # 테스트용 브라우저 UI 렌더링 라우터
   │
   ├ core/                       # 코어 설정
   │   └ config.py               # 서버 전역 설정값 및 환경 변수 로드 클래스
   │
-  ├ learning/                   # 모델 파인튜닝 및 커스텀 에셋
-  │   ├ .env.example            # 학습 전용 환경변수 템플릿
-  │   ├ download_model.py       # 학습용 베이스 모델 다운로드 스크립트
-  │   ├ push_model.py           # 학습/양자화가 끝난 모델을 HuggingFace에 업로드
-  │   ├ quantize_model.py       # llama.cpp를 활용한 자동 GGUF 양자화 스크립트
-  │   ├ model/                  # 학습용 베이스 원본 가중치 폴더
-  │   └ quan/                   # 양자화가 완료된 파일들이 담기는 폴더
-  │
-  ├ model/                      # 서빙용 로컬 모델 저장소
-  │   └ qwen2.5-7b-q5_k_m.gguf  # 챗봇용 메인 모델 가중치 파일 (다운로드 됨)
+  ├ gpu_setup/                  # (격리됨) GPU 로컬 모델 및 파인튜닝 스크립트 폴더
+  │   ├ Dockerfile.gpu          # 기존 Ollama 통합 도커 빌드 백업 파일
+  │   ├ requirements_gpu.txt    # 무거운 GPU/허깅페이스 관련 패키지 목록
+  │   ├ Modelfile               # Ollama 전용 모델 세팅 (시스템 프롬프트 등)
+  │   ├ download_model.py       # HuggingFace 서빙용 가중치 다운로드 스크립트
+  │   ├ start.sh                # 도커 컨테이너 자동화 스크립트
+  │   └ learning/               # 모델 파인튜닝 및 양자화 스크립트 모음
   │
   ├ schemas/                    # DTO (Data Transfer Object)
   │   └ ai_schemas.py           # Pydantic을 이용한 클라이언트 요청/응답 형식 검증
   │
   └ services/                   # 비즈니스 로직
-      └ ai_service.py           # Ollama 백그라운드 엔진과 통신하는 싱글톤 서비스
+      └ ai_service.py           # 외부 AI(GMS API) 연동 및 프롬프트 주입 싱글톤 서비스
 ```
 
 ---
