@@ -197,6 +197,88 @@ class ParticipantStatusServiceTest {
     }
 
     @Test
+    @DisplayName("identity가 숫자가 아니면 예외 없이 결과에서 제외된다")
+    void identity가_숫자가_아니면_제외() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("not-a-number")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    @DisplayName("role attribute가 유효하지 않은 값이면 예외 없이 DB role로 폴백한다")
+    void role_속성이_유효하지_않으면_DB_role_폴백() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.participant(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .putAttributes("role", "OWNER") // ParticipantRole에 없는 값
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).role()).isEqualTo(ParticipantRole.PARTICIPANT);
+    }
+
+    @Test
+    @DisplayName("초대 명단에 동일 memberId 중복 레코드가 있으면 participantId가 더 작은 쪽으로 병합되고 예외 없이 처리된다")
+    void 중복_memberId는_작은_ID로_병합() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        MeetingParticipant lower = MeetingParticipant.participant(1L, 5L);
+        ReflectionTestUtils.setField(lower, "id", 201L);
+        MeetingParticipant higher = MeetingParticipant.participant(1L, 5L);
+        ReflectionTestUtils.setField(higher, "id", 202L);
+        when(meetingParticipantRepository.findByMeetingId(1L)).thenReturn(List.of(lower, higher));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).participantId()).isEqualTo(201L);
+    }
+
+    @Test
+    @DisplayName("중복 memberId 병합 결과는 DB 조회 순서가 뒤바뀌어도 동일하다(작은 ID 고정)")
+    void 중복_memberId_병합은_조회_순서와_무관() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        MeetingParticipant lower = MeetingParticipant.participant(1L, 5L);
+        ReflectionTestUtils.setField(lower, "id", 201L);
+        MeetingParticipant higher = MeetingParticipant.participant(1L, 5L);
+        ReflectionTestUtils.setField(higher, "id", 202L);
+        when(meetingParticipantRepository.findByMeetingId(1L)).thenReturn(List.of(higher, lower));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).participantId()).isEqualTo(201L);
+    }
+
+    @Test
     @DisplayName("listParticipants가 404가 아닌 비정상 응답이면 LiveKitCommunicationException")
     void listParticipants_비정상_응답() throws IOException {
         stubMeeting(1L, 10L, 1L);

@@ -11,12 +11,15 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import livekit.LivekitModels;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import retrofit2.Response;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ParticipantStatusService {
@@ -35,18 +38,23 @@ public class ParticipantStatusService {
         }
 
         Map<Long, MeetingParticipant> invited = meetingParticipantRepository.findByMeetingId(meetingId).stream()
-                .collect(Collectors.toMap(MeetingParticipant::getMemberId, p -> p));
+                .collect(Collectors.toMap(
+                        MeetingParticipant::getMemberId, Function.identity(), this::selectLowerId));
 
         return listLiveParticipants(meetingId.toString()).stream()
                 .map(p -> toStatus(p, invited))
-                .filter(Objects::nonNull) // 초대 명단에 없는데 LiveKit에 붙어있는 경우(데이터 불일치) 방어적으로 제외
+                .filter(Objects::nonNull) // identity 파싱 실패 또는 초대 명단에 없는 경우(데이터 불일치) 방어적으로 제외
                 .toList();
     }
 
     private ParticipantStatus toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
-        Long userId = Long.valueOf(p.getIdentity());
+        Long userId = parseUserId(p.getIdentity());
+        if (userId == null) {
+            return null;
+        }
         MeetingParticipant participant = invited.get(userId);
         if (participant == null) {
+            log.warn("LiveKit 참가자(identity={})가 초대 명단에 없어 결과에서 제외", p.getIdentity());
             return null;
         }
         ParticipantRole role = resolveRole(p, participant);
@@ -56,12 +64,35 @@ public class ParticipantStatusService {
         return new ParticipantStatus(participant.getId(), userId, role, micEnabled, camEnabled, connectedAt);
     }
 
+    private MeetingParticipant selectLowerId(MeetingParticipant a, MeetingParticipant b) {
+        // DB 유니크 제약 없음 — findByMeetingId()는 정렬 순서를 보장하지 않으므로
+        // 조회 순서에 좌우되지 않게 participantId(PK)가 더 작은 쪽으로 고정한다.
+        MeetingParticipant selected = a.getId() <= b.getId() ? a : b;
+        log.warn("회의 참가자 중복: meetingId={}, memberId={}, participantIds=[{}, {}], selectedId={}",
+                a.getMeetingId(), a.getMemberId(), a.getId(), b.getId(), selected.getId());
+        return selected;
+    }
+
+    private Long parseUserId(String identity) {
+        try {
+            return Long.valueOf(identity);
+        } catch (NumberFormatException e) {
+            log.warn("LiveKit identity({})가 숫자가 아니어서 결과에서 제외", identity);
+            return null;
+        }
+    }
+
     private ParticipantRole resolveRole(LivekitModels.ParticipantInfo p, MeetingParticipant participant) {
         String raw = p.getAttributesMap().get("role");
         if (raw == null) {
             return participant.getRole(); // attributes가 비정상적으로 비어있을 때만 타는 방어적 폴백
         }
-        return ParticipantRole.valueOf(raw);
+        try {
+            return ParticipantRole.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            log.warn("LiveKit role attribute({})가 유효하지 않아 DB role로 폴백", raw);
+            return participant.getRole();
+        }
     }
 
     private boolean hasUnmutedTrack(LivekitModels.ParticipantInfo p, LivekitModels.TrackType type) {
