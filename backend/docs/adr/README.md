@@ -71,3 +71,4 @@
 | [0002](0002-jwt-oauth2-authentication.md) | JWT·OAuth2 인증 모델 | Accepted |
 | [0003](0003-postgresql.md) | PostgreSQL 채택 | Accepted |
 | [0004](0004-common-error-response.md) | 공통 예외 응답 형식 | Accepted |
+| [0005](0005-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
