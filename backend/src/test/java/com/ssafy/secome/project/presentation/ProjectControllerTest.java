@@ -10,6 +10,7 @@ import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
@@ -34,6 +35,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectQueryService projectQueryService;
+
+    @MockitoBean
+    private ProjectMemberService projectMemberService;
 
     @Test
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
