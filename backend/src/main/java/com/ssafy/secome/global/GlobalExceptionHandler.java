@@ -1,9 +1,11 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.meeting.application.*;
+import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
+import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -107,6 +109,22 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.PROJECT_003, request);
+    }
+
+    @ExceptionHandler(ProjectMemberNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleProjectMemberNotFound(
+            ProjectMemberNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_004, request);
+    }
+
+    @ExceptionHandler(CannotRemoveLeaderException.class)
+    public ResponseEntity<ErrorResponse> handleCannotRemoveLeader(
+            CannotRemoveLeaderException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_005, request);
     }
 
     private ResponseEntity<ErrorResponse> build(
