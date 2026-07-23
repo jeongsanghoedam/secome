@@ -5,6 +5,7 @@ import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
+import com.ssafy.secome.meeting.application.ParticipantStatusService;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -26,6 +28,7 @@ public class MeetingController {
     private final CreateMeetingService createMeetingService;
     private final MeetingJoinService meetingJoinService;
     private final MeetingEndService meetingEndService;
+    private final ParticipantStatusService participantStatusService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -53,5 +56,13 @@ public class MeetingController {
     ) {
         MeetingEndResult result = meetingEndService.end(meetingId, memberId);
         return ResponseEntity.ok(MeetingEndResponse.from(result));
+    }
+
+    @GetMapping("/{meetingId}/participants")
+    public ResponseEntity<ParticipantsResponse> participants(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long meetingId
+    ) {
+        return ResponseEntity.ok(ParticipantsResponse.from(participantStatusService.list(meetingId, memberId)));
     }
 }
