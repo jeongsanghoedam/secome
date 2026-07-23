@@ -1,0 +1,43 @@
+package com.ssafy.secome.minutes.application;
+
+import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
+import com.ssafy.secome.minutes.domain.MeetingMinutes;
+import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class MeetingMinutesService {
+
+    private final MeetingMinutesRepository meetingMinutesRepository;
+    private final MeetingParticipationReader meetingParticipationReader;
+
+    @Transactional(readOnly = true)
+    public MeetingMinutesResult getMinutes(Long meetingId, Long requesterId) {
+        requireParticipant(meetingId, requesterId);
+
+        MeetingMinutes minutes = meetingMinutesRepository.findByMeetingId(meetingId)
+                .orElseThrow(() -> new MeetingMinutesNotFoundException(meetingId));
+        return MeetingMinutesResult.from(minutes);
+    }
+
+    @Transactional
+    public MeetingMinutesResult updateMinutes(UpdateMeetingMinutesCommand command) {
+        requireParticipant(command.meetingId(), command.requesterId());
+
+        MeetingMinutes minutes = meetingMinutesRepository.findByMeetingId(command.meetingId())
+                .orElseThrow(() -> new MeetingMinutesNotFoundException(command.meetingId()));
+
+        minutes.update(command.title(), command.content());
+        return MeetingMinutesResult.from(minutes);
+    }
+
+    private void requireParticipant(Long meetingId, Long requesterId) {
+        if (!meetingParticipationReader.isParticipant(meetingId, requesterId)) {
+            throw new NotMeetingParticipantException(requesterId);
+        }
+    }
+}

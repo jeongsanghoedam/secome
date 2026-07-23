@@ -1,6 +1,7 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.meeting.application.*;
+import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -125,6 +126,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.PROJECT_005, request);
+    }
+
+    @ExceptionHandler(MeetingMinutesNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingMinutesNotFound(
+            MeetingMinutesNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MINUTES_001, request);
     }
 
     private ResponseEntity<ErrorResponse> build(

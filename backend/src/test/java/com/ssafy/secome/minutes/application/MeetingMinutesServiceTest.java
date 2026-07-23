@@ -1,0 +1,97 @@
+package com.ssafy.secome.minutes.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+
+import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
+import com.ssafy.secome.minutes.domain.MeetingMinutes;
+import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class MeetingMinutesServiceTest {
+
+    @Mock
+    private MeetingMinutesRepository meetingMinutesRepository;
+
+    @Mock
+    private MeetingParticipationReader meetingParticipationReader;
+
+    @InjectMocks
+    private MeetingMinutesService meetingMinutesService;
+
+    @Test
+    @DisplayName("참가자면 회의록을 조회한다")
+    void 조회_성공() {
+        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(10L))
+                .willReturn(Optional.of(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L)));
+
+        MeetingMinutesResult result = meetingMinutesService.getMinutes(10L, 1L);
+
+        assertThat(result.meetingId()).isEqualTo(10L);
+        assertThat(result.title()).isEqualTo("1차 회의록");
+    }
+
+    @Test
+    @DisplayName("참가자가 아니면 조회 시 NotMeetingParticipantException")
+    void 조회_참가자_아님() {
+        given(meetingParticipationReader.isParticipant(10L, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> meetingMinutesService.getMinutes(10L, 99L))
+                .isInstanceOf(NotMeetingParticipantException.class);
+    }
+
+    @Test
+    @DisplayName("회의록이 없으면 조회 시 MeetingMinutesNotFoundException")
+    void 조회_회의록_없음() {
+        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> meetingMinutesService.getMinutes(10L, 1L))
+                .isInstanceOf(MeetingMinutesNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("참가자면 회의록을 수정한다")
+    void 수정_성공() {
+        given(meetingParticipationReader.isParticipant(10L, 2L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(10L))
+                .willReturn(Optional.of(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L)));
+
+        MeetingMinutesResult result = meetingMinutesService.updateMinutes(
+                new UpdateMeetingMinutesCommand(10L, 2L, "수정된 제목", "수정된 본문"));
+
+        assertThat(result.title()).isEqualTo("수정된 제목");
+        assertThat(result.content()).isEqualTo("수정된 본문");
+    }
+
+    @Test
+    @DisplayName("참가자가 아니면 수정 시 NotMeetingParticipantException")
+    void 수정_참가자_아님() {
+        given(meetingParticipationReader.isParticipant(10L, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> meetingMinutesService.updateMinutes(
+                new UpdateMeetingMinutesCommand(10L, 99L, "제목", "본문")))
+                .isInstanceOf(NotMeetingParticipantException.class);
+    }
+
+    @Test
+    @DisplayName("회의록이 없으면 수정 시 MeetingMinutesNotFoundException")
+    void 수정_회의록_없음() {
+        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> meetingMinutesService.updateMinutes(
+                new UpdateMeetingMinutesCommand(10L, 1L, "제목", "본문")))
+                .isInstanceOf(MeetingMinutesNotFoundException.class);
+    }
+}

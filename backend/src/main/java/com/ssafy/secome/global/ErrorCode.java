@@ -37,7 +37,9 @@ public enum ErrorCode {
     PROJECT_002(HttpStatus.CONFLICT, "PROJECT_002", "이미 이 프로젝트의 멤버입니다."),
     PROJECT_003(HttpStatus.CONFLICT, "PROJECT_003", "프로젝트 정원이 초과되었습니다."),
     PROJECT_004(HttpStatus.NOT_FOUND, "PROJECT_004", "프로젝트에 해당 멤버가 없습니다."),
-    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다.");
+    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다."),
+
+    MINUTES_001(HttpStatus.NOT_FOUND, "MINUTES_001", "회의록이 아직 생성되지 않았습니다.");
 
     private final HttpStatus status;
     private final String code;
