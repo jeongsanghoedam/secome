@@ -3,8 +3,10 @@ package com.ssafy.secome.project.presentation;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +27,7 @@ public class ProjectController {
 
     private final ProjectCreationService projectCreationService;
     private final ProjectQueryService projectQueryService;
+    private final ProjectMemberService projectMemberService;
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
@@ -49,5 +52,16 @@ public class ProjectController {
             @PathVariable Long projectId
     ) {
         return ResponseEntity.ok(projectQueryService.getProjectDetail(projectId));
+    }
+
+    // 프로젝트원 추가 (리더만 가능, 최대 10명)
+    @PostMapping("/{projectId}/members")
+    public ResponseEntity<ProjectMemberResponse> addMember(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @Valid @RequestBody AddProjectMemberRequest request
+    ) {
+        ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
     }
 }
