@@ -131,7 +131,7 @@ class ParticipantStatusServiceTest {
     }
 
     @Test
-    @DisplayName("정상 참가자: role은 attributes 기준, MICROPHONE unmuted/CAMERA muted가 정확히 반영된다")
+    @DisplayName("정상 참가자: role은 DB 기준, MICROPHONE unmuted/CAMERA muted가 정확히 반영된다")
     void 정상_참가자() throws IOException {
         stubMeeting(1L, 10L, 1L);
         MeetingParticipant invited = MeetingParticipant.host(1L, 5L);
@@ -140,7 +140,6 @@ class ParticipantStatusServiceTest {
 
         LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
                 .setIdentity("5")
-                .putAttributes("role", "HOST")
                 .setJoinedAtMs(1_753_000_000_000L)
                 .addTracks(track(LivekitModels.TrackSource.MICROPHONE, false))
                 .addTracks(track(LivekitModels.TrackSource.CAMERA, true))
@@ -221,14 +220,15 @@ class ParticipantStatusServiceTest {
     }
 
     @Test
-    @DisplayName("attributes에 role이 없으면 초대 레코드의 role로 폴백한다")
-    void role_속성_없으면_DB_role_폴백() throws IOException {
+    @DisplayName("role은 LiveKit attributes와 무관하게 항상 DB(초대 레코드)의 role을 반환한다")
+    void role은_attributes와_무관하게_DB_role을_반환한다() throws IOException {
         stubMeeting(1L, 10L, 1L);
         when(meetingParticipantRepository.findByMeetingId(1L))
                 .thenReturn(List.of(MeetingParticipant.participant(1L, 7L)));
 
         LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
                 .setIdentity("7")
+                .putAttributes("role", "OWNER") // ParticipantRole에 없는 값이어도 이제 안 읽으므로 무관
                 .build();
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
@@ -272,26 +272,6 @@ class ParticipantStatusServiceTest {
         List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
 
         assertThat(result).isEmpty();
-    }
-
-    @Test
-    @DisplayName("role attribute가 유효하지 않은 값이면 예외 없이 DB role로 폴백한다")
-    void role_속성이_유효하지_않으면_DB_role_폴백() throws IOException {
-        stubMeeting(1L, 10L, 1L);
-        when(meetingParticipantRepository.findByMeetingId(1L))
-                .thenReturn(List.of(MeetingParticipant.participant(1L, 5L)));
-
-        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
-                .setIdentity("5")
-                .putAttributes("role", "OWNER") // ParticipantRole에 없는 값
-                .build();
-        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
-        when(roomServiceClient.listParticipants("1")).thenReturn(call);
-
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).role()).isEqualTo(ParticipantRole.PARTICIPANT);
     }
 
     @Test

@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -32,6 +33,9 @@ public class MeetingParticipant {
     @Column(nullable = false, length = 20)
     private ParticipantRole role;
 
+    @Version
+    private Long version;
+
     private MeetingParticipant(Long meetingId, Long memberId, ParticipantRole role) {
         this.meetingId = meetingId;
         this.memberId = memberId;
@@ -44,5 +48,13 @@ public class MeetingParticipant {
 
     public static MeetingParticipant participant(Long meetingId, Long memberId) {
         return new MeetingParticipant(meetingId, memberId, ParticipantRole.PARTICIPANT);
+    }
+
+    public void promoteToHost() {
+        this.role = ParticipantRole.HOST;
+    }
+
+    public void demoteToParticipant() {
+        this.role = ParticipantRole.PARTICIPANT;
     }
 }
