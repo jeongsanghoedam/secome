@@ -58,8 +58,8 @@ public class ParticipantStatusService {
             return null;
         }
         ParticipantRole role = resolveRole(p, participant);
-        boolean micEnabled = hasUnmutedTrack(p, LivekitModels.TrackType.AUDIO);
-        boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackType.VIDEO);
+        boolean micEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.MICROPHONE);
+        boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.CAMERA);
         Instant connectedAt = Instant.ofEpochMilli(p.getJoinedAtMs());
         return new ParticipantStatus(participant.getId(), userId, role, micEnabled, camEnabled, connectedAt);
     }
@@ -95,8 +95,10 @@ public class ParticipantStatusService {
         }
     }
 
-    private boolean hasUnmutedTrack(LivekitModels.ParticipantInfo p, LivekitModels.TrackType type) {
-        return p.getTracksList().stream().anyMatch(t -> t.getType() == type && !t.getMuted());
+    private boolean hasUnmutedTrack(LivekitModels.ParticipantInfo p, LivekitModels.TrackSource source) {
+        // TrackType(AUDIO/VIDEO)만 보면 화면공유(SCREEN_SHARE/SCREEN_SHARE_AUDIO)도 같은 타입이라
+        // 카메라/마이크로 오판한다 — source로 구분해야 한다.
+        return p.getTracksList().stream().anyMatch(t -> t.getSource() == source && !t.getMuted());
     }
 
     private List<LivekitModels.ParticipantInfo> listLiveParticipants(String roomName) {

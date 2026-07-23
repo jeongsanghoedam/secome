@@ -78,8 +78,8 @@ class ParticipantStatusServiceTest {
         return Response.error(500, ResponseBody.create("{}", MediaType.get("application/json")));
     }
 
-    private LivekitModels.TrackInfo track(LivekitModels.TrackType type, boolean muted) {
-        return LivekitModels.TrackInfo.newBuilder().setType(type).setMuted(muted).build();
+    private LivekitModels.TrackInfo track(LivekitModels.TrackSource source, boolean muted) {
+        return LivekitModels.TrackInfo.newBuilder().setSource(source).setMuted(muted).build();
     }
 
     private void stubMeeting(Long meetingId, Long projectId, Long callerId) {
@@ -131,7 +131,7 @@ class ParticipantStatusServiceTest {
     }
 
     @Test
-    @DisplayName("정상 참가자: role은 attributes 기준, AUDIO unmuted/VIDEO muted가 정확히 반영된다")
+    @DisplayName("정상 참가자: role은 attributes 기준, MICROPHONE unmuted/CAMERA muted가 정확히 반영된다")
     void 정상_참가자() throws IOException {
         stubMeeting(1L, 10L, 1L);
         MeetingParticipant invited = MeetingParticipant.host(1L, 5L);
@@ -142,8 +142,8 @@ class ParticipantStatusServiceTest {
                 .setIdentity("5")
                 .putAttributes("role", "HOST")
                 .setJoinedAtMs(1_753_000_000_000L)
-                .addTracks(track(LivekitModels.TrackType.AUDIO, false))
-                .addTracks(track(LivekitModels.TrackType.VIDEO, true))
+                .addTracks(track(LivekitModels.TrackSource.MICROPHONE, false))
+                .addTracks(track(LivekitModels.TrackSource.CAMERA, true))
                 .build();
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
@@ -158,6 +158,66 @@ class ParticipantStatusServiceTest {
         assertThat(status.micEnabled()).isTrue();
         assertThat(status.camEnabled()).isFalse();
         assertThat(status.connectedAt()).isEqualTo(Instant.ofEpochMilli(1_753_000_000_000L));
+    }
+
+    @Test
+    @DisplayName("카메라는 꺼져 있고 화면 공유만 켜져 있으면 camEnabled=false다(화면공유를 카메라로 오판하지 않음)")
+    void 카메라_꺼짐_화면공유만_켜짐_camEnabled_false() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .addTracks(track(LivekitModels.TrackSource.CAMERA, true))
+                .addTracks(track(LivekitModels.TrackSource.SCREEN_SHARE, false))
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result.get(0).camEnabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("마이크는 꺼져 있고 화면 공유 오디오만 켜져 있으면 micEnabled=false다(화면공유 오디오를 마이크로 오판하지 않음)")
+    void 마이크_꺼짐_화면공유오디오만_켜짐_micEnabled_false() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .addTracks(track(LivekitModels.TrackSource.MICROPHONE, true))
+                .addTracks(track(LivekitModels.TrackSource.SCREEN_SHARE_AUDIO, false))
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result.get(0).micEnabled()).isFalse();
+    }
+
+    @Test
+    @DisplayName("카메라와 화면 공유가 둘 다 켜져 있으면 camEnabled=true다")
+    void 카메라_화면공유_둘다_켜짐_camEnabled_true() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .addTracks(track(LivekitModels.TrackSource.CAMERA, false))
+                .addTracks(track(LivekitModels.TrackSource.SCREEN_SHARE, false))
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+
+        assertThat(result.get(0).camEnabled()).isTrue();
     }
 
     @Test
