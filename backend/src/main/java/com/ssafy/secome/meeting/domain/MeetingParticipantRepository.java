@@ -9,4 +9,7 @@ public interface MeetingParticipantRepository extends JpaRepository<MeetingParti
     List<MeetingParticipant> findByMeetingId(Long meetingId);
 
     List<MeetingParticipant> findByMeetingIdIn(Collection<Long> meetingIds);
+
+    // 회의록 조회/수정 권한 확인용 (MeetingParticipationReader)
+    boolean existsByMeetingIdAndMemberId(Long meetingId, Long memberId);
 }
