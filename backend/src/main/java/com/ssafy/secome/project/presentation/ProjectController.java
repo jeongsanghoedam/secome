@@ -2,6 +2,7 @@ package com.ssafy.secome.project.presentation;
 
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
+import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
@@ -30,6 +31,7 @@ public class ProjectController {
     private final ProjectCreationService projectCreationService;
     private final ProjectQueryService projectQueryService;
     private final ProjectMemberService projectMemberService;
+    private final ProjectDeletionService projectDeletionService;
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
@@ -75,6 +77,16 @@ public class ProjectController {
             @PathVariable Long memberId
     ) {
         projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, requesterId, memberId));
+        return ResponseEntity.noContent().build();
+    }
+
+    // 프로젝트 삭제 (리더만 가능). project_member까지만 지움, meeting/document는 범위 밖
+    @DeleteMapping("/{projectId}")
+    public ResponseEntity<Void> deleteProject(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        projectDeletionService.deleteProject(projectId, requesterId);
         return ResponseEntity.noContent().build();
     }
 }
