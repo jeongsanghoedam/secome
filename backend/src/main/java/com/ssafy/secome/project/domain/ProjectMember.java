@@ -51,6 +51,11 @@ public class ProjectMember {
         return new ProjectMember(projectId, memberId, ProjectRole.LEADER);
     }
 
+    // 리더가 초대해서 합류하는 일반 멤버
+    public static ProjectMember member(Long projectId, Long memberId) {
+        return new ProjectMember(projectId, memberId, ProjectRole.MEMBER);
+    }
+
     @PrePersist
     void onPersist() {
         this.joinedAt = Instant.now();
