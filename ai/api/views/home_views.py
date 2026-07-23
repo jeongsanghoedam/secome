@@ -14,65 +14,18 @@ def root():
         <meta charset="utf-8">
         <style>
             body { font-family: sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
-            textarea { width: 100%; height: 100px; padding: 10px; margin-bottom: 10px; font-size: 16px; border-radius: 4px; border: 1px solid #ccc; }
-            button { padding: 10px 20px; font-size: 16px; cursor: pointer; background-color: #007bff; color: white; border: none; border-radius: 4px; }
-            button:hover { background-color: #0056b3; }
-            #result { margin-top: 20px; padding: 15px; background: #f4f4f9; border-radius: 8px; white-space: pre-wrap; min-height: 50px; line-height: 1.5; }
+            a.card { display: block; padding: 15px 20px; margin-bottom: 12px; background: #f4f4f9; border-radius: 8px; text-decoration: none; color: #333; border: 1px solid #ddd; }
+            a.card:hover { background: #e9e9f5; }
+            h2 { margin-bottom: 4px; }
         </style>
     </head>
     <body>
-        <h2>SecomiAI 모델 테스트</h2>
-        <p>모델에 전달할 프롬프트를 입력하고 결과를 확인해보세요.</p>
-        <textarea id="prompt" placeholder="질문이나 텍스트를 입력하세요..."></textarea>
-        <br>
-        <button id="sendBtn">전송</button>
-        <div id="result">결과가 여기에 표시됩니다.</div>
-        
-        <p style="margin-top: 30px; font-size: 0.9em;">
-            <a href="/docs" target="_blank">🔗 Swagger 문서 열기</a> | <a href="/ai/chat/completions">➡️ RAG 챗봇 테스트 페이지로 이동</a>
-        </p>
-        
-        <script>
-            document.getElementById("sendBtn").addEventListener("click", async function() {
-                const userPrompt = document.getElementById("prompt").value;
-                const resultDiv = document.getElementById("result");
-                
-                if (!userPrompt || userPrompt.trim() === "") {
-                    alert("⚠️ 챗봇에게 보낼 질문을 입력해주세요!");
-                    return;
-                }
-                
-                resultDiv.innerText = "답변 생성 중... 잠시만 기다려주세요 ⏳\\n\\n";
-                let fullText = "";
-                
-                try {
-                    const response = await fetch("/chat", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ prompt: userPrompt, max_tokens: 300 })
-                    });
-                    
-                    if (!response.ok) {
-                        resultDiv.innerText = "❌ 서버 에러 발생: " + response.statusText;
-                        return;
-                    }
-                    
-                    const reader = response.body.getReader();
-                    const decoder = new TextDecoder("utf-8");
-                    resultDiv.innerText = ""; 
-                    
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        
-                        fullText += decoder.decode(value, { stream: true });
-                        resultDiv.innerText = fullText;
-                    }
-                } catch (e) {
-                    resultDiv.innerText = "❌ 네트워크 에러 발생: " + e.toString();
-                }
-            });
-        </script>
+        <h2>SecomiAI 테스트 허브</h2>
+        <p>아래에서 원하는 테스트 페이지로 이동하세요.</p>
+
+        <a class="card" href="/ai/chat/completions">➡️ RAG 챗봇 테스트 (단건 Q&A)</a>
+        <a class="card" href="/ai/test-all">🧪 회의 비서 API 종합 테스트</a>
+        <a class="card" href="/docs" target="_blank">🔗 Swagger 문서 열기</a>
     </body>
     </html>
     """
@@ -99,12 +52,18 @@ def get_test_page():
         <h2>SecomiAI 모델 테스트 (RAG)</h2>
         <p>참조 문서(Context)와 질문(Prompt)을 입력하고 결과를 확인해보세요.</p>
         
+        <label for="memberId">Member ID (인증된 요청자):</label>
+        <input id="memberId" type="number" value="1" style="width:100%; padding:10px; margin-bottom:10px; box-sizing:border-box;">
+
+        <label for="projectId">Project ID (현재 프로젝트):</label>
+        <input id="projectId" type="number" value="1" style="width:100%; padding:10px; margin-bottom:10px; box-sizing:border-box;">
+
         <label for="context">Context (참조 문서, 선택사항):</label>
         <textarea id="context" placeholder="문서 내용이나 이전 대화를 입력하세요..."></textarea>
-        
+
         <label for="prompt">User Prompt (질문):</label>
         <textarea id="prompt" placeholder="어떻게 수정해야 할지 질문을 입력하세요..."></textarea>
-        
+
         <br>
         <button id="sendBtn">전송</button>
         <div id="result">결과가 여기에 표시됩니다.</div>
@@ -130,8 +89,10 @@ def get_test_page():
                     const response = await fetch("/api/ai/chat/completions", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ 
+                        body: JSON.stringify({
                             userPrompt: userPrompt,
+                            memberId: parseInt(document.getElementById("memberId").value, 10),
+                            projectId: parseInt(document.getElementById("projectId").value, 10),
                             context: contextVal,
                             outputFormat: "chat",
                             currentUrl: window.location.pathname
@@ -255,6 +216,8 @@ def get_all_test_page():
                 
                 "/api/ai/chat/completions": JSON.stringify({
                     "userPrompt": "방금 철수님이 말한 '구글 로그인'의 장점이 뭐야?",
+                    "memberId": 1,
+                    "projectId": 1,
                     "context": "김철수: 유저 데이터는 구글 로그인으로 하죠.",
                     "outputFormat": "chat"
                 }, null, 2)

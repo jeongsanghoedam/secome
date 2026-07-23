@@ -1,4 +1,5 @@
 import os
+import asyncio
 import asyncpg
 from typing import Optional
 from contextlib import asynccontextmanager
@@ -13,15 +14,18 @@ DB_NAME = os.getenv("DB_NAME", "secome")
 DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 
 _pool: Optional[asyncpg.Pool] = None
+_pool_lock = asyncio.Lock()
 
 async def init_db_pool():
     global _pool
-    if _pool is None:
-        try:
+    if _pool is not None:
+        return
+    # 동시 요청이 몰려도 풀이 중복 생성되지 않도록 락으로 보호한다.
+    async with _pool_lock:
+        if _pool is None:
+            # 연결 실패는 삼키지 않고 그대로 전파해 기동/요청을 명확히 실패시킨다.
             _pool = await asyncpg.create_pool(DATABASE_URL)
             print(f"✅ DB Connection Pool created: {DB_HOST}:{DB_PORT}/{DB_NAME}")
-        except Exception as e:
-            print(f"❌ Failed to connect to DB: {e}")
 
 async def close_db_pool():
     global _pool
