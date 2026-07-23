@@ -5,6 +5,7 @@ import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import jakarta.validation.Valid;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,5 +65,16 @@ public class ProjectController {
     ) {
         ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
         return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
+    }
+
+    // 프로젝트원 제거 (리더는 남을 내보내기, 본인은 탈퇴만 가능. 리더 자신은 대상 불가)
+    @DeleteMapping("/{projectId}/members/{memberId}")
+    public ResponseEntity<Void> removeMember(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @PathVariable Long memberId
+    ) {
+        projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, requesterId, memberId));
+        return ResponseEntity.noContent().build();
     }
 }

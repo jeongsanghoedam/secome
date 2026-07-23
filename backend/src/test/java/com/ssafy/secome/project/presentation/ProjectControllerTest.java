@@ -1,15 +1,20 @@
 package com.ssafy.secome.project.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.MyProjectResult;
+import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.ProjectRole;
@@ -87,5 +92,42 @@ class ProjectControllerTest {
         mockMvc.perform(get("/projects/999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("DELETE /{projectId}/members/{memberId} 는 204 를 반환한다")
+    void 멤버_제거_204() throws Exception {
+        mockMvc.perform(delete("/projects/1/members/15"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @DisplayName("DELETE /{projectId}/members/{memberId} 는 요청자가 리더가 아니면 403 PROJECT_001")
+    void 멤버_제거_리더_아님_403() throws Exception {
+        doThrow(new NotProjectLeaderException(1L)).when(projectMemberService).removeMember(any());
+
+        mockMvc.perform(delete("/projects/1/members/15"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("DELETE /{projectId}/members/{memberId} 는 대상이 멤버가 아니면 404 PROJECT_004")
+    void 멤버_제거_대상_없음_404() throws Exception {
+        doThrow(new ProjectMemberNotFoundException(15L)).when(projectMemberService).removeMember(any());
+
+        mockMvc.perform(delete("/projects/1/members/15"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_004"));
+    }
+
+    @Test
+    @DisplayName("DELETE /{projectId}/members/{memberId} 는 대상이 리더면 409 PROJECT_005")
+    void 멤버_제거_리더_대상_409() throws Exception {
+        doThrow(new CannotRemoveLeaderException(15L)).when(projectMemberService).removeMember(any());
+
+        mockMvc.perform(delete("/projects/1/members/15"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_005"));
     }
 }
