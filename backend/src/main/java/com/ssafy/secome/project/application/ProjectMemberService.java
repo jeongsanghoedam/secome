@@ -30,6 +30,25 @@ public class ProjectMemberService {
         return projectMemberRepository.save(ProjectMember.member(command.projectId(), command.newMemberId()));
     }
 
+    // 리더가 멤버를 내보내거나, 본인이 탈퇴한다. 리더 자신은 대상이 될 수 없다
+    @Transactional
+    public void removeMember(RemoveProjectMemberCommand command) {
+        ProjectMember target = projectMemberRepository
+                .findByProjectIdAndMemberId(command.projectId(), command.targetMemberId())
+                .orElseThrow(() -> new ProjectMemberNotFoundException(command.targetMemberId()));
+
+        if (target.getRole() == ProjectRole.LEADER) {
+            throw new CannotRemoveLeaderException(command.targetMemberId());
+        }
+
+        boolean isSelfLeave = command.requesterId().equals(command.targetMemberId());
+        if (!isSelfLeave) {
+            requireLeader(command.projectId(), command.requesterId());
+        }
+
+        projectMemberRepository.delete(target);
+    }
+
     // 요청자가 이 프로젝트의 리더인지 확인
     private void requireLeader(Long projectId, Long requesterId) {
         ProjectMember requester = projectMemberRepository.findByProjectIdAndMemberId(projectId, requesterId)
