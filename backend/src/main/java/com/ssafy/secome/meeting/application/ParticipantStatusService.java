@@ -4,7 +4,6 @@ import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
-import com.ssafy.secome.meeting.domain.ParticipantRole;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import io.livekit.server.RoomServiceClient;
 import java.time.Instant;
@@ -57,11 +56,11 @@ public class ParticipantStatusService {
             log.warn("LiveKit 참가자(identity={})가 초대 명단에 없어 결과에서 제외", p.getIdentity());
             return null;
         }
-        ParticipantRole role = resolveRole(p, participant);
         boolean micEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.MICROPHONE);
         boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.CAMERA);
         Instant connectedAt = Instant.ofEpochMilli(p.getJoinedAtMs());
-        return new ParticipantStatus(participant.getId(), userId, role, micEnabled, camEnabled, connectedAt);
+        return new ParticipantStatus(
+                participant.getId(), userId, participant.getRole(), micEnabled, camEnabled, connectedAt);
     }
 
     private MeetingParticipant selectLowerId(MeetingParticipant a, MeetingParticipant b) {
@@ -79,19 +78,6 @@ public class ParticipantStatusService {
         } catch (NumberFormatException e) {
             log.warn("LiveKit identity({})가 숫자가 아니어서 결과에서 제외", identity);
             return null;
-        }
-    }
-
-    private ParticipantRole resolveRole(LivekitModels.ParticipantInfo p, MeetingParticipant participant) {
-        String raw = p.getAttributesMap().get("role");
-        if (raw == null) {
-            return participant.getRole(); // attributes가 비정상적으로 비어있을 때만 타는 방어적 폴백
-        }
-        try {
-            return ParticipantRole.valueOf(raw);
-        } catch (IllegalArgumentException e) {
-            log.warn("LiveKit role attribute({})가 유효하지 않아 DB role로 폴백", raw);
-            return participant.getRole();
         }
     }
 
