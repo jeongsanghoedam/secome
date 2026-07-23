@@ -1,6 +1,9 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.meeting.application.*;
+import com.ssafy.secome.project.application.DuplicateProjectMemberException;
+import com.ssafy.secome.project.application.NotProjectLeaderException;
+import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -72,6 +75,30 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.COMMON_004, request);
+    }
+
+    @ExceptionHandler(NotProjectLeaderException.class)
+    public ResponseEntity<ErrorResponse> handleNotProjectLeader(
+            NotProjectLeaderException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_001, request);
+    }
+
+    @ExceptionHandler(DuplicateProjectMemberException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateProjectMember(
+            DuplicateProjectMemberException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_002, request);
+    }
+
+    @ExceptionHandler(ProjectMemberLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleProjectMemberLimitExceeded(
+            ProjectMemberLimitExceededException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_003, request);
     }
 
     private ResponseEntity<ErrorResponse> build(
