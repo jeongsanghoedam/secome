@@ -1,6 +1,7 @@
 package com.ssafy.secome.project.domain;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Long> {
@@ -12,4 +13,10 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
 
     // 프로젝트 상세 조회의 memberCount 용
     long countByProjectId(Long projectId);
+
+    // 요청자가 이 프로젝트에서 어떤 역할인지 확인용 (멤버 추가 권한 검증)
+    Optional<ProjectMember> findByProjectIdAndMemberId(Long projectId, Long memberId);
+
+    // 프로젝트 삭제 시 멤버십을 함께 정리하기 위함
+    void deleteAllByProjectId(Long projectId);
 }

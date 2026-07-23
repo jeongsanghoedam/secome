@@ -7,7 +7,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,6 +36,15 @@ public class Meeting {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "end_started_at")
+    private Instant endStartedAt;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
+
+    @Version
+    private Long version;
+
     private Meeting(Long projectId, String title, Instant startAt) {
         this.projectId = projectId;
         this.title = title;
@@ -56,5 +67,31 @@ public class Meeting {
     @PrePersist
     void onPersist() {
         this.createdAt = Instant.now();
+    }
+
+    public void beginEnding(Instant now) {
+        if (isEnding() || isEnded()) {
+            throw new IllegalStateException("이미 종료 절차가 시작된 회의입니다.");
+        }
+        this.endStartedAt = Objects.requireNonNull(now);
+    }
+
+    public boolean isEnding() {
+        return endStartedAt != null && endedAt == null;
+    }
+
+    public void end(Instant now) {
+        if (!isEnding()) {
+            throw new IllegalStateException("종료 절차가 시작되지 않았습니다.");
+        }
+        this.endedAt = Objects.requireNonNull(now);
+    }
+
+    public boolean isEnded() {
+        return endedAt != null;
+    }
+
+    public boolean isJoinClosed() {
+        return isEnding() || isEnded();
     }
 }
