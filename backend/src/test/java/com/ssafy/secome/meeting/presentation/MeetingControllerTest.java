@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.meeting.application.CreateMeetingService;
+import com.ssafy.secome.meeting.application.HostTransferResult;
+import com.ssafy.secome.meeting.application.HostTransferService;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingFullException;
@@ -20,6 +23,7 @@ import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
+import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
 import com.ssafy.secome.meeting.application.ParticipantStatus;
 import com.ssafy.secome.meeting.application.ParticipantStatusService;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
@@ -53,6 +57,9 @@ class MeetingControllerTest {
 
     @MockitoBean
     private ParticipantStatusService participantStatusService;
+
+    @MockitoBean
+    private HostTransferService hostTransferService;
 
     @Test
     @DisplayName("정상 요청이면 201 과 회의 정보(호스트/참가자)를 반환한다")
@@ -237,6 +244,79 @@ class MeetingControllerTest {
                 .thenThrow(new MeetingNotFoundException());
 
         mockMvc.perform(get("/meetings/1/participants"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEETING_001"));
+    }
+
+    @Test
+    @DisplayName("정상 위임이면 200과 participantId/role을 반환한다")
+    void 역할변경_200() throws Exception {
+        HostTransferResult result = new HostTransferResult(102L, ParticipantRole.HOST);
+        when(hostTransferService.transfer(eq(1L), nullable(Long.class), eq(102L))).thenReturn(result);
+
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"HOST\" }"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.participantId").value(102))
+                .andExpect(jsonPath("$.role").value("HOST"));
+    }
+
+    @Test
+    @DisplayName("role이 COHOST면 400 COMMON_001로 응답한다")
+    void 역할변경_COHOST_400() throws Exception {
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"COHOST\" }"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("role이 빈 문자열이면 400 COMMON_001로 응답한다")
+    void 역할변경_빈문자열_400() throws Exception {
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"\" }"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("호출자가 호스트가 아니면 403 AUTH_005로 응답한다")
+    void 역할변경_호스트아님_403() throws Exception {
+        when(hostTransferService.transfer(eq(1L), nullable(Long.class), eq(102L)))
+                .thenThrow(new NotHostException());
+
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"HOST\" }"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTH_005"));
+    }
+
+    @Test
+    @DisplayName("대상 참가자를 찾을 수 없으면 404 MEETING_007로 응답한다")
+    void 역할변경_대상없음_404() throws Exception {
+        when(hostTransferService.transfer(eq(1L), nullable(Long.class), eq(102L)))
+                .thenThrow(new ParticipantNotFoundException());
+
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"HOST\" }"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEETING_007"));
+    }
+
+    @Test
+    @DisplayName("회의가 없거나 이미 종료됐으면 404 MEETING_001로 응답한다")
+    void 역할변경_회의없음_404() throws Exception {
+        when(hostTransferService.transfer(eq(1L), nullable(Long.class), eq(102L)))
+                .thenThrow(new MeetingNotFoundException());
+
+        mockMvc.perform(patch("/meetings/1/participants/102/role")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{ \"role\": \"HOST\" }"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_001"));
     }
