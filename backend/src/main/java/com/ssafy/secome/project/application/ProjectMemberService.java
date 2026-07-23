@@ -49,8 +49,8 @@ public class ProjectMemberService {
         projectMemberRepository.delete(target);
     }
 
-    // 요청자가 이 프로젝트의 리더인지 확인
-    private void requireLeader(Long projectId, Long requesterId) {
+    // 요청자가 이 프로젝트의 리더인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
+    void requireLeader(Long projectId, Long requesterId) {
         ProjectMember requester = projectMemberRepository.findByProjectIdAndMemberId(projectId, requesterId)
                 .orElseThrow(() -> new NotProjectLeaderException(requesterId));
         if (requester.getRole() != ProjectRole.LEADER) {
