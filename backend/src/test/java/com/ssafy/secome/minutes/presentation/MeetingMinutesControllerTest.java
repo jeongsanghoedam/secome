@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
+import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
 import com.ssafy.secome.minutes.application.MeetingMinutesResult;
 import com.ssafy.secome.minutes.application.MeetingMinutesService;
@@ -49,14 +50,14 @@ class MeetingMinutesControllerTest {
     }
 
     @Test
-    @DisplayName("GET 은 참가자가 아니면 403 MEETING_005")
+    @DisplayName("GET 은 프로젝트 멤버가 아니면 403 MEETING_004")
     void 조회_권한없음_403() throws Exception {
         when(meetingMinutesService.getMinutes(eq(10L), any()))
-                .thenThrow(new NotMeetingParticipantException(99L));
+                .thenThrow(new NotProjectMemberException(99L));
 
         mockMvc.perform(get("/meetings/10/minutes"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MEETING_005"));
+                .andExpect(jsonPath("$.code").value("MEETING_004"));
     }
 
     @Test

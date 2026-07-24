@@ -34,7 +34,7 @@ class MeetingMinutesServiceIntegrationTest {
     @Test
     @DisplayName("조회는 실제로 저장된 값을 그대로 반환한다")
     void 조회_실제_DB_왕복() {
-        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
         meetingMinutesRepository.saveAndFlush(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L));
 
         MeetingMinutesResult result = meetingMinutesService.getMinutes(10L, 1L);

@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
 import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
+import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.minutes.domain.MeetingMinutes;
 import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
 import java.util.Optional;
@@ -29,9 +30,9 @@ class MeetingMinutesServiceTest {
     private MeetingMinutesService meetingMinutesService;
 
     @Test
-    @DisplayName("참가자면 회의록을 조회한다")
+    @DisplayName("참가 안 했어도 프로젝트 멤버면 회의록을 조회한다")
     void 조회_성공() {
-        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(10L))
                 .willReturn(Optional.of(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L)));
 
@@ -42,18 +43,18 @@ class MeetingMinutesServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 아니면 조회 시 NotMeetingParticipantException")
-    void 조회_참가자_아님() {
-        given(meetingParticipationReader.isParticipant(10L, 99L)).willReturn(false);
+    @DisplayName("프로젝트 멤버가 아니면 조회 시 NotProjectMemberException")
+    void 조회_프로젝트_멤버_아님() {
+        given(meetingParticipationReader.isProjectMember(10L, 99L)).willReturn(false);
 
         assertThatThrownBy(() -> meetingMinutesService.getMinutes(10L, 99L))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 
     @Test
     @DisplayName("회의록이 없으면 조회 시 MeetingMinutesNotFoundException")
     void 조회_회의록_없음() {
-        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> meetingMinutesService.getMinutes(10L, 1L))
