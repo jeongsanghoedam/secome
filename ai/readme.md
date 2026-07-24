@@ -3,75 +3,182 @@
 본 리포지토리의 `ai` 폴더는 **Secome (스마트 회의 및 협업 플랫폼)**의 AI 기능을 담당하는 **FastAPI 기반 경량화 게이트웨이 서버**입니다. 
 무거운 로컬 GPU 연산을 분리하고 외부 LLM(GMS API)을 활용하여 빠르고 안정적으로 작동합니다.
 
-## 1. 서버 환경 설정 및 로컬 실행 방법
+## 1. 로컬 실행 방법
 
 ### 1.1. 환경 변수 세팅
-프로젝트 최상단(`.env`)에 발급받은 GMS API 키를 기입해야 합니다.
+프로젝트 최상단(`.env`)에 GMS API 키와 DB 접속 정보를 채웁니다. (루트 `.env.example` 참고)
 ```env
 GMS_KEY=your_gms_api_key_here
+# DB (기본값이 있어 로컬에서 그대로 쓸 거면 비워둬도 됨)
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=secome
+DB_USERNAME=secome
+DB_PASSWORD=secome
 ```
 
-### 1.2. 필수 패키지 설치
-`ai` 폴더로 이동하여 파이썬 의존성 패키지를 설치합니다.
+### 1.2. 가상환경 + 패키지 설치
 ```bash
 cd ai
+python -m venv .venv
+# Windows(PowerShell): .venv\Scripts\Activate.ps1
+# Windows(git bash):   source .venv/Scripts/activate
+# macOS/Linux:         source .venv/bin/activate
 pip install -r requirements.txt
 ```
+> `sentence-transformers`(torch 포함)가 들어 있어 설치 용량이 다소 큽니다. 로컬 임베딩을 안 쓰고
+> `EMBEDDING_BACKEND=gms` 로만 돌릴 거면 torch 없이도 동작합니다.
 
-### 1.3. 서버 실행
-FastAPI 개발용 서버(Uvicorn)를 구동합니다.
+### 1.3. 임베딩 모델 다운로드 (로컬 bge-m3, 최초 1회)
+```bash
+python scripts/download_embedding_model.py   # → ai/model/bge-m3 에 저장 (~2.3GB, git 미추적)
+```
+> `EMBEDDING_BACKEND=gms` 로 GMS 임베딩을 쓸 경우 이 단계는 건너뜁니다.
+
+### 1.4. DB / pgvector 준비
+- RAG 의미 검색을 쓰려면 PostgreSQL 에 `pgvector` 확장이 필요합니다.
+- Docker 로 띄운다면 `pgvector/pgvector:pg17` 이미지를 쓰면 확장이 포함되어 있습니다. (루트 `docker-compose.yml`)
+- `pgvector` 가 없어도 서버는 뜨며, **키워드(ILIKE) 검색으로 자동 폴백**합니다.
+
+### 1.5. 서버 실행
 ```bash
 uvicorn main:app --reload --port 7777
 ```
-*   **기본 포트 번호:** `7777`
+*   **기본 포트:** `7777`
 *   **Swagger 문서:** `http://127.0.0.1:7777/docs`
-*   **종합 API 테스트 UI:** `http://127.0.0.1:7777/ai/test-all`
+*   **헬스체크:** `http://127.0.0.1:7777/health`
+*   **테스트 UI**(개발용): `.env` 에 `ENABLE_TEST_UI=true` 설정 후 `http://127.0.0.1:7777/ai/test-all`
 
-## 2. 제공하는 핵심 API 명세 (회의 비서 3종 + 실시간 Q&A)
+## 2. 제공하는 핵심 API 명세
 
-AI 서버는 백엔드(Spring Boot)와 연동되어 다음 4개의 핵심 엔드포인트를 제공합니다. 모든 엔드포인트는 JSON으로 요청받고 응답합니다. (자세한 JSON 스펙은 `backend_api_requirements.md`를 참고하세요.)
+AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트는 JSON으로 요청·응답하며, **생성 결과는 저장하지 않고 반환만 합니다.** (저장은 백엔드 담당)
 
-### ① 사전 회의록 생성 API (`POST /api/ai/meetings/pre-generate`)
-*   **역할:** 회의 시작 전, 회의 목적과 식순, 참고 문서를 바탕으로 참석자들이 읽을 가이드라인(사전 회의록) 생성
+| 메서드/경로 | 모델 | 역할 |
+| --- | --- | --- |
+| `POST /api/ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
+| `POST /api/ai/meetings/pre-generate` | gpt-5 | 사전 회의록(가이드) 생성 |
+| `POST /api/ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
+| `POST /api/ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
+| `POST /api/ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |
+| `POST /api/ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
+| `POST /api/ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 (유저 인풋 + RAG 핵심 문서) |
+| `POST /api/ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 (반환만) |
 
-### ② 식순(분기) 별 실시간 STT 요약 API (`POST /api/ai/meetings/section-summary`)
-*   **역할:** 회의 진행 중, 특정 식순(Section)이 종료되었을 때 해당 구간의 STT 대화 내용을 1~2문장으로 간결하게 중간 요약
-
-### ③ 최종 회의록 자동 생성 API (`POST /api/ai/meetings/final-summary`)
-*   **역할:** 회의 종료 후, 누적된 식순별 요약 결과와 전체 STT 스크립트, 참고 문서를 종합하여 완벽한 기획서 형태의 최종 회의록 생성
-
-### ④ 회의 중 실시간 질의응답 (RAG) API (`POST /api/ai/chat/completions`)
-*   **역할:** 회의 도중 참석자가 "이 단어가 무슨 뜻이야?" 등을 물어봤을 때, 과거 대화 내용(STT)과 사전 회의록을 문맥(Context)으로 삼아 실시간으로 답변 (챗봇 형태 반환)
+RAG는 PostgreSQL `pgvector`로 프로젝트 문서를 의미 검색하며, `pgvector`가 없으면 키워드(ILIKE) 검색으로 폴백합니다.
 
 ## 3. 전체 폴더 및 파일 구조 (Layered Architecture)
 
 ```text
 ai/
-  ├ .env
-  ├ Dockerfile                  # FastAPI 웹 서버 전용 컨테이너
-  ├ main.py                     # FastAPI 애플리케이션 진입점
+  ├ main.py                     # FastAPI 진입점 (DB 풀 + pgvector 스키마 준비)
   ├ requirements.txt
   │
   ├ api/
+  │   ├ urls.py                 # 라우터 등록
   │   └ views/
-  │       ├ ai_views.py         # 회의 비서 4대 핵심 API 라우터
-  │       └ home_views.py       # 테스트용 브라우저 UI 렌더링 라우터 (/ai/test-all)
+  │       ├ ai_views.py         # AI 엔드포인트
+  │       └ home_views.py       # 테스트용 브라우저 UI (ENABLE_TEST_UI일 때만)
   │
   ├ core/
-  │   └ config.py               # 서버 전역 설정값 및 환경 변수 로드 (GMS API 키 등)
+  │   ├ config.py               # 환경변수/모델/URL 설정
+  │   └ database.py             # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
   │
   ├ schemas/
-  │   └ ai_schemas.py           # Pydantic을 이용한 클라이언트 JSON 입출력 형식 검증 (DTO)
+  │   └ ai_schemas.py           # Pydantic DTO
   │
-  ├ services/
-  │   └ ai_service.py           # 프롬프트 조립 및 GMS(외부 LLM) API 통신 비즈니스 로직
-  │
-  └ gpu_setup/                  # (격리됨) 사내 구축용 GPU 로컬 모델 및 파인튜닝 스크립트 백업
+  └ services/
+      ├ ai_service.py           # 프롬프트 조립 + GMS(LLM) 호출 (nano/gpt-5)
+      ├ db_queries.py           # DB 조회/인가 + 임베딩 SQL
+      ├ embedding_service.py    # GMS 임베딩 호출 + pgvector 직렬화
+      └ rag_service.py          # 임베딩 동기화 + 의미 검색(+키워드 폴백)
 ```
 
-## 4. (참고) 로컬 GPU 모델 가중치 관리 가이드
+## 4. RAG(pgvector) 동작 방식
 
-> **주의:** 이 스크립트들은 `ai/gpu_setup/` 폴더에 완전 격리되어 있습니다. API 게이트웨이만 구동할 때는 필요하지 않으며, 자체 GPU 서버에서 로컬 모델을 구동하거나 학습(Fine-tuning)시킬 때만 사용합니다.
+*   AI 서버가 소유하는 `document_embeddings` 테이블에 문서 임베딩을 저장한다. (백엔드의 `documents` 테이블은 건드리지 않음)
+*   검색 시 프로젝트 문서 중 새로 추가/변경된 것만 자동으로 임베딩을 갱신(sync)한 뒤 의미 검색을 수행한다.
+*   `pgvector` 확장이 없거나 권한이 부족하면 키워드(ILIKE) 검색으로 자동 폴백한다.
+*   임베딩은 기본적으로 **로컬 `BAAI/bge-m3`(1024차원)** 모델로 생성한다.
+    *   최초 1회 모델 다운로드가 필요하다: `python scripts/download_embedding_model.py` (→ `ai/model/bge-m3`에 저장, git 미추적)
+    *   `EMBEDDING_BACKEND=gms` 환경변수로 GMS API(`text-embedding-3-small`, 1536차원)로 전환할 수 있다. (차원이 바뀌므로 `document_embeddings` 재생성 필요)
 
-*   `gpu_setup/download_model.py`: 서빙용 메인 가중치 다운로드
-*   `gpu_setup/learning/`: 파인튜닝 및 양자화 스크립트 모음
+## 5. 간단한 테스트 방법
+
+### 5.1. 헬스체크 (DB/GMS 없이도 동작)
+```bash
+curl http://127.0.0.1:7777/health
+# → {"status":"ok"}
+```
+
+### 5.2. Swagger UI 로 테스트 (가장 쉬움)
+1. `http://127.0.0.1:7777/docs` 접속
+2. 원하는 엔드포인트 펼치기 → **Try it out** → 예시 JSON 수정 → **Execute**
+3. 아래 Response 확인
+
+### 5.3. 실시간 챗봇 (RAG) — curl 예시
+```bash
+curl -X POST http://127.0.0.1:7777/api/ai/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
+    "memberId": 1,
+    "projectId": 1,
+    "context": "",
+    "outputFormat": "chat"
+  }'
+# → {"summary": "..."}
+```
+> `memberId`/`projectId` 는 실제 DB 에 존재하고 멤버십이 있어야 RAG 문서 조회가 됩니다.
+> (없으면 권한 없음으로 안내됩니다.)
+
+### 5.4. 회의 요약 (gpt-5) — curl 예시
+```bash
+curl -X POST http://127.0.0.1:7777/api/ai/meetings/final-summary \
+  -H "Content-Type: application/json" \
+  -d '{
+    "meetingTitle": "API 규격 확정 회의",
+    "purpose": "로그인 방식 확정",
+    "decisionGoal": "소셜 로그인 단일화",
+    "transcripts": [
+      {"speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05"},
+      {"speaker": "이영희", "content": "네 동의합니다.", "spokenAt": "10:06"}
+    ]
+  }'
+# → {"finalSummary": "# 최종 회의록 ..."}
+```
+
+각 엔드포인트의 요청/응답 필드는 `schemas/ai_schemas.py` 와 Swagger `/docs` 를 참고하세요.
+
+## 6. 배포 (Docker)
+
+### 6.1. 이미지 빌드 & 단독 실행
+```bash
+cd ai
+docker build -t secome-ai:latest .
+
+docker run -d --name secome-ai \
+  -p 7777:7777 \
+  --env-file ../.env \
+  -e DB_HOST=host.docker.internal \
+  -e EMBEDDING_BACKEND=gms \
+  secome-ai:latest
+```
+*   `--env-file ../.env` : 루트 `.env`(GMS_KEY, DB 정보 등)를 컨테이너에 주입.
+*   `-e DB_HOST=...` : 컨테이너에서 본 DB 호스트로 덮어씀. (같은 compose 네트워크면 서비스명, 호스트 DB면 `host.docker.internal`)
+*   `-e EMBEDDING_BACKEND=gms` : **컨테이너에서는 GMS 임베딩 권장.** 로컬 bge-m3 를 쓰려면 모델(~2.3GB)이 이미지에 포함돼야 하는데, `.dockerignore` 가 `model/` 을 제외하므로 별도 볼륨 마운트가 필요함:
+    ```bash
+    # 로컬 모델을 볼륨으로 마운트하는 경우 (호스트에 먼저 다운로드해 둘 것)
+    docker run -d --name secome-ai -p 7777:7777 --env-file ../.env \
+      -v "$(pwd)/model:/app/model" secome-ai:latest
+    ```
+
+### 6.2. 배포 확인
+```bash
+docker logs -f secome-ai          # 기동 로그
+curl http://127.0.0.1:7777/health # {"status":"ok"}
+```
+
+### 6.3. 참고 — 운영 compose
+현재 `docker-compose.prod.yml` 에는 postgres/backend/frontend 만 정의돼 있고 **AI 서버는 아직 포함돼 있지 않습니다.**
+운영에 편입하려면 위 이미지를 별도 서비스로 추가하고, `DB_HOST` 를 compose 서비스명(`postgres`)으로,
+DB 는 `pgvector/pgvector:pg17` 이미지로 맞추면 됩니다. (필요하면 요청 주세요.)

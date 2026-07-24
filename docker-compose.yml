@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:17
+    # pgvector 확장 포함 이미지 (RAG 의미검색용). PG17 동일 메이저라 기존 볼륨과 호환.
+    image: pgvector/pgvector:pg17
     container_name: secome-postgres
     ports:
       - "${DB_PORT:-5432}:5432"
