@@ -11,6 +11,8 @@
   /* 메인 콘텐츠 영역 */
   --color-bg-secondary: #F7F7F5;
   /* 사이드바·패널 */
+  --color-bg-tertiary: #EFEFED;
+  /* 앱 기본 배경 */
   --color-bg-hover: #EFEFED;
   /* hover / active */
   --color-bg-active: #E8E8E5;
@@ -36,6 +38,11 @@
   --color-success: #2FA84F;
   --color-warning: #F5A623;
   --color-error: #E74C3C;
+
+  /* Buttons */
+  --color-btn-primary: #1A1A1A;
+  --color-btn-secondary: #6B6B6B;
+  --color-text-btn: #F0F0F0;
 
 
   /* ════════════════════════════════════════════════
@@ -210,4 +217,24 @@ kbd,
 pre {
   font-family: var(--font-mono);
   font-size: 13px;
+}
+
+/* ────────────────────────────────────────────────
+   ANIMATIONS
+   ──────────────────────────────────────────────── */
+
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-slide {
+  animation: fadeSlideIn 0.3s ease-out forwards;
+}
+
+@keyframes fadeInStep {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.animate-fade-in-step {
+  animation: fadeInStep 0.3s ease-out forwards;
 }

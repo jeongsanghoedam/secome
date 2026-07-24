@@ -1,0 +1,60 @@
+package com.ssafy.secome.project.application;
+
+import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectMemberRepository;
+import com.ssafy.secome.project.domain.ProjectRole;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ProjectMemberService {
+
+    private static final int MAX_MEMBER_COUNT = 10;
+
+    private final ProjectMemberRepository projectMemberRepository;
+
+    // 리더가 새 멤버를 추가한다. 리더 권한 → 중복 → 정원 순으로 검증
+    @Transactional
+    public ProjectMember addMember(AddProjectMemberCommand command) {
+        requireLeader(command.projectId(), command.requesterId());
+
+        if (projectMemberRepository.existsByProjectIdAndMemberId(command.projectId(), command.newMemberId())) {
+            throw new DuplicateProjectMemberException(command.newMemberId());
+        }
+        if (projectMemberRepository.countByProjectId(command.projectId()) >= MAX_MEMBER_COUNT) {
+            throw new ProjectMemberLimitExceededException(command.projectId());
+        }
+
+        return projectMemberRepository.save(ProjectMember.member(command.projectId(), command.newMemberId()));
+    }
+
+    // 리더가 멤버를 내보내거나, 본인이 탈퇴한다. 리더 자신은 대상이 될 수 없다
+    @Transactional
+    public void removeMember(RemoveProjectMemberCommand command) {
+        ProjectMember target = projectMemberRepository
+                .findByProjectIdAndMemberId(command.projectId(), command.targetMemberId())
+                .orElseThrow(() -> new ProjectMemberNotFoundException(command.targetMemberId()));
+
+        if (target.getRole() == ProjectRole.LEADER) {
+            throw new CannotRemoveLeaderException(command.targetMemberId());
+        }
+
+        boolean isSelfLeave = command.requesterId().equals(command.targetMemberId());
+        if (!isSelfLeave) {
+            requireLeader(command.projectId(), command.requesterId());
+        }
+
+        projectMemberRepository.delete(target);
+    }
+
+    // 요청자가 이 프로젝트의 리더인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
+    void requireLeader(Long projectId, Long requesterId) {
+        ProjectMember requester = projectMemberRepository.findByProjectIdAndMemberId(projectId, requesterId)
+                .orElseThrow(() -> new NotProjectLeaderException(requesterId));
+        if (requester.getRole() != ProjectRole.LEADER) {
+            throw new NotProjectLeaderException(requesterId);
+        }
+    }
+}
