@@ -15,8 +15,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-// NOT_SUPPORTED로 테스트 트랜잭션을 꺼야 update() 이후 명시적 save() 없이도
-// 실제로 DB에 반영되는지(더티 체킹만으로 충분한지)가 진짜로 검증된다.
+// NOT_SUPPORTED로 테스트 트랜잭션을 꺼야, 서비스가 실제로 커밋한 값을
+// 별도 조회로 다시 확인하는 게 의미가 있다 (같은 트랜잭션이면 캐시된 값일 수 있음).
 @DataJpaTest
 @Import(MeetingMinutesService.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -44,8 +44,8 @@ class MeetingMinutesServiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("수정은 명시적 save() 없이도 더티 체킹만으로 DB에 실제 반영된다")
-    void 수정_명시적_save_없이도_반영() {
+    @DisplayName("수정한 내용이 실제로 DB에 커밋된다")
+    void 수정_실제_DB_반영() {
         given(meetingParticipationReader.isProjectMember(20L, 2L)).willReturn(true);
         meetingMinutesRepository.saveAndFlush(MeetingMinutes.create(20L, "1차 회의록", "본문", 1L));
 

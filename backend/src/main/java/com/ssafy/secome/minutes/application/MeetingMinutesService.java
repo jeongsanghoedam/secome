@@ -5,6 +5,7 @@ import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.minutes.domain.MeetingMinutes;
 import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,11 @@ public class MeetingMinutesService {
                 .orElseThrow(() -> new MeetingMinutesNotFoundException(command.meetingId()));
 
         minutes.update(command.title(), command.content());
+        try {
+            meetingMinutesRepository.saveAndFlush(minutes);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new MeetingMinutesConflictException(command.meetingId());
+        }
         return MeetingMinutesResult.from(minutes);
     }
 
