@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
-import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.minutes.domain.MeetingMinutes;
 import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
@@ -62,9 +61,9 @@ class MeetingMinutesServiceTest {
     }
 
     @Test
-    @DisplayName("참가자면 회의록을 수정한다")
+    @DisplayName("참가 안 했어도 프로젝트 멤버면 회의록을 수정한다")
     void 수정_성공() {
-        given(meetingParticipationReader.isParticipant(10L, 2L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(10L, 2L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(10L))
                 .willReturn(Optional.of(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L)));
 
@@ -76,19 +75,19 @@ class MeetingMinutesServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 아니면 수정 시 NotMeetingParticipantException")
-    void 수정_참가자_아님() {
-        given(meetingParticipationReader.isParticipant(10L, 99L)).willReturn(false);
+    @DisplayName("프로젝트 멤버가 아니면 수정 시 NotProjectMemberException")
+    void 수정_프로젝트_멤버_아님() {
+        given(meetingParticipationReader.isProjectMember(10L, 99L)).willReturn(false);
 
         assertThatThrownBy(() -> meetingMinutesService.updateMinutes(
                 new UpdateMeetingMinutesCommand(10L, 99L, "제목", "본문")))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 
     @Test
     @DisplayName("회의록이 없으면 수정 시 MeetingMinutesNotFoundException")
     void 수정_회의록_없음() {
-        given(meetingParticipationReader.isParticipant(10L, 1L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> meetingMinutesService.updateMinutes(

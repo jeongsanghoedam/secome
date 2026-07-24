@@ -31,18 +31,4 @@ class MeetingParticipantRepositoryTest {
                         tuple(1L, ParticipantRole.HOST),
                         tuple(2L, ParticipantRole.PARTICIPANT));
     }
-
-    @Test
-    @DisplayName("참가자로 등록되어 있으면 true")
-    void 참가자_존재() {
-        meetingParticipantRepository.save(MeetingParticipant.host(10L, 1L));
-
-        assertThat(meetingParticipantRepository.existsByMeetingIdAndMemberId(10L, 1L)).isTrue();
-    }
-
-    @Test
-    @DisplayName("참가자로 등록되어 있지 않으면 false")
-    void 참가자_없음() {
-        assertThat(meetingParticipantRepository.existsByMeetingIdAndMemberId(10L, 999L)).isFalse();
-    }
 }

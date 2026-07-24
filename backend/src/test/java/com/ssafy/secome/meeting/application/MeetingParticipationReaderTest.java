@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
 import com.ssafy.secome.meeting.domain.Meeting;
-import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import java.time.Instant;
@@ -20,9 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class MeetingParticipationReaderTest {
 
     @Mock
-    private MeetingParticipantRepository meetingParticipantRepository;
-
-    @Mock
     private MeetingRepository meetingRepository;
 
     @Mock
@@ -30,22 +26,6 @@ class MeetingParticipationReaderTest {
 
     @InjectMocks
     private MeetingParticipationReader meetingParticipationReader;
-
-    @Test
-    @DisplayName("참가자면 true를 반환한다")
-    void 참가자() {
-        given(meetingParticipantRepository.existsByMeetingIdAndMemberId(1L, 10L)).willReturn(true);
-
-        assertThat(meetingParticipationReader.isParticipant(1L, 10L)).isTrue();
-    }
-
-    @Test
-    @DisplayName("참가자가 아니면 false를 반환한다")
-    void 참가자_아님() {
-        given(meetingParticipantRepository.existsByMeetingIdAndMemberId(1L, 20L)).willReturn(false);
-
-        assertThat(meetingParticipationReader.isParticipant(1L, 20L)).isFalse();
-    }
 
     @Test
     @DisplayName("참가 안 했어도 그 회의가 속한 프로젝트의 멤버면 true를 반환한다")

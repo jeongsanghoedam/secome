@@ -46,7 +46,7 @@ class MeetingMinutesServiceIntegrationTest {
     @Test
     @DisplayName("수정은 명시적 save() 없이도 더티 체킹만으로 DB에 실제 반영된다")
     void 수정_명시적_save_없이도_반영() {
-        given(meetingParticipationReader.isParticipant(20L, 2L)).willReturn(true);
+        given(meetingParticipationReader.isProjectMember(20L, 2L)).willReturn(true);
         meetingMinutesRepository.saveAndFlush(MeetingMinutes.create(20L, "1차 회의록", "본문", 1L));
 
         meetingMinutesService.updateMinutes(
