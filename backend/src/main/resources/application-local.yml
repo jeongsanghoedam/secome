@@ -16,7 +16,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: create
+      # 스키마는 Flyway(db/migration)가 관리한다. Hibernate 는 검증만 한다.
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
