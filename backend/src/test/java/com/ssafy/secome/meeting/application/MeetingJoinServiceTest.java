@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.secome.global.WebPushProperties;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -58,7 +59,8 @@ class MeetingJoinServiceTest {
     @BeforeEach
     void setUp() {
         meetingJoinService = new MeetingJoinService(
-                meetingRepository, meetingParticipantRepository, sessionRepository, roomServiceClient);
+                meetingRepository, meetingParticipantRepository, sessionRepository, roomServiceClient,
+                new WebPushProperties(null, 5));
         ReflectionTestUtils.setField(meetingJoinService, "livekitUrl", LIVEKIT_URL);
         ReflectionTestUtils.setField(meetingJoinService, "apiKey", "test-api-key");
         ReflectionTestUtils.setField(meetingJoinService, "apiSecret", "test-api-secret");
@@ -138,6 +140,33 @@ class MeetingJoinServiceTest {
     }
 
     @Test
+    @DisplayName("입장 창이 열리기 전(시작 리드타임 이전)이면 MeetingNotOpenException")
+    void 입장_창_이전() {
+        stubInvited(1L, Instant.now().plus(java.time.Duration.ofDays(1)), 1L, 2L);
+
+        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
+                .isInstanceOf(MeetingNotOpenException.class);
+    }
+
+    @Test
+    @DisplayName("세션 계획이 없는 회의는 시작 시각이 지나도 자동 종료되지 않아 정상 입장한다")
+    void 세션_없는_회의_정시_입장() throws IOException {
+        Long meetingId = 1L;
+        when(meetingRepository.findById(meetingId))
+                .thenReturn(Optional.of(meeting(meetingId, Instant.now())));
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L),
+                MeetingParticipant.participant(meetingId, 2L)));
+        when(sessionRepository.findByMeetingId(meetingId)).thenReturn(List.of());
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        MeetingJoinResult result = meetingJoinService.join(1L, 2L);
+
+        assertThat(result.role()).isEqualTo(ParticipantRole.PARTICIPANT);
+    }
+
+    @Test
     @DisplayName("자연 종료 시각 전이지만 명시적으로 종료된 회의는 MeetingNotFoundException")
     void 명시적으로_종료된_회의() {
         Long meetingId = 1L;
@@ -166,8 +195,8 @@ class MeetingJoinServiceTest {
     @DisplayName("입장 절차가 진행되는 동안 회의가 종료되면 토큰 발급 직전 재확인에서 걸러진다")
     void 입장_도중_종료되면_토큰_미발급() throws IOException {
         Long meetingId = 1L;
-        Meeting active = meeting(meetingId, Instant.now().plusSeconds(3600));
-        Meeting closed = meeting(meetingId, Instant.now().plusSeconds(3600));
+        Meeting active = meeting(meetingId, Instant.now());
+        Meeting closed = meeting(meetingId, Instant.now());
         closed.beginEnding(Instant.now());
         closed.end(Instant.now());
         when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(active), Optional.of(closed));

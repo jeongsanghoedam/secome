@@ -65,6 +65,14 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.MEETING_007, request);
     }
 
+    @ExceptionHandler(MeetingNotOpenException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingNotOpen(
+            MeetingNotOpenException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_011, request);
+    }
+
     @ExceptionHandler(MeetingFullException.class)
     public ResponseEntity<ErrorResponse> handleMeetingFull(
             MeetingFullException e,
