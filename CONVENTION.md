@@ -13,12 +13,12 @@
 ### 브랜치 타입 및 예시
 | 타입 | 설명 | 예시 |
 | :--- | :--- | :--- |
-| **`feat`** | 새로운 기능 개발 | `feat/login-S15P11E105-33` |
-| **`fix`** | 버그 수정 | `fix/signup-error-S15P11E105-42` |
-| **`refactor`** | 코드 구조 및 성능 개선 | `refactor/user-service-S15P11E105-55` |
-| **`test`** | 테스트 코드 작성 및 수정 | `test/auth-api-S15P11E105-60` |
-| **`ci`** | CI/CD 파이프라인 및 빌드 설정 | `ci/deploy-script-S15P11E105-12` |
-| **`docs`** | 문서 작성 및 수정 | `docs/convention-update-S15P11E105-1` |
+| **`feat`** | 새로운 기능 개발 | `feat/login-33` |
+| **`fix`** | 버그 수정 | `fix/signup-error-42` |
+| **`refactor`** | 코드 구조 및 성능 개선 | `refactor/user-service-55` |
+| **`test`** | 테스트 코드 작성 및 수정 | `test/auth-api-60` |
+| **`ci`** | CI/CD 파이프라인 및 빌드 설정 | `ci/deploy-script-12` |
+| **`docs`** | 문서 작성 및 수정 | `docs/convention-update-1` |
 
 ---
 

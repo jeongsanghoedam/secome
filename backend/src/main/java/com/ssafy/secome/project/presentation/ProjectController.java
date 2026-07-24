@@ -1,0 +1,92 @@
+package com.ssafy.secome.project.presentation;
+
+import com.ssafy.secome.project.application.MyProjectResult;
+import com.ssafy.secome.project.application.ProjectCreationService;
+import com.ssafy.secome.project.application.ProjectDeletionService;
+import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
+import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
+import jakarta.validation.Valid;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/projects")
+@RequiredArgsConstructor
+public class ProjectController {
+
+    private final ProjectCreationService projectCreationService;
+    private final ProjectQueryService projectQueryService;
+    private final ProjectMemberService projectMemberService;
+    private final ProjectDeletionService projectDeletionService;
+
+    @PostMapping
+    public ResponseEntity<ProjectResponse> createProject(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody CreateProjectRequest request
+    ) {
+        Project project = projectCreationService.createProject(request.toCommand(memberId));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectResponse.from(project));
+    }
+
+    // 내 프로젝트 목록 조회
+    @GetMapping("/me")
+    public ResponseEntity<List<MyProjectResult>> getMyProjects(
+            @AuthenticationPrincipal Long memberId
+    ) {
+        return ResponseEntity.ok(projectQueryService.findMyProjects(memberId));
+    }
+
+    // 프로젝트 상세 조회
+    @GetMapping("/{projectId}")
+    public ResponseEntity<ProjectDetailResult> getProject(
+            @PathVariable Long projectId
+    ) {
+        return ResponseEntity.ok(projectQueryService.getProjectDetail(projectId));
+    }
+
+    // 프로젝트원 추가 (리더만 가능, 최대 10명)
+    @PostMapping("/{projectId}/members")
+    public ResponseEntity<ProjectMemberResponse> addMember(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @Valid @RequestBody AddProjectMemberRequest request
+    ) {
+        ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
+    }
+
+    // 프로젝트원 제거 (리더는 남을 내보내기, 본인은 탈퇴만 가능. 리더 자신은 대상 불가)
+    @DeleteMapping("/{projectId}/members/{memberId}")
+    public ResponseEntity<Void> removeMember(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @PathVariable Long memberId
+    ) {
+        projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, requesterId, memberId));
+        return ResponseEntity.noContent().build();
+    }
+
+    // 프로젝트 삭제 (리더만 가능). project_member까지만 지움, meeting/document는 범위 밖
+    @DeleteMapping("/{projectId}")
+    public ResponseEntity<Void> deleteProject(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        projectDeletionService.deleteProject(projectId, requesterId);
+        return ResponseEntity.noContent().build();
+    }
+}
