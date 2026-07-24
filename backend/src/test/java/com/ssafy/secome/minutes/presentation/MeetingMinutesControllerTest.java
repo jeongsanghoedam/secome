@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
+import com.ssafy.secome.minutes.application.MeetingMinutesConflictException;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
 import com.ssafy.secome.minutes.application.MeetingMinutesResult;
 import com.ssafy.secome.minutes.application.MeetingMinutesService;
@@ -116,5 +117,18 @@ class MeetingMinutesControllerTest {
                         .content("{\"title\": \"제목\", \"content\": \"본문\"}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MINUTES_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH 는 낙관적 락 충돌이면 409 MINUTES_002")
+    void 수정_충돌_409() throws Exception {
+        when(meetingMinutesService.updateMinutes(any()))
+                .thenThrow(new MeetingMinutesConflictException(10L));
+
+        mockMvc.perform(patch("/meetings/10/minutes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"제목\", \"content\": \"본문\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MINUTES_002"));
     }
 }

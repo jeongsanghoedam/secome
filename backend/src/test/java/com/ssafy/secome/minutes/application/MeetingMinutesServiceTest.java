@@ -2,7 +2,9 @@ package com.ssafy.secome.minutes.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class MeetingMinutesServiceTest {
@@ -93,5 +96,19 @@ class MeetingMinutesServiceTest {
         assertThatThrownBy(() -> meetingMinutesService.updateMinutes(
                 new UpdateMeetingMinutesCommand(10L, 1L, "제목", "본문")))
                 .isInstanceOf(MeetingMinutesNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("저장 시점에 낙관적 락 충돌이 나면 MeetingMinutesConflictException으로 변환한다")
+    void 수정_낙관적_락_충돌() {
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(10L))
+                .willReturn(Optional.of(MeetingMinutes.create(10L, "1차 회의록", "본문", 1L)));
+        willThrow(new ObjectOptimisticLockingFailureException(MeetingMinutes.class, 1L))
+                .given(meetingMinutesRepository).saveAndFlush(any());
+
+        assertThatThrownBy(() -> meetingMinutesService.updateMinutes(
+                new UpdateMeetingMinutesCommand(10L, 1L, "제목", "본문")))
+                .isInstanceOf(MeetingMinutesConflictException.class);
     }
 }
