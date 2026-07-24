@@ -63,15 +63,18 @@ docker compose down -v && docker compose up -d
 
 ## 스키마 관리
 
-`local`, `prod` 모두 현재 `ddl-auto: update` 다. 서비스 오픈 전이라 스키마가 자주 바뀌고,
-매번 DDL 을 손으로 반영하는 비용이 더 크기 때문이다.
+`local`, `prod` 모두 `ddl-auto: validate` 다. 실제 스키마는 Flyway 마이그레이션
+(`src/main/resources/db/migration/V*.sql`)이 만들고, Hibernate 는 엔티티와 스키마가
+맞는지 검증만 한다. (테스트는 예외 — H2 인메모리를 매번 새로 만들고 버리므로
+`ddl-auto: create-drop` 그대로 두고 Flyway 는 꺼둔다.)
 
-`update` 의 성질을 알고 쓸 것:
+JPA 매핑에는 `@ManyToOne`/`@OneToMany` 를 쓰지 않고 FK 를 `Long`/`UUID` 컬럼으로만
+들고 있는 팀 컨벤션이라(N+1 회피), 참조 무결성은 애플리케이션이 아니라 마이그레이션의
+`REFERENCES` 제약이 책임진다.
 
-- 컬럼/테이블 **추가**만 한다. 이름이 바뀐 컬럼은 새 컬럼으로 추가되고 옛 컬럼은 남는다.
-- 컬럼 **삭제·타입 변경·제약조건 변경**은 하지 않는다. 즉 엔티티와 실제 스키마는 시간이
-  지날수록 조용히 벌어진다.
+스키마를 바꿀 때:
 
-**전환 시점**: 실사용 데이터가 쌓여서 DB 를 다시 만들 수 없게 되면 `prod` 를 `validate` 로
-바꾸고 Flyway 를 도입한다. 그 시점에 이미 벌어져 있는 드리프트를 한 번 정리해야 하므로,
-전환을 너무 미루지 않는 편이 좋다.
+1. 엔티티를 수정한다.
+2. `src/main/resources/db/migration/` 에 `V{다음 번호}__{설명}.sql` 을 새로 추가한다.
+   기존에 적용된 `V*.sql` 은 수정하지 않는다 — 체크섬이 깨져 부팅이 실패한다.
+3. 로컬은 앱을 재시작하면 Flyway 가 자동으로 새 마이그레이션을 적용한다.
