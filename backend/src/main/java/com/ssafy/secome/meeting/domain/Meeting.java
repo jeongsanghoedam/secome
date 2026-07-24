@@ -78,7 +78,7 @@ public class Meeting {
             throw new IllegalArgumentException("회의 시작 시각은 필수입니다.");
         }
         if (startAt.isBefore(now.minus(CLOCK_SKEW_TOLERANCE))) {
-            throw new IllegalArgumentException("회의 시작 시각은 과거일 수 없습니다.");
+            throw new MeetingStartTimeInPastException();
         }
     }
 
@@ -111,7 +111,7 @@ public class Meeting {
     // 아직 시작·종료·취소되지 않은 예약 상태에서만 수정·취소가 가능하다.
     private void requireScheduled() {
         if (isEnding() || isEnded() || isCanceled()) {
-            throw new IllegalStateException("예약 상태의 회의만 변경할 수 있습니다.");
+            throw new MeetingNotModifiableException();
         }
     }
 

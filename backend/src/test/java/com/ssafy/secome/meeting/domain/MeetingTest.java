@@ -127,7 +127,7 @@ class MeetingTest {
         Instant past = now.minus(Duration.ofDays(1));
 
         assertThatThrownBy(() -> Meeting.create(1L, "제목", past, now))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(MeetingStartTimeInPastException.class);
     }
 
     @Test
@@ -160,7 +160,7 @@ class MeetingTest {
         meeting.cancel(Instant.now());
 
         assertThatThrownBy(() -> meeting.cancel(Instant.now()))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(MeetingNotModifiableException.class);
     }
 
     @Test
@@ -170,7 +170,7 @@ class MeetingTest {
         meeting.beginEnding(Instant.now());
 
         assertThatThrownBy(() -> meeting.cancel(Instant.now()))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(MeetingNotModifiableException.class);
     }
 
     @Test
@@ -211,7 +211,7 @@ class MeetingTest {
         Meeting meeting = Meeting.create(1L, "제목", now, now);
 
         assertThatThrownBy(() -> meeting.reschedule(now.minus(Duration.ofDays(1)), now))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(MeetingStartTimeInPastException.class);
     }
 
     @Test
@@ -221,6 +221,6 @@ class MeetingTest {
         meeting.cancel(Instant.now());
 
         assertThatThrownBy(() -> meeting.changeTitle("새 제목"))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(MeetingNotModifiableException.class);
     }
 }

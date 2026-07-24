@@ -1,6 +1,8 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.meeting.application.*;
+import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
+import com.ssafy.secome.meeting.domain.MeetingStartTimeInPastException;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -85,6 +87,22 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.MEETING_005, request);
+    }
+
+    @ExceptionHandler(MeetingStartTimeInPastException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingStartTimeInPast(
+            MeetingStartTimeInPastException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_009, request);
+    }
+
+    @ExceptionHandler(MeetingNotModifiableException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingNotModifiable(
+            MeetingNotModifiableException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_010, request);
     }
 
     @ExceptionHandler(NotFoundException.class)
