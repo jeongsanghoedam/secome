@@ -18,7 +18,8 @@ public class MeetingParticipationReader {
         return meetingParticipantRepository.existsByMeetingIdAndMemberId(meetingId, memberId);
     }
 
-    // 회의에 참가하지 않았어도, 그 회의가 속한 프로젝트의 멤버인지 확인 (조회 권한용)
+    // 멤버십 판단 자체는 project 도메인(ProjectMembershipReader)에 위임한다.
+    // 여기서 하는 일은 meetingId → projectId 번역뿐 — 이 정보는 meeting만 갖고 있다.
     public boolean isProjectMember(Long meetingId, Long memberId) {
         return meetingRepository.findById(meetingId)
                 .map(meeting -> projectMembershipReader.isMember(meeting.getProjectId(), memberId))
