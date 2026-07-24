@@ -223,4 +223,55 @@ class MeetingTest {
         assertThatThrownBy(() -> meeting.changeTitle("새 제목"))
                 .isInstanceOf(MeetingNotModifiableException.class);
     }
+
+    private static final Duration LEAD = Duration.ofMinutes(5);
+
+    @Test
+    @DisplayName("입장 창이 열리기 전(시작 리드타임 이전)이면 아직 입장할 수 없다")
+    void 입장_창_이전() {
+        Instant now = Instant.parse("2026-07-22T10:00:00Z");
+        Meeting meeting = Meeting.create(1L, "제목", now.plus(Duration.ofMinutes(10)), now);
+
+        assertThat(meeting.isNotYetJoinable(now, LEAD)).isTrue();
+        assertThat(meeting.isNoLongerJoinable(now, Duration.ZERO)).isFalse();
+    }
+
+    @Test
+    @DisplayName("창이 열려 있고 세션 소요시간 안이면 입장할 수 있다")
+    void 입장_가능() {
+        Instant now = Instant.parse("2026-07-22T10:00:00Z");
+        Meeting meeting = Meeting.create(1L, "제목", now, now);
+
+        assertThat(meeting.isNotYetJoinable(now, LEAD)).isFalse();
+        assertThat(meeting.isNoLongerJoinable(now, Duration.ofMinutes(20))).isFalse();
+    }
+
+    @Test
+    @DisplayName("세션 계획 소요시간이 지나면 더는 입장할 수 없다")
+    void 소요시간_경과() {
+        Instant now = Instant.parse("2026-07-22T10:00:00Z");
+        Meeting meeting = Meeting.create(1L, "제목", now, now);
+
+        assertThat(meeting.isNoLongerJoinable(now.plus(Duration.ofMinutes(21)), Duration.ofMinutes(20)))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("세션 계획이 없으면 시작 시각이 한참 지나도 입장을 막지 않는다")
+    void 세션없음_자동종료_안함() {
+        Instant now = Instant.parse("2026-07-22T10:00:00Z");
+        Meeting meeting = Meeting.create(1L, "제목", now, now);
+
+        assertThat(meeting.isNoLongerJoinable(now.plus(Duration.ofHours(10)), Duration.ZERO)).isFalse();
+    }
+
+    @Test
+    @DisplayName("취소된 회의는 더는 입장할 수 없다")
+    void 취소_입장불가() {
+        Instant now = Instant.parse("2026-07-22T10:00:00Z");
+        Meeting meeting = Meeting.create(1L, "제목", now, now);
+        meeting.cancel(now);
+
+        assertThat(meeting.isNoLongerJoinable(now, Duration.ofMinutes(20))).isTrue();
+    }
 }

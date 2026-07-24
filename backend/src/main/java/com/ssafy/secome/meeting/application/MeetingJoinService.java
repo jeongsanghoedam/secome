@@ -1,6 +1,5 @@
 package com.ssafy.secome.meeting.application;
 
-import com.ssafy.secome.global.WebPushProperties;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -33,7 +32,7 @@ public class MeetingJoinService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final SessionRepository sessionRepository;
     private final RoomServiceClient roomServiceClient;
-    private final WebPushProperties webPushProperties;
+    private final MeetingProperties meetingProperties;
 
     @Value("${livekit.url}")
     private String livekitUrl;
@@ -45,14 +44,15 @@ public class MeetingJoinService {
     public MeetingJoinResult join(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(MeetingNotFoundException::new);
-        if (hasClosed(meeting)) {
+        Instant now = Instant.now();
+        if (meeting.isNoLongerJoinable(now, plannedDuration(meeting))) {
             throw new MeetingNotFoundException();
         }
         MeetingParticipant me = meetingParticipantRepository.findByMeetingId(meetingId).stream()
                 .filter(participant -> participant.getMemberId().equals(memberId))
                 .findFirst()
                 .orElseThrow(NotInvitedException::new);
-        if (isBeforeJoinWindow(meeting)) {
+        if (meeting.isNotYetJoinable(now, earlyJoinAllowance())) {
             throw new MeetingNotOpenException();
         }
 
@@ -68,22 +68,15 @@ public class MeetingJoinService {
         return new MeetingJoinResult(meetingId, livekitUrl, token, me.getRole());
     }
 
-    private boolean hasClosed(Meeting meeting) {
-        if (meeting.isJoinClosed()) {
-            return true; // 명시적 종료·취소
-        }
-        List<Session> sessions = sessionRepository.findByMeetingId(meeting.getId());
-        int totalMinutes = sessions.stream().mapToInt(Session::getDurationMinutes).sum();
-        if (totalMinutes == 0) {
-            return false; // 세션 계획이 없으면 시간만으로 "끝났다" 볼 수 없다 — 명시적 종료로만 닫힌다.
-        }
-        Instant endAt = meeting.getStartAt().plus(Duration.ofMinutes(totalMinutes));
-        return !Instant.now().isBefore(endAt);
+    // 세션 계획의 총 소요시간. 판단은 Meeting 이 하고, 서비스는 세션 데이터만 모아 넘긴다.
+    private Duration plannedDuration(Meeting meeting) {
+        int totalMinutes = sessionRepository.findByMeetingId(meeting.getId()).stream()
+                .mapToInt(Session::getDurationMinutes).sum();
+        return Duration.ofMinutes(totalMinutes);
     }
 
-    private boolean isBeforeJoinWindow(Meeting meeting) {
-        Instant opensAt = meeting.getStartAt().minus(Duration.ofMinutes(webPushProperties.reminderLeadMinutes()));
-        return Instant.now().isBefore(opensAt);
+    private Duration earlyJoinAllowance() {
+        return Duration.ofMinutes(meetingProperties.earlyJoinMinutes());
     }
 
     private boolean isJoinClosedNow(Long meetingId) {

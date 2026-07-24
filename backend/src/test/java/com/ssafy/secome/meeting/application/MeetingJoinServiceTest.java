@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ssafy.secome.global.WebPushProperties;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -60,7 +59,7 @@ class MeetingJoinServiceTest {
     void setUp() {
         meetingJoinService = new MeetingJoinService(
                 meetingRepository, meetingParticipantRepository, sessionRepository, roomServiceClient,
-                new WebPushProperties(null, 5));
+                new MeetingProperties(5));
         ReflectionTestUtils.setField(meetingJoinService, "livekitUrl", LIVEKIT_URL);
         ReflectionTestUtils.setField(meetingJoinService, "apiKey", "test-api-key");
         ReflectionTestUtils.setField(meetingJoinService, "apiSecret", "test-api-secret");
