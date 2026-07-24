@@ -51,7 +51,7 @@ class MeetingEndServiceTest {
     }
 
     private Meeting meeting(Long meetingId, Instant startAt) {
-        Meeting meeting = Meeting.create(1L, "킥오프", startAt);
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt, startAt);
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
     }

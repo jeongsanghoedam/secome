@@ -42,7 +42,7 @@ class CreateMeetingServiceTest {
 
     private CreateMeetingCommand command(Long projectId, Long hostId, Set<Long> participants) {
         return new CreateMeetingCommand(
-                projectId, hostId, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                projectId, hostId, "킥오프", Instant.now().plusSeconds(3600),
                 participants);
     }
 

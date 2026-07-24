@@ -53,7 +53,7 @@ class ParticipantStatusServiceTest {
     }
 
     private Meeting meeting(Long meetingId, Long projectId) {
-        Meeting meeting = Meeting.create(projectId, "킥오프", Instant.now());
+        Meeting meeting = Meeting.create(projectId, "킥오프", Instant.now(), Instant.now());
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
     }

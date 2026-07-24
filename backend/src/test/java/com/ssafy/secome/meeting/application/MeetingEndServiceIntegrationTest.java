@@ -51,7 +51,7 @@ class MeetingEndServiceIntegrationTest {
     @Test
     @DisplayName("선점 저장과 완료 저장이 각각 독립 트랜잭션으로 실행돼도 정상 완료된다")
     void 선점_저장과_완료_저장이_모두_성공한다() throws IOException {
-        Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now()));
+        Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now(), Instant.now()));
         Long meetingId = created.getId();
         Long initialVersion = created.getVersion();
         meetingParticipantRepository.saveAndFlush(MeetingParticipant.host(meetingId, 1L));
@@ -74,7 +74,7 @@ class MeetingEndServiceIntegrationTest {
     @Test
     @DisplayName("deleteRoom 실패 후 재시도하면 선점 저장 없이 곧바로 완료까지 이어진다(실제 DB로 재현)")
     void deleteRoom_실패_후_재시도로_완료() throws IOException {
-        Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now()));
+        Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now(), Instant.now()));
         Long meetingId = created.getId();
         Long initialVersion = created.getVersion();
         meetingParticipantRepository.saveAndFlush(MeetingParticipant.host(meetingId, 1L));
