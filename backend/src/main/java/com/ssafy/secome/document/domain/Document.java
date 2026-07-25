@@ -54,9 +54,9 @@ public class Document {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    // nullable: ddl-auto=update 로 NOT NULL 컬럼을 추가하면 기존 행이 있는 테이블에서 실패한다
+    // 생성 시에도 채워지므로 NOT NULL. 기존 행은 V2 마이그레이션에서 created_at 으로 채웠다.
     @LastModifiedDate
-    @Column(name = "updated_at")
+    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
     @Builder
