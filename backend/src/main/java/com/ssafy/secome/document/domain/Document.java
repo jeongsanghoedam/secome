@@ -16,6 +16,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
@@ -53,6 +54,11 @@ public class Document {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // nullable: ddl-auto=update 로 NOT NULL 컬럼을 추가하면 기존 행이 있는 테이블에서 실패한다
+    @LastModifiedDate
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
     @Builder
     public Document(
             Long projectId,
@@ -74,5 +80,9 @@ public class Document {
         this.category = category;
         this.title = title;
         this.content = content;
+    }
+
+    public boolean isAuthor(Long memberId) {
+        return this.authorId.equals(memberId);
     }
 }

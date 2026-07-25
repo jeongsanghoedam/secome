@@ -1,0 +1,117 @@
+package com.ssafy.secome.document.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+
+import com.ssafy.secome.document.domain.Document;
+import com.ssafy.secome.document.domain.DocumentCategory;
+import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.document.dto.DocumentUpdateRequest;
+import com.ssafy.secome.document.dto.DocumentUpdateResponse;
+import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.project.domain.ProjectRepository;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class DocumentServiceTest {
+
+    private static final Long PROJECT_ID = 1L;
+    private static final Long AUTHOR_ID = 10L;
+    private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+
+    @Mock
+    private DocumentRepository documentRepository;
+
+    @Mock
+    private ProjectRepository projectRepository;
+
+    @InjectMocks
+    private DocumentService documentService;
+
+    @Test
+    @DisplayName("작성자가 수정하면 카테고리·제목·내용이 모두 바뀐다")
+    void 문서_수정_성공() {
+        Document document = document();
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
+
+        DocumentUpdateResponse response = documentService.updateDocument(
+                PROJECT_ID,
+                DOCUMENT_ID,
+                AUTHOR_ID,
+                new DocumentUpdateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용")
+        );
+
+        assertThat(response.category()).isEqualTo(DocumentCategory.RETROSPECTIVE);
+        assertThat(response.title()).isEqualTo("7월 회고");
+        assertThat(response.content()).isEqualTo("회고 내용");
+        assertThat(response.authorId()).isEqualTo(AUTHOR_ID);
+        assertThat(document.getTitle()).isEqualTo("7월 회고");
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 프로젝트면 NotFoundException")
+    void 문서_수정_프로젝트_없음() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.updateDocument(
+                PROJECT_ID,
+                DOCUMENT_ID,
+                AUTHOR_ID,
+                request()
+        )).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("해당 프로젝트에 문서가 없으면 DocumentNotFoundException")
+    void 문서_수정_문서_없음() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.updateDocument(
+                PROJECT_ID,
+                DOCUMENT_ID,
+                AUTHOR_ID,
+                request()
+        )).isInstanceOf(DocumentNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("작성자가 아니면 NotDocumentAuthorException 이고 문서는 그대로다")
+    void 문서_수정_작성자_아님() {
+        Document document = document();
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
+
+        assertThatThrownBy(() -> documentService.updateDocument(
+                PROJECT_ID,
+                DOCUMENT_ID,
+                99L,
+                request()
+        )).isInstanceOf(NotDocumentAuthorException.class);
+
+        assertThat(document.getTitle()).isEqualTo("기존 제목");
+    }
+
+    private Document document() {
+        return Document.builder()
+                .projectId(PROJECT_ID)
+                .category(DocumentCategory.MEETING_NOTE)
+                .title("기존 제목")
+                .content("기존 내용")
+                .authorId(AUTHOR_ID)
+                .build();
+    }
+
+    private DocumentUpdateRequest request() {
+        return new DocumentUpdateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용");
+    }
+}
