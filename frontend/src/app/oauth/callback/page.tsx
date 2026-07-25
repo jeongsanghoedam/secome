@@ -17,7 +17,7 @@ function CallbackHandler() {
         document.cookie = `accessToken=${token}; path=/; max-age=86400`; // 1일 유지
         
         try {
-          const res = await fetch('/api/project/me', {
+          const res = await fetch('/api/projects/me', {
             headers: {
               Authorization: `Bearer ${token}`
             }
@@ -25,17 +25,20 @@ function CallbackHandler() {
           
           if (res.ok) {
             const projects = await res.json();
-            if (Array.isArray(projects) && projects.length === 0) {
-              router.push('/onboarding');
+            if (Array.isArray(projects) && projects.length > 0) {
+              router.push(`/projects/${projects[0].projectId}/dashboard`);
+              return;
             } else {
-              router.push('/dashboard');
+              router.push('/onboarding');
+              return;
             }
-          } else {
-            router.push('/login?error=fetch_failed');
           }
         } catch (error) {
-          router.push('/login?error=fetch_error');
+          console.error('Failed to fetch projects during callback:', error);
         }
+        
+        // API 호출 실패 등의 이유로 폴백
+        router.push('/dashboard');
       } else {
         // 토큰이 없으면 로그인 페이지로 되돌려 보냄
         router.push('/login?error=access_denied');
