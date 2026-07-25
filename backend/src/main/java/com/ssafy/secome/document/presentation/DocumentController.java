@@ -50,7 +50,11 @@ public class DocumentController {
             ),
             @ApiResponse(
                     responseCode = "400",
-                    description = "COMMON_001: 필수 입력값(title, content) 누락 또는 존재하지 않는 카테고리"
+                    description = "COMMON_001: 필수 입력값(title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
             ),
             @ApiResponse(
                     responseCode = "404",
@@ -79,6 +83,10 @@ public class DocumentController {
                     content = @Content(schema = @Schema(implementation = DocumentListResponse.class))
             ),
             @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
                     responseCode = "404",
                     description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음"
             )
@@ -87,10 +95,11 @@ public class DocumentController {
     public ResponseEntity<List<DocumentListResponse>> getDocuments(
             @Parameter(description = "프로젝트 ID", required = true)
             @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId,
             @Parameter(description = "카테고리 필터 (생략 시 전체 조회)", schema = @Schema(implementation = DocumentCategory.class))
             @RequestParam(value = "category", required = false) DocumentCategory category
     ) {
-        List<DocumentListResponse> response = documentService.getDocuments(projectId, category);
+        List<DocumentListResponse> response = documentService.getDocuments(projectId, memberId, category);
         return ResponseEntity.ok(response);
     }
 
@@ -106,11 +115,11 @@ public class DocumentController {
             ),
             @ApiResponse(
                     responseCode = "400",
-                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 또는 존재하지 않는 카테고리"
+                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
             ),
             @ApiResponse(
                     responseCode = "403",
-                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음"
+                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음 / DOC_004: 해당 프로젝트의 멤버가 아님"
             ),
             @ApiResponse(
                     responseCode = "404",

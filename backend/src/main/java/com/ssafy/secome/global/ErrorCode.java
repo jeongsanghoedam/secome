@@ -32,6 +32,7 @@ public enum ErrorCode {
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
     DOC_003(HttpStatus.BAD_REQUEST, "DOC_003", "유효하지 않은 문서 카테고리입니다."),
+    DOC_004(HttpStatus.FORBIDDEN, "DOC_004", "해당 프로젝트의 멤버가 아닙니다."),
 
     PROJECT_001(HttpStatus.FORBIDDEN, "PROJECT_001", "이 프로젝트의 리더가 아닙니다."),
     PROJECT_002(HttpStatus.CONFLICT, "PROJECT_002", "이미 이 프로젝트의 멤버입니다."),

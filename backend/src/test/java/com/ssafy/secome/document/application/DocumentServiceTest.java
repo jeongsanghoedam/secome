@@ -2,14 +2,19 @@ package com.ssafy.secome.document.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.document.dto.DocumentCreateRequest;
 import com.ssafy.secome.document.dto.DocumentUpdateRequest;
 import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +38,9 @@ class DocumentServiceTest {
     @Mock
     private ProjectRepository projectRepository;
 
+    @Mock
+    private ProjectMembershipReader projectMembershipReader;
+
     @InjectMocks
     private DocumentService documentService;
 
@@ -41,6 +49,7 @@ class DocumentServiceTest {
     void 문서_수정_성공() {
         Document document = document();
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
         given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
 
         DocumentUpdateResponse response = documentService.updateDocument(
@@ -74,6 +83,7 @@ class DocumentServiceTest {
     @DisplayName("해당 프로젝트에 문서가 없으면 DocumentNotFoundException")
     void 문서_수정_문서_없음() {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
         given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> documentService.updateDocument(
@@ -89,6 +99,7 @@ class DocumentServiceTest {
     void 문서_수정_작성자_아님() {
         Document document = document();
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(true);
         given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
 
         assertThatThrownBy(() -> documentService.updateDocument(
@@ -99,6 +110,50 @@ class DocumentServiceTest {
         )).isInstanceOf(NotDocumentAuthorException.class);
 
         assertThat(document.getTitle()).isEqualTo("기존 제목");
+    }
+
+    @Test
+    @DisplayName("프로젝트 멤버가 아니면 문서를 조회하기도 전에 NotProjectMemberException")
+    void 문서_수정_멤버_아님() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.updateDocument(
+                PROJECT_ID,
+                DOCUMENT_ID,
+                AUTHOR_ID,
+                request()
+        )).isInstanceOf(NotProjectMemberException.class);
+
+        verify(documentRepository, never()).findByIdAndProjectId(any(), any());
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 목록도 조회할 수 없다")
+    void 문서_목록_멤버_아님() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.getDocuments(PROJECT_ID, AUTHOR_ID, null))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        verify(documentRepository, never())
+                .findByProjectIdAndCategoryOrderByCreatedAtDesc(any(), any());
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 문서를 생성할 수 없다")
+    void 문서_생성_멤버_아님() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.createDocument(
+                PROJECT_ID,
+                AUTHOR_ID,
+                new DocumentCreateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
+        )).isInstanceOf(NotProjectMemberException.class);
+
+        verify(documentRepository, never()).save(any());
     }
 
     private Document document() {

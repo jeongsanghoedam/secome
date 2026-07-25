@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
+import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
@@ -112,7 +113,7 @@ class DocumentControllerTest {
     }
 
     @Test
-    @DisplayName("존재하지 않는 카테고리면 400 COMMON_001 (공통 형식으로 code 가 내려온다)")
+    @DisplayName("존재하지 않는 카테고리면 400 DOC_003 (필수값 누락과 구분된다)")
     void 수정_잘못된_카테고리_400() throws Exception {
         String body = """
                 {
@@ -126,7 +127,7 @@ class DocumentControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("COMMON_001"))
+                .andExpect(jsonPath("$.code").value("DOC_003"))
                 .andExpect(jsonPath("$.path").value(PATH));
 
         verify(documentService, never()).updateDocument(any(), any(), any(), any());
@@ -143,6 +144,19 @@ class DocumentControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("DOC_002"));
+    }
+
+    @Test
+    @DisplayName("프로젝트 멤버가 아니면 403 DOC_004")
+    void 수정_멤버_아님_403() throws Exception {
+        when(documentService.updateDocument(any(), any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(put(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
     }
 
     @Test
