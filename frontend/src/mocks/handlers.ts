@@ -84,4 +84,18 @@ export const handlers = [
       role: 'HOST',
     });
   }),
+  // 프로젝트 멤버 추가
+  http.post('/api/projects/:projectId/members', async ({ request, params }) => {
+    const { projectId } = params;
+    const body = (await request.json()) as { memberId: number };
+    return HttpResponse.json(
+      {
+        projectId: Number(projectId),
+        memberId: body.memberId,
+        role: 'MEMBER',
+        joinedAt: new Date().toISOString(),
+      },
+      { status: 201 }
+    );
+  }),
 ];
