@@ -214,6 +214,251 @@ Invoke-Safe "http://localhost:8080/api/meetings/$($meeting.id)/join" $token1
 <!-- 새 시나리오는 이 아래에 "## 시나리오: ..." 형식으로 추가. 공통 준비/Swagger/문제
 생기면 섹션은 맨 위·아래 고정이라 그대로 재사용하면 됨. -->
 
+## 시나리오: 참가자 현황 조회 (GET /participants)
+
+**주의**: `/join`은 서버가 LiveKit AccessToken을 발급해줄 뿐, 그 자체로 LiveKit room에
+"연결"되는 게 아니다 — `ParticipantStatusServiceTest` 등 자동화 테스트는 `RoomServiceClient`를
+mock 처리하기 때문에, **실제로 role/mic/cam이 정확히 채워지는지는 진짜 미디어 클라이언트가
+그 토큰으로 연결해야만 확인된다.** REST 호출만으로는 "아무도 없음(빈 배열)"과 "403" 케이스만
+검증 가능하고, 나머지는 LiveKit이 공식 제공하는 브라우저 테스트 클라이언트
+(https://meet.livekit.io)로 실제 접속해야 한다.
+
+공통 준비의 `$token1`(host), `$token2`(participant), `$token999`(비프로젝트멤버)를 그대로 쓴다.
+공통 준비엔 `$token1`/`$token2` 할당만 예시로 나와 있으니, `$token999 = "<memberId=999 토큰>"`도
+같은 패턴으로 하나 더 할당해둔다.
+
+### 1) 새 회의 생성 (REST만으로 검증 가능한 케이스용)
+
+```powershell
+$body = @{
+    projectId            = <projectId>
+    title                = "participants test"
+    startAt              = "2026-07-23T10:00:00Z"
+    participantMemberIds = @(2)
+} | ConvertTo-Json -Depth 5
+
+$params = @{
+    Uri         = "http://localhost:8080/api/meetings"
+    Method      = "Post"
+    Headers     = @{ Authorization = "Bearer $token1" }
+    ContentType = "application/json"
+    Body        = $body
+}
+$meeting3 = Invoke-RestMethod @params
+$meeting3.id
+```
+
+### 2) 아무도 join 안 한 상태에서 조회 → 빈 배열
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/participants"
+    Method  = "Get"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+Invoke-RestMethod @params
+```
+**예상 결과**: `participants: []` (LiveKit room 자체가 아직 없음 → 404를 빈 리스트로 취급)
+
+### 3) 프로젝트 멤버가 아닌 계정으로 조회 → 403
+
+```powershell
+function Invoke-SafeGet($uri, $token) {
+    try {
+        Invoke-RestMethod -Uri $uri -Method Get -Headers @{ Authorization = "Bearer $token" }
+    } catch {
+        Write-Host "Status:" $_.Exception.Response.StatusCode.value__
+        Write-Host "Body:" $_.ErrorDetails.Message
+    }
+}
+
+Invoke-SafeGet "http://localhost:8080/api/meetings/$($meeting3.id)/participants" $token999
+```
+**예상 결과**: `Status: 403`, `Body`의 `code`가 `MEETING_004`
+(`token999`는 프로젝트 멤버로 추가된 적이 없으므로 — 회의 초대 여부가 아니라 "같은 프로젝트
+멤버인지"로 인가하기로 한 결정)
+
+### 4) host로 `/join` → accessToken 발급
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/join"
+    Method  = "Post"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+$join1 = Invoke-RestMethod @params
+$join1.livekitUrl
+$join1.accessToken
+```
+
+### 5) meet.livekit.io로 host를 실제 연결
+
+1. 브라우저로 https://meet.livekit.io 접속
+2. "Connect using a LiveKit Server URL and a Token" (또는 Custom/Advanced 옵션)을 선택 —
+   room 이름을 직접 입력해 자체 토큰을 발급받는 기본 모드가 아니라, **위에서 받은
+   `livekitUrl`/`accessToken`을 그대로 붙여넣는 모드**를 써야 한다. 이 프로젝트가 발급한
+   토큰(`identity` = memberId, `attributes.role` 포함)을 그대로 써야 API 응답이 실제
+   `memberId`/`role`과 일치하는지 확인할 수 있다.
+3. 접속 후 마이크는 켜고 카메라는 끈 상태로 둔다 (mic=on, cam=off 조합으로 확인할 것)
+
+### 6) participant도 같은 방식으로 연결
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/join"
+    Method  = "Post"
+    Headers = @{ Authorization = "Bearer $token2" }
+}
+$join2 = Invoke-RestMethod @params
+$join2.accessToken
+```
+meet.livekit.io 새 탭(또는 시크릿 창)에서 `$join2.accessToken`으로 접속, 이번엔 마이크
+끄고 카메라 켠 상태로 둔다 (mic=off, cam=on — host와 반대 조합으로 뒤바뀌어 매핑되는
+버그가 없는지 구분).
+
+### 7) 조회 — 실제 role/mic/cam/connectedAt 확인
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/participants"
+    Method  = "Get"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+Invoke-RestMethod @params | ConvertTo-Json -Depth 5
+```
+**예상 결과**: `participants` 배열에 2명 —
+- `userId=1`, `role="HOST"`, `micEnabled=true`, `camEnabled=false`
+- `userId=2`, `role="PARTICIPANT"`, `micEnabled=false`, `camEnabled=true`
+- 둘 다 `connectedAt`이 join한 시각 근처의 ISO-8601 문자열
+- `participantId`는 LiveKit SID가 아니라 `meeting_participant` 테이블의 PK 값(작은 정수)인지 확인
+
+### 8) 정리
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/end"
+    Method  = "Post"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+Invoke-RestMethod @params
+```
+LiveKit Cloud Sessions 탭에서 room이 `closed`로 바뀌는지 확인(기존 `/end` 시나리오와 동일).
+
+---
+
+## 시나리오: 참가자 역할 변경 (PATCH /participants/{participantId}/role)
+
+`ParticipantStatusService`와 마찬가지로 자동화 테스트는 `RoomServiceClient`를 mock
+처리하므로, **실제 LiveKit room에서 호스트 표시가 진짜로 넘어가는지는 이 문서로만
+확인된다.**
+
+공통 준비의 `$token1`(host, memberId=1), `$token2`(participant, memberId=2)를 그대로 쓴다.
+
+### 1) 새 회의 생성 후 host/participant 둘 다 실제 접속
+
+```powershell
+$body = @{
+    projectId            = <projectId>
+    title                = "role transfer test"
+    startAt              = "2026-07-23T10:00:00Z"
+    participantMemberIds = @(2)
+} | ConvertTo-Json -Depth 5
+
+$params = @{
+    Uri         = "http://localhost:8080/api/meetings"
+    Method      = "Post"
+    Headers     = @{ Authorization = "Bearer $token1" }
+    ContentType = "application/json"
+    Body        = $body
+}
+$meeting4 = Invoke-RestMethod @params
+$meeting4
+```
+응답의 `participants` 배열에서 memberId=2 항목의 `participantId`를 적어둔다 — 이후 위임
+호출의 경로 파라미터로 쓴다.
+
+host(`$token1`), participant(`$token2`) 각각 `/join` 호출 후 "참가자 현황 조회" 시나리오
+4~6번과 같은 방식으로 meet.livekit.io에 실제 접속시켜 둔다(마이크/카메라 상태는 이번
+시나리오와 무관, 아무 값이나 괜찮음).
+
+### 2) host가 접속 중인 participant에게 위임
+
+```powershell
+$body = @{ role = "HOST" } | ConvertTo-Json
+$params = @{
+    Uri         = "http://localhost:8080/api/meetings/$($meeting4.id)/participants/<위에서 적어둔 participantId>/role"
+    Method      = "Patch"
+    Headers     = @{ Authorization = "Bearer $token1" }
+    ContentType = "application/json"
+    Body        = $body
+}
+Invoke-RestMethod @params
+```
+**예상 결과**: `{ participantId: <해당 값>, role: "HOST" }`
+
+### 3) 참가자 현황 조회로 실제로 역할이 뒤바뀌었는지 확인
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting4.id)/participants"
+    Method  = "Get"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+Invoke-RestMethod @params | ConvertTo-Json -Depth 5
+```
+**예상 결과**: `userId=1`이 `role="PARTICIPANT"`, `userId=2`가 `role="HOST"`로 뒤바뀌어 있다.
+
+### 4) 강등된 쪽(memberId=1)이 `/join`으로 재접속하면 새 role의 토큰이 나오는지 확인
+
+```powershell
+$params = @{
+    Uri     = "http://localhost:8080/api/meetings/$($meeting4.id)/join"
+    Method  = "Post"
+    Headers = @{ Authorization = "Bearer $token1" }
+}
+$rejoin1 = Invoke-RestMethod @params
+$rejoin1.role
+```
+**예상 결과**: `role: "PARTICIPANT"` (재접속 전 DB에 이미 반영돼 있어야 함 — 응답 바디에
+바로 `role` 필드가 있어 JWT를 굳이 디코드할 필요 없음)
+
+### 5) 접속 안 한 사람을 대상으로 위임 시도 → 404 MEETING_007
+
+`/join`을 한 번도 안 한 제3의 memberId(예: `member 3`을 프로젝트에 추가하고 회의 생성 시
+초대만 해둔 뒤 `/join`은 호출하지 않은 상태)의 `participantId`로 위임을 시도한다.
+
+```powershell
+function Invoke-SafePatch($uri, $token, $body) {
+    try {
+        Invoke-RestMethod -Uri $uri -Method Patch -Headers @{ Authorization = "Bearer $token" } `
+            -ContentType "application/json" -Body $body
+    } catch {
+        Write-Host "Status:" $_.Exception.Response.StatusCode.value__
+        Write-Host "Body:" $_.ErrorDetails.Message
+    }
+}
+
+$body = @{ role = "HOST" } | ConvertTo-Json
+Invoke-SafePatch "http://localhost:8080/api/meetings/$($meeting4.id)/participants/<미접속자 participantId>/role" $token1 $body
+```
+**예상 결과**: `Status: 404`, `Body`의 `code`가 `MEETING_007`
+
+### 6) (선택, 시간 되면) 동시 위임 방어 체감
+
+두 브라우저 탭(또는 두 PowerShell 세션)에서 같은 host 토큰으로 서로 다른 대상에게 거의
+동시에 위임 요청을 두 번 보내본다. 하나는 200, 다른 하나는 403(`AUTH_005`)이 나오면
+정상 — 자동화된 동시 요청 재현은 아니라 참고용.
+
+### 7) (선택, 낮은 우선순위) LiveKit attributes가 병합인지 통째 교체인지 확인
+
+지금은 attributes에 `role` 키 하나만 쓰기 때문에 이 확인이 당장 급하진 않다. 여유가 있고
+LiveKit CLI(`lk`)나 LiveKit REST API로 참가자 attributes를 직접 조작할 수 있는 사람이
+있으면, 위임 전에 대상 participant에게 `role`이 아닌 임의의 attribute를 하나 심어두고
+위임(2번) 이후에도 그 값이 남아있는지 확인해본다. 남아있으면 병합, 사라지면 통째 교체 —
+어느 쪽이든 지금 코드를 고칠 필요는 없고, 확인 자체가 목적이다.
+
+---
+
 ## Swagger UI로 테스트하기
 
 PowerShell 명령어 대신 브라우저에서 클릭으로 테스트하고 싶다면, 이 프로젝트엔 Swagger UI가

@@ -29,6 +29,9 @@ dependencies {
 
     runtimeOnly 'org.postgresql:postgresql'
 
+    implementation 'org.flywaydb:flyway-core'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
@@ -39,6 +42,10 @@ dependencies {
 
     // Source: https://mvnrepository.com/artifact/io.livekit/livekit-server
     implementation 'io.livekit:livekit-server:0.14.0'
+
+    // Web Push (VAPID 서명 + RFC 8291 페이로드 암호화). bcprov 는 이 라이브러리가 요구한다.
+    implementation 'nl.martijndwars:web-push:5.1.1'
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.84'
 }
 
 tasks.named('test') {

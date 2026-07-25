@@ -5,6 +5,8 @@ import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.meeting.application.*;
+import com.ssafy.secome.minutes.application.MeetingMinutesConflictException;
+import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -77,6 +79,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.MEETING_005, request);
+    }
+
+    @ExceptionHandler(ParticipantNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleParticipantNotFound(
+            ParticipantNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_007, request);
     }
 
     @ExceptionHandler(MeetingFullException.class)
@@ -176,6 +186,22 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.DOC_004, request);
+    }
+
+    @ExceptionHandler(MeetingMinutesNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingMinutesNotFound(
+            MeetingMinutesNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MINUTES_001, request);
+    }
+
+    @ExceptionHandler(MeetingMinutesConflictException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingMinutesConflict(
+            MeetingMinutesConflictException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MINUTES_002, request);
     }
 
     private ResponseEntity<ErrorResponse> build(

@@ -8,6 +8,7 @@ import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
+import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,17 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().code()).isEqualTo("AUTH_005");
+    }
+
+    @Test
+    @DisplayName("ParticipantNotFoundException 은 404 MEETING_007 로 매핑된다")
+    void participantNotFound_매핑() {
+        ResponseEntity<ErrorResponse> response =
+                handler.handleParticipantNotFound(new ParticipantNotFoundException(), request());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        Assertions.assertNotNull(response.getBody());
+        assertThat(response.getBody().code()).isEqualTo("MEETING_007");
     }
 
     @Test
