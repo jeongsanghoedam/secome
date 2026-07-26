@@ -7,7 +7,7 @@ export default function GoogleLoginButton() {
 
   const handleLogin = () => {
     setIsLoading(true);
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.NEXT_PUBLIC_MSW === 'true' && process.env.NODE_ENV === 'development') {
       window.location.href = '/oauth/callback?accessToken=mock-dev-token-12345';
     } else {
       window.location.href = 'https://i15e105.p.ssafy.io/api/oauth2/authorization/google';

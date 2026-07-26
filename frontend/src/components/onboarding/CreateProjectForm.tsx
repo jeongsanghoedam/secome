@@ -55,6 +55,20 @@ export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
       });
 
       if (res.ok) {
+        try {
+          const checkRes = await fetch('/api/projects/me', {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (checkRes.ok) {
+            const projects = await checkRes.json();
+            if (Array.isArray(projects) && projects.length > 0) {
+              router.push(`/projects/${projects[0].projectId}/dashboard`);
+              return;
+            }
+          }
+        } catch (err) {
+          console.error('Failed to fetch projects after creation:', err);
+        }
         router.push('/dashboard');
       } else {
         alert('프로젝트 생성에 실패했습니다.');
