@@ -17,7 +17,8 @@ class MeetingRepositoryTest {
     @Test
     @DisplayName("회의를 저장하고 그대로 다시 읽는다")
     void 저장_후_조회() {
-        Meeting meeting = Meeting.create(1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"));
+        Meeting meeting = Meeting.create(1L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                Instant.parse("2026-07-21T14:00:00Z"));
 
         Long savedId = meetingRepository.saveAndFlush(meeting).getId();
         meetingRepository.flush();

@@ -32,6 +32,7 @@ public class MeetingJoinService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final SessionRepository sessionRepository;
     private final RoomServiceClient roomServiceClient;
+    private final MeetingProperties meetingProperties;
 
     @Value("${livekit.url}")
     private String livekitUrl;
@@ -43,13 +44,17 @@ public class MeetingJoinService {
     public MeetingJoinResult join(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(MeetingNotFoundException::new);
-        if (hasEnded(meeting)) {
+        Instant now = Instant.now();
+        if (meeting.isNoLongerJoinable(now, plannedDuration(meeting))) {
             throw new MeetingNotFoundException();
         }
         MeetingParticipant me = meetingParticipantRepository.findByMeetingId(meetingId).stream()
                 .filter(participant -> participant.getMemberId().equals(memberId))
                 .findFirst()
                 .orElseThrow(NotInvitedException::new);
+        if (meeting.isNotYetJoinable(now, earlyJoinAllowance())) {
+            throw new MeetingNotOpenException();
+        }
 
         String roomName = meetingId.toString();
         String identity = memberId.toString();
@@ -63,14 +68,15 @@ public class MeetingJoinService {
         return new MeetingJoinResult(meetingId, livekitUrl, token, me.getRole());
     }
 
-    private boolean hasEnded(Meeting meeting) {
-        if (meeting.isJoinClosed()) {
-            return true;
-        }
-        List<Session> sessions = sessionRepository.findByMeetingId(meeting.getId());
-        int totalMinutes = sessions.stream().mapToInt(Session::getDurationMinutes).sum();
-        Instant endAt = meeting.getStartAt().plus(Duration.ofMinutes(totalMinutes));
-        return !Instant.now().isBefore(endAt);
+    // 세션 계획의 총 소요시간. 판단은 Meeting 이 하고, 서비스는 세션 데이터만 모아 넘긴다.
+    private Duration plannedDuration(Meeting meeting) {
+        int totalMinutes = sessionRepository.findByMeetingId(meeting.getId()).stream()
+                .mapToInt(Session::getDurationMinutes).sum();
+        return Duration.ofMinutes(totalMinutes);
+    }
+
+    private Duration earlyJoinAllowance() {
+        return Duration.ofMinutes(meetingProperties.earlyJoinMinutes());
     }
 
     private boolean isJoinClosedNow(Long meetingId) {

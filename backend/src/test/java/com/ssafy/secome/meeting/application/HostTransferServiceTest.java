@@ -53,7 +53,7 @@ class HostTransferServiceTest {
     }
 
     private Meeting activeMeeting(Long meetingId) {
-        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now());
+        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now(), Instant.now());
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
     }

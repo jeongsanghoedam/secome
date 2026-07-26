@@ -30,7 +30,7 @@ class MeetingParticipationReaderTest {
     @Test
     @DisplayName("참가 안 했어도 그 회의가 속한 프로젝트의 멤버면 true를 반환한다")
     void 프로젝트_멤버() {
-        Meeting meeting = Meeting.create(100L, "킥오프", Instant.now());
+        Meeting meeting = Meeting.create(100L, "킥오프", Instant.now(), Instant.now());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting));
         given(projectMembershipReader.isMember(100L, 30L)).willReturn(true);
 
@@ -40,7 +40,7 @@ class MeetingParticipationReaderTest {
     @Test
     @DisplayName("그 회의가 속한 프로젝트의 멤버가 아니면 false를 반환한다")
     void 프로젝트_멤버_아님() {
-        Meeting meeting = Meeting.create(100L, "킥오프", Instant.now());
+        Meeting meeting = Meeting.create(100L, "킥오프", Instant.now(), Instant.now());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting));
         given(projectMembershipReader.isMember(100L, 40L)).willReturn(false);
 

@@ -109,7 +109,7 @@ class MeetingNotificationSchedulerTest {
     }
 
     private Meeting meetingAt(Instant startAt) {
-        Meeting meeting = Meeting.create(1L, "스프린트 회고", startAt);
+        Meeting meeting = Meeting.create(1L, "스프린트 회고", startAt, startAt);
         ReflectionTestUtils.setField(meeting, "id", 7L); // id 는 DB 생성이라 테스트에서 심는다.
         return meeting;
     }

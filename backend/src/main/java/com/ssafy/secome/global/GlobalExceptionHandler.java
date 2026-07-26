@@ -7,6 +7,8 @@ import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.meeting.application.*;
 import com.ssafy.secome.minutes.application.MeetingMinutesConflictException;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
+import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
+import com.ssafy.secome.meeting.domain.MeetingStartTimeInPastException;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -89,6 +91,14 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.MEETING_007, request);
     }
 
+    @ExceptionHandler(MeetingNotOpenException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingNotOpen(
+            MeetingNotOpenException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_011, request);
+    }
+
     @ExceptionHandler(MeetingFullException.class)
     public ResponseEntity<ErrorResponse> handleMeetingFull(
             MeetingFullException e,
@@ -111,6 +121,22 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.MEETING_005, request);
+    }
+
+    @ExceptionHandler(MeetingStartTimeInPastException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingStartTimeInPast(
+            MeetingStartTimeInPastException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_009, request);
+    }
+
+    @ExceptionHandler(MeetingNotModifiableException.class)
+    public ResponseEntity<ErrorResponse> handleMeetingNotModifiable(
+            MeetingNotModifiableException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.MEETING_010, request);
     }
 
     @ExceptionHandler(NotFoundException.class)
