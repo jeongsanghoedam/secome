@@ -1,5 +1,9 @@
 package com.ssafy.secome.global;
 
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.ssafy.secome.document.application.DocumentNotFoundException;
+import com.ssafy.secome.document.application.NotDocumentAuthorException;
+import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.meeting.application.*;
 import com.ssafy.secome.minutes.application.MeetingMinutesConflictException;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
@@ -10,6 +14,7 @@ import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,6 +28,25 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.COMMON_001, request);
+    }
+
+    // 본문 JSON 자체를 못 읽는 경우(타입 불일치, 잘못된 enum 값, 깨진 JSON).
+    // 없으면 Spring 기본 400 이 나가서 공통 형식의 code 가 빠진다.
+    // 카테고리 오타는 DOC_003 으로 구분해준다 — 프론트가 "필수값 누락"과 섞이면 안내를 못 한다.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(
+            HttpMessageNotReadableException e,
+            HttpServletRequest request
+    ) {
+        if (isInvalidCategory(e)) {
+            return build(ErrorCode.DOC_003, request);
+        }
+        return build(ErrorCode.COMMON_001, request);
+    }
+
+    private boolean isInvalidCategory(HttpMessageNotReadableException e) {
+        return e.getCause() instanceof InvalidFormatException cause
+                && cause.getTargetType() == DocumentCategory.class;
     }
 
     @ExceptionHandler(NotProjectMemberException.class)
@@ -135,6 +159,33 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.PROJECT_005, request);
+    }
+
+    @ExceptionHandler(DocumentNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleDocumentNotFound(
+            DocumentNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.DOC_001, request);
+    }
+
+    @ExceptionHandler(NotDocumentAuthorException.class)
+    public ResponseEntity<ErrorResponse> handleNotDocumentAuthor(
+            NotDocumentAuthorException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.DOC_002, request);
+    }
+
+    // 이름이 meeting 쪽 NotProjectMemberException 과 같다. import 하면 위쪽
+    // meeting.application.* 와일드카드로 해석되던 핸들러가 조용히 이 타입으로 바뀌므로
+    // 완전한 이름을 쓴다. (meeting 은 MEETING_004, document 는 DOC_004)
+    @ExceptionHandler(com.ssafy.secome.document.application.NotProjectMemberException.class)
+    public ResponseEntity<ErrorResponse> handleNotDocumentProjectMember(
+            com.ssafy.secome.document.application.NotProjectMemberException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.DOC_004, request);
     }
 
     @ExceptionHandler(MeetingMinutesNotFoundException.class)
