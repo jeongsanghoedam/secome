@@ -64,18 +64,18 @@ public class DocumentService {
     @Transactional
     public DocumentUpdateResponse updateDocument(
             Long projectId,
-            UUID documentId,
+            UUID id,
             Long memberId,
             DocumentUpdateRequest request
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, memberId);
 
-        Document document = documentRepository.findByIdAndProjectId(documentId, projectId)
-                .orElseThrow(() -> new DocumentNotFoundException(documentId));
+        Document document = documentRepository.findByIdAndProjectId(id, projectId)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
 
         if (!document.isAuthor(memberId)) {
-            throw new NotDocumentAuthorException(documentId, memberId);
+            throw new NotDocumentAuthorException(id, memberId);
         }
 
         document.update(request.category(), request.title(), request.content());
