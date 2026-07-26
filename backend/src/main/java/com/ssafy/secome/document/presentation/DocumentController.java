@@ -126,16 +126,16 @@ public class DocumentController {
                     description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음 / DOC_001: 해당 문서를 찾을 수 없음"
             )
     })
-    @PutMapping("/{projectId}/documents/{documentId}")
+    @PutMapping("/{projectId}/documents/{id}")
     public ResponseEntity<DocumentUpdateResponse> updateDocument(
             @Parameter(description = "프로젝트 ID", required = true)
             @PathVariable("projectId") Long projectId,
             @Parameter(description = "문서 ID", required = true)
-            @PathVariable("documentId") UUID documentId,
+            @PathVariable("id") UUID id,
             @AuthenticationPrincipal Long memberId,
             @Valid @RequestBody DocumentUpdateRequest request
     ) {
-        DocumentUpdateResponse response = documentService.updateDocument(projectId, documentId, memberId, request);
+        DocumentUpdateResponse response = documentService.updateDocument(projectId, id, memberId, request);
         return ResponseEntity.ok(response);
     }
 }
