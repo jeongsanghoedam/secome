@@ -16,6 +16,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 @Entity
@@ -53,6 +54,11 @@ public class Document {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // 생성 시에도 채워지므로 NOT NULL. 기존 행은 V2 마이그레이션에서 created_at 으로 채웠다.
+    @LastModifiedDate
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
     @Builder
     public Document(
             Long projectId,
@@ -74,5 +80,9 @@ public class Document {
         this.category = category;
         this.title = title;
         this.content = content;
+    }
+
+    public boolean isAuthor(Long memberId) {
+        return this.authorId.equals(memberId);
     }
 }

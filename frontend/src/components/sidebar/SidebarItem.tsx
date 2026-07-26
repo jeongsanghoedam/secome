@@ -1,4 +1,5 @@
 import { LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import React from 'react';
 
 interface SidebarItemProps {
@@ -8,6 +9,7 @@ interface SidebarItemProps {
   isActive?: boolean;
   isSubItem?: boolean;
   badge?: number;
+  href?: string;
 }
 
 export default function SidebarItem({
@@ -17,15 +19,10 @@ export default function SidebarItem({
   isActive = false,
   isSubItem = false,
   badge,
+  href,
 }: SidebarItemProps) {
-  return (
-    <button
-      className={`flex w-full items-center justify-between rounded-md py-2 transition-colors ${
-        isSubItem ? 'pl-4 pr-2' : 'px-2'
-      } ${
-        isActive ? 'text-text-active font-medium' : 'text-text-primary hover:bg-bg-hover'
-      }`}
-    >
+  const content = (
+    <>
       <div className="flex items-center gap-3">
         <Icon size={14} className={iconColor} />
         <span className="text-[12px]">{label}</span>
@@ -35,6 +32,26 @@ export default function SidebarItem({
           {badge}
         </span>
       )}
+    </>
+  );
+
+  const className = `flex w-full items-center justify-between rounded-md py-2 transition-colors ${
+    isSubItem ? 'pl-4 pr-2' : 'px-2'
+  } ${
+    isActive ? 'text-text-active font-medium' : 'text-text-primary hover:bg-bg-hover'
+  }`;
+
+  if (href) {
+    return (
+      <Link href={href} className={className}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <button className={className}>
+      {content}
     </button>
   );
 }

@@ -10,4 +10,92 @@ export const handlers = [
       },
     });
   }),
+  // 프로젝트 목록 Mock API
+  http.get('/api/projects/me', () => {
+    return HttpResponse.json([
+      { projectId: 1, projectName: '정상회담 MVP', role: 'LEADER' },
+      { projectId: 4, projectName: '사이드 프로젝트', role: 'MEMBER' }
+    ]);
+  }),
+  // 프로젝트 상세 정보 Mock API
+  http.get('/api/projects/:projectId', ({ params }) => {
+    const { projectId } = params;
+    if (projectId === '1' || projectId === '4') {
+      return HttpResponse.json({
+        projectId: Number(projectId),
+        projectName: projectId === '1' ? '정상회담 MVP' : '사이드 프로젝트',
+        description: 'AI 회의 도구 개발 팀',
+        memberCount: 4,
+        createdBy: 7,
+        createdAt: '2026-07-16T16:32:00+09:00'
+      });
+    }
+    return new HttpResponse(null, { status: 404 });
+  }),
+  // 프로젝트 생성 Mock API
+  http.post('/api/projects', async () => {
+    return HttpResponse.json(
+      {
+        projectId: 1,
+        projectName: 'Mock Project',
+        description: 'Mock Description',
+        role: 'LEADER',
+        createdAt: new Date().toISOString(),
+      },
+      { status: 201 }
+    );
+  }),
+  // 회의 목록 조회
+  http.get('/api/projects/:projectId/meetings', () => {
+    return HttpResponse.json([
+      {
+        id: 1,
+        title: 'Spec Session',
+        startAt: new Date().toISOString(),
+        totalDurationMinutes: 50,
+        hostName: 'JaeHyeon Woo',
+        participantsCount: 4,
+        topics: ['지난 스프린트 회고', '이번 스프린트 목표'],
+      },
+    ]);
+  }),
+  // 회의 생성
+  http.post('/api/meetings', async ({ request }) => {
+    const body = (await request.json()) as { title: string; startAt: string };
+    return HttpResponse.json(
+      {
+        id: 2,
+        projectId: 1,
+        title: body.title,
+        startAt: body.startAt,
+        endAt: new Date(Date.now() + 50 * 60 * 1000).toISOString(),
+        host: { memberId: 1 },
+        participants: [],
+      },
+      { status: 201 }
+    );
+  }),
+  // 회의 입장
+  http.post('/api/meetings/:meetingId/join', () => {
+    return HttpResponse.json({
+      meetingId: 1,
+      livekitUrl: 'wss://mock.livekit.cloud',
+      accessToken: 'mock-livekit-token',
+      role: 'HOST',
+    });
+  }),
+  // 프로젝트 멤버 추가
+  http.post('/api/projects/:projectId/members', async ({ request, params }) => {
+    const { projectId } = params;
+    const body = (await request.json()) as { memberId: number };
+    return HttpResponse.json(
+      {
+        projectId: Number(projectId),
+        memberId: body.memberId,
+        role: 'MEMBER',
+        joinedAt: new Date().toISOString(),
+      },
+      { status: 201 }
+    );
+  }),
 ];

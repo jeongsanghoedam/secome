@@ -5,6 +5,8 @@ import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.dto.DocumentCreateRequest;
 import com.ssafy.secome.document.dto.DocumentCreateResponse;
 import com.ssafy.secome.document.dto.DocumentListResponse;
+import com.ssafy.secome.document.dto.DocumentUpdateRequest;
+import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -14,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +24,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -49,6 +53,10 @@ public class DocumentController {
                     description = "COMMON_001: 필수 입력값(title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
             ),
             @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
                     responseCode = "404",
                     description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음"
             )
@@ -75,6 +83,10 @@ public class DocumentController {
                     content = @Content(schema = @Schema(implementation = DocumentListResponse.class))
             ),
             @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
                     responseCode = "404",
                     description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음"
             )
@@ -83,10 +95,47 @@ public class DocumentController {
     public ResponseEntity<List<DocumentListResponse>> getDocuments(
             @Parameter(description = "프로젝트 ID", required = true)
             @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId,
             @Parameter(description = "카테고리 필터 (생략 시 전체 조회)", schema = @Schema(implementation = DocumentCategory.class))
             @RequestParam(value = "category", required = false) DocumentCategory category
     ) {
-        List<DocumentListResponse> response = documentService.getDocuments(projectId, category);
+        List<DocumentListResponse> response = documentService.getDocuments(projectId, memberId, category);
+        return ResponseEntity.ok(response);
+    }
+
+    @Operation(
+            summary = "문서 수정",
+            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 작성자 본인만 수정할 수 있습니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "문서 수정 성공",
+                    content = @Content(schema = @Schema(implementation = DocumentUpdateResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음 / DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음 / DOC_001: 해당 문서를 찾을 수 없음"
+            )
+    })
+    @PutMapping("/{projectId}/documents/{documentId}")
+    public ResponseEntity<DocumentUpdateResponse> updateDocument(
+            @Parameter(description = "프로젝트 ID", required = true)
+            @PathVariable("projectId") Long projectId,
+            @Parameter(description = "문서 ID", required = true)
+            @PathVariable("documentId") UUID documentId,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody DocumentUpdateRequest request
+    ) {
+        DocumentUpdateResponse response = documentService.updateDocument(projectId, documentId, memberId, request);
         return ResponseEntity.ok(response);
     }
 }

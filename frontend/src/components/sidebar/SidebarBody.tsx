@@ -1,21 +1,67 @@
-import { Megaphone, ChartPie, FileText, Volume2, MessageCircle } from 'lucide-react';
+'use client';
+
+import { ChartPie, FileText, Megaphone, MessageCircle, Volume2 } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 import SidebarGroup from './SidebarGroup';
 import SidebarItem from './SidebarItem';
 
+interface Meeting {
+  id: number;
+  title: string;
+}
+
 export default function SidebarBody() {
+  const pathname = usePathname();
+  const projectId = pathname.match(/\/projects\/(\d+)/)?.[1];
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
+    
+    fetch(`/api/projects/${projectId}/meetings`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setMeetings(data);
+        } else {
+          setMeetings([]);
+        }
+      })
+      .catch(() => setMeetings([]));
+  }, [projectId]);
+
   return (
     <div className="flex-1 flex flex-col gap-2 overflow-y-auto px-2 py-3 custom-scrollbar">
-      <div className='flex flex-col gap-1'>
+      <div className="flex flex-col gap-1">
         <SidebarItem icon={Megaphone} label="Notice" iconColor="text-error" />
-        <SidebarItem icon={ChartPie} label="Dashboard" iconColor="text-accent" />
+        <SidebarItem
+          icon={ChartPie}
+          label="Dashboard"
+          iconColor="text-accent"
+          href={projectId ? `/projects/${projectId}/dashboard` : '/'}
+        />
         <SidebarItem icon={FileText} label="Documents" iconColor="text-warning" />
       </div>
 
       <SidebarGroup label="MEETINGS">
-        <SidebarItem icon={Volume2} label="Spec Meeting" isSubItem />
-        <SidebarItem icon={Volume2} label="Data Structure Meeting" isSubItem />
-        <SidebarItem icon={Volume2} label="Design Meeting" isSubItem />
+        {meetings.length === 0 ? (
+          <p className="pl-4 py-1 text-[11px] text-text-muted">진행 중인 회의 없음</p>
+        ) : (
+          meetings.map((m) => (
+            <SidebarItem
+              key={m.id}
+              icon={Volume2}
+              label={m.title}
+              isSubItem
+              href={`/meetings/${m.id}`}
+            />
+          ))
+        )}
       </SidebarGroup>
 
       <SidebarGroup label="CHATS">

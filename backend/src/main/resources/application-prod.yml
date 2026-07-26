@@ -8,9 +8,8 @@ spring:
 
   jpa:
     hibernate:
-      # 서비스 오픈 전까지만 update. 엔티티 변경이 배포 시 자동 반영된다.
-      # 실사용 데이터가 쌓이기 시작하면 validate 로 바꾸고 Flyway 를 도입한다. (README 참고)
-      ddl-auto: update
+      # 스키마는 Flyway(db/migration)가 관리한다. Hibernate 는 검증만 한다.
+      ddl-auto: validate
 
   security:
     oauth2:

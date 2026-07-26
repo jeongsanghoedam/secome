@@ -35,12 +35,16 @@ public enum ErrorCode {
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
     DOC_003(HttpStatus.BAD_REQUEST, "DOC_003", "유효하지 않은 문서 카테고리입니다."),
+    DOC_004(HttpStatus.FORBIDDEN, "DOC_004", "해당 프로젝트의 멤버가 아닙니다."),
 
     PROJECT_001(HttpStatus.FORBIDDEN, "PROJECT_001", "이 프로젝트의 리더가 아닙니다."),
     PROJECT_002(HttpStatus.CONFLICT, "PROJECT_002", "이미 이 프로젝트의 멤버입니다."),
     PROJECT_003(HttpStatus.CONFLICT, "PROJECT_003", "프로젝트 정원이 초과되었습니다."),
     PROJECT_004(HttpStatus.NOT_FOUND, "PROJECT_004", "프로젝트에 해당 멤버가 없습니다."),
-    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다.");
+    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다."),
+
+    MINUTES_001(HttpStatus.NOT_FOUND, "MINUTES_001", "회의록이 아직 생성되지 않았습니다."),
+    MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.");
 
     private final HttpStatus status;
     private final String code;
