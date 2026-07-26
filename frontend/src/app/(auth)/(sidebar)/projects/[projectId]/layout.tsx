@@ -1,5 +1,5 @@
-import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
+import { notFound } from 'next/navigation';
 
 export default async function ProjectLayout({
   children,
@@ -10,7 +10,7 @@ export default async function ProjectLayout({
 }) {
   const resolvedParams = await params;
   const { projectId } = resolvedParams;
-  
+
   const cookieStore = await cookies();
   const token = cookieStore.get('accessToken')?.value;
 
@@ -26,7 +26,7 @@ export default async function ProjectLayout({
         headers: {
           Authorization: `Bearer ${token}`,
         },
-        cache: 'no-store', 
+        cache: 'no-store',
       });
 
       if (!res.ok) {
@@ -46,7 +46,7 @@ export default async function ProjectLayout({
       throw error;
     }
     console.error('Failed to fetch project details:', error);
-    notFound(); 
+    notFound();
   }
 
   return <>{children}</>;

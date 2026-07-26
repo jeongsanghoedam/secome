@@ -1,6 +1,6 @@
 import { LucideIcon } from 'lucide-react';
-import React from 'react';
 import Link from 'next/link';
+import React from 'react';
 
 interface SidebarItemProps {
   icon: LucideIcon;

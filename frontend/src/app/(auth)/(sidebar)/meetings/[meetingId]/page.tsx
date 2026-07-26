@@ -1,7 +1,8 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
 import { Mic, MicOff, PhoneOff } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 
 export default function MeetingPage() {

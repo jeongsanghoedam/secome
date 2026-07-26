@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
 import { Room, RoomEvent, LocalParticipant, RemoteParticipant } from 'livekit-client';
+import { useEffect, useRef, useState } from 'react';
 
 interface JoinInfo {
   livekitUrl: string;

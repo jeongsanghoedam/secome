@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import { ChartPie, FileText, Megaphone, MessageCircle, Volume2 } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 import SidebarGroup from './SidebarGroup';
 import SidebarItem from './SidebarItem';
