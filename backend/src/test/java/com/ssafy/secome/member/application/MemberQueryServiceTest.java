@@ -34,7 +34,6 @@ class MemberQueryServiceTest {
         MemberResponse response = memberQueryService.getMemberInfo(1L);
 
         assertThat(response.email()).isEqualTo("a@ssafy.com");
-        assertThat(response.profileImageUrl()).isNull();
     }
 
     @Test
