@@ -1,8 +1,9 @@
 'use client';
 
-import { Loader } from '@/components/common';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, Suspense } from 'react';
+
+import { Loader } from '@/components/common';
 import { api } from '@/lib/api';
 
 function CallbackHandler() {

@@ -1,8 +1,8 @@
 "use client";
 
-import { create } from "zustand";
 import { AlertCircle, CheckCircle, Info, X } from "lucide-react";
 import { useEffect } from "react";
+import { create } from "zustand";
 
 export type ToastVariant = "info" | "success" | "error";
 

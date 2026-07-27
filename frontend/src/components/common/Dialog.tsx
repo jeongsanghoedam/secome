@@ -1,8 +1,8 @@
 "use client";
 
-import { create } from "zustand";
-import { ReactNode, useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { ReactNode, useEffect, useRef } from "react";
+import { create } from "zustand";
 
 export interface DialogOptions {
   className?: string;

@@ -1,5 +1,5 @@
-import { ReactNode } from "react";
 import { AlertCircle, CheckCircle, Info, AlertTriangle } from "lucide-react";
+import { ReactNode } from "react";
 
 interface AlertProps {
   children: ReactNode;
