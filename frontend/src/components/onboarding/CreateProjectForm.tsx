@@ -4,14 +4,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { Button, Loader, toast } from '@/components/common';
+import { Button, toast } from '@/components/common';
 import { api } from '@/lib/api';
 
 interface CreateProjectFormProps {
   onBack?: () => void;
+  onSuccess?: (projectId?: number) => void;
 }
 
-export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
+export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFormProps) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -39,6 +40,11 @@ export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
       api.post('/api/projects', data),
     onSuccess: async (createdProject: any) => {
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
+
+      if (onSuccess) {
+        onSuccess(createdProject?.projectId);
+        return;
+      }
 
       if (createdProject?.projectId) {
         router.push(`/projects/${createdProject.projectId}/dashboard`);
@@ -223,7 +229,7 @@ export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
             Back
           </Button>
           <Button type="submit" variant="primary" isLoading={isCreating} className="w-2/3">
-            {step === 4 ? isCreating ? <Loader /> : 'Create Project' : 'Next'}
+            {step === 4 ? (isCreating ? 'Creating...' : 'Create Project') : 'Next'}
           </Button>
         </div>
       </form>
