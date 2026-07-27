@@ -1,0 +1,97 @@
+"use client";
+
+import { create } from "zustand";
+import { ReactNode, useEffect, useRef } from "react";
+import { X } from "lucide-react";
+
+export interface DialogOptions {
+  className?: string;
+}
+
+interface DialogState {
+  isOpen: boolean;
+  content: ReactNode | null;
+  options: DialogOptions;
+  openDialog: (content: ReactNode, options?: DialogOptions) => void;
+  closeDialog: () => void;
+}
+
+export const useDialogStore = create<DialogState>((set) => ({
+  isOpen: false,
+  content: null,
+  options: {},
+  openDialog: (content, options = {}) => set({ isOpen: true, content, options }),
+  closeDialog: () => set({ isOpen: false }),
+}));
+
+// Exposed simple dialog trigger
+export const dialog = {
+  open: (content: ReactNode, options?: DialogOptions) => useDialogStore.getState().openDialog(content, options),
+  close: () => useDialogStore.getState().closeDialog(),
+};
+
+// Compound Components
+export const Dialog = ({ children, className }: { children: ReactNode; className?: string }) => {
+  return <div className={`flex flex-col w-full ${className || ''}`}>{children}</div>;
+};
+
+Dialog.Header = function DialogHeader({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`flex flex-col space-y-1.5 text-center sm:text-left px-6 py-4 ${className || ''}`}>
+      <h2 className="text-lg font-semibold leading-none tracking-tight">{children}</h2>
+    </div>
+  );
+};
+
+Dialog.Body = function DialogBody({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={`p-6 overflow-y-auto ${className || ''}`}>{children}</div>;
+};
+
+Dialog.Footer = function DialogFooter({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={`flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 px-6 py-4 ${className || ''}`}>{children}</div>;
+};
+
+// Render this once in your layout (e.g. app/layout.tsx)
+export function DialogContainer() {
+  const { isOpen, content, options, closeDialog } = useDialogStore();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialogEl = dialogRef.current;
+    if (!dialogEl) return;
+
+    if (isOpen) {
+      if (!dialogEl.open) dialogEl.showModal();
+    } else {
+      if (dialogEl.open) dialogEl.close();
+    }
+  }, [isOpen]);
+
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (e.target === dialogRef.current) {
+      closeDialog();
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={closeDialog}
+      onClick={handleBackdropClick}
+      className={`backdrop:bg-black/40 open:animate-in open:fade-in-0 open:zoom-in-95 fixed left-[50%] top-[50%] z-[var(--z-modal)] w-full max-w-lg translate-x-[-50%] translate-y-[-50%] bg-[var(--color-bg-primary)] p-0 shadow-[var(--shadow-modal)] duration-200 rounded-[var(--radius-lg)] text-[var(--color-text-primary)] ${options.className || ""}`}
+      style={{ margin: 0 }}
+    >
+      <div className="flex flex-col max-h-[85vh] overflow-y-auto relative">
+        {content}
+        <button
+          type="button"
+          onClick={() => dialog.close()}
+          className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-[var(--color-bg-primary)] transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--color-border)] focus:ring-offset-2 disabled:pointer-events-none"
+        >
+          <X className="h-4 w-4" />
+          <span className="sr-only">Close</span>
+        </button>
+      </div>
+    </dialog>
+  );
+}

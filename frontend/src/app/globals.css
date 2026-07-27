@@ -25,14 +25,7 @@
   --color-text-secondary: #6B6B6B;
   --color-text-muted: #ABABAB;
   /* placeholder */
-  --color-text-on-accent: #FFFFFF;
-  /* accent 배경 위 텍스트 */
 
-  /* Brand accent  (Discord Blurple 계열) */
-  --color-accent: #5865F2;
-  --color-accent-hover: #4752C4;
-  --color-accent-light: #EEF0FD;
-  /* accent 배경 tint — 활성 채널 bg */
 
   /* Semantic */
   --color-success: #2FA84F;
@@ -41,10 +34,14 @@
 
   /* Buttons */
   --color-btn-primary: #1A1A1A;
-  --color-btn-secondary: #6B6B6B;
-  --color-text-btn: #F0F0F0;
-
-
+  --color-btn-primary-text: #FFFFFF;
+  --color-btn-secondary: #F7F7F5;
+  --color-btn-secondary-hover: #EFEFED;
+  --color-btn-secondary-text: #1A1A1A;
+  --color-btn-danger: #E74C3C;
+  --color-btn-danger-text: #FFFFFF;
+  --color-btn-ghost-hover: #EFEFED;
+  --color-btn-outline: #E9E9E7;
   /* ════════════════════════════════════════════════
      MESSAGING
      ════════════════════════════════════════════════ */
@@ -52,7 +49,7 @@
   /* 읽지 않은 메시지 · 알림 배지 */
   --color-unread: #1A1A1A;
   /* 읽지 않은 채널 텍스트 */
-  --color-badge: #E74C3C;
+  --color-badge: #5865F2;
   /* 멘션 배지 배경 */
   --color-badge-text: #FFFFFF;
 
