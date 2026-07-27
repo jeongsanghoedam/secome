@@ -1,6 +1,8 @@
 import { Room, RoomEvent, LocalParticipant, RemoteParticipant } from 'livekit-client';
 import { useEffect, useRef, useState } from 'react';
 
+import { API_BASE_PATH } from '@/lib/api';
+
 interface JoinInfo {
   livekitUrl: string;
   accessToken: string;
@@ -20,7 +22,7 @@ export function useLiveKitRoom(meetingId: string) {
     let cancelled = false;
     const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
 
-    fetch(`/api/meetings/${meetingId}/join`, {
+    fetch(`${API_BASE_PATH}/api/meetings/${meetingId}/join`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     })
