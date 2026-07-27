@@ -114,7 +114,7 @@ export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
         onSubmit={step === 4 ? handleSubmit : handleNext}
         className="mx-auto flex w-full max-w-md flex-col gap-4"
       >
-        <div className="mx-auto grid min-h-[140px] w-full items-start">
+        <div className="mx-auto grid min-h-35 w-full items-start">
           <div
             style={{ gridArea: '1 / 1' }}
             className={`flex w-full flex-col gap-1.5 transition-all duration-300 ${getStepClass(0)}`}
@@ -146,7 +146,7 @@ export default function CreateProjectForm({ onBack }: CreateProjectFormProps) {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Enter description"
-              className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary min-h-[80px] rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
+              className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary min-h-20 rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
           </div>

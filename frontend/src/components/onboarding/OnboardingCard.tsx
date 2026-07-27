@@ -12,7 +12,7 @@ export default function OnboardingCard() {
   const [mode, setMode] = useState<Mode>('choice');
 
   return (
-    <div className="mx-auto grid min-h-[460px] w-full max-w-md items-center rounded-md bg-bg-primary text-center shadow-card p-6 sm:p-8">
+    <div className="bg-bg-primary shadow-card mx-auto grid min-h-115 w-full max-w-md items-center rounded-md p-6 text-center sm:p-8">
       {/* Choice Flow */}
       <div
         style={{ gridArea: '1 / 1' }}
@@ -22,8 +22,8 @@ export default function OnboardingCard() {
             : 'invisible translate-y-4 opacity-0'
         }`}
       >
-        <h1 className="mb-2 text-2xl font-bold text-text-primary">Join or Create a Project</h1>
-        <p className="mb-8 text-sm text-text-secondary">
+        <h1 className="text-text-primary mb-2 text-2xl font-bold">Join or Create a Project</h1>
+        <p className="text-text-secondary mb-8 text-sm">
           Start collaborating by joining an existing project or setting up a new one
         </p>
 
@@ -37,7 +37,7 @@ export default function OnboardingCard() {
           <Button
             variant="secondary"
             onClick={() => setMode('create')}
-            className="w-full py-3 text-sm font-medium bg-btn-secondary text-white border-none hover:bg-btn-secondary/90"
+            className="bg-btn-secondary hover:bg-btn-secondary/90 w-full border-none py-3 text-sm font-medium text-white"
           >
             Create a New Project
           </Button>

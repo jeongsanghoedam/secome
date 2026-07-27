@@ -28,7 +28,7 @@ export default function SidebarItem({
         <span className="text-[12px]">{label}</span>
       </div>
       {badge !== undefined && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-badge)] px-1.5 text-[10px] font-bold text-white">
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-badge) px-1.5 text-[10px] font-bold text-white">
           {badge}
         </span>
       )}
@@ -37,9 +37,7 @@ export default function SidebarItem({
 
   const className = `flex w-full items-center justify-between rounded-md py-2 transition-colors ${
     isSubItem ? 'pl-4 pr-2' : 'px-2'
-  } ${
-    isActive ? 'text-text-active font-medium' : 'text-text-primary hover:bg-bg-hover'
-  }`;
+  } ${isActive ? 'text-text-active font-medium' : 'text-text-primary hover:bg-bg-hover'}`;
 
   if (href) {
     return (
@@ -49,9 +47,5 @@ export default function SidebarItem({
     );
   }
 
-  return (
-    <button className={className}>
-      {content}
-    </button>
-  );
+  return <button className={className}>{content}</button>;
 }
