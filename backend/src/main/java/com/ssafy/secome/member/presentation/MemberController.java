@@ -1,7 +1,6 @@
 package com.ssafy.secome.member.presentation;
 
 import com.ssafy.secome.member.application.MemberQueryService;
-import com.ssafy.secome.member.dto.MemberResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -16,22 +15,22 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "User", description = "유저 정보 API")
+@Tag(name = "Member", description = "멤버 정보 API")
 @RestController
-@RequestMapping("/users")
+@RequestMapping("/members")
 @RequiredArgsConstructor
 public class MemberController {
 
     private final MemberQueryService memberQueryService;
 
     @Operation(
-            summary = "유저 정보 조회",
-            description = "userId 로 유저의 공개 정보를 조회합니다. 비밀번호 등 민감 정보는 응답에 포함하지 않습니다."
+            summary = "멤버 정보 조회",
+            description = "memberId 로 멤버의 공개 정보를 조회합니다. 비밀번호 등 민감 정보는 응답에 포함하지 않습니다."
     )
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
-                    description = "유저 정보 조회 성공",
+                    description = "멤버 정보 조회 성공",
                     content = @Content(schema = @Schema(implementation = MemberResponse.class))
             ),
             @ApiResponse(
@@ -40,14 +39,14 @@ public class MemberController {
             ),
             @ApiResponse(
                     responseCode = "404",
-                    description = "COMMON_004: 해당 userId의 유저를 찾을 수 없음"
+                    description = "COMMON_004: 해당 memberId의 멤버를 찾을 수 없음"
             )
     })
-    @GetMapping("/{userId}")
+    @GetMapping("/{memberId}")
     public ResponseEntity<MemberResponse> getMemberInfo(
-            @Parameter(description = "유저 ID", required = true)
-            @PathVariable("userId") Long userId
+            @Parameter(description = "멤버 ID", required = true)
+            @PathVariable("memberId") Long memberId
     ) {
-        return ResponseEntity.ok(memberQueryService.getMemberInfo(userId));
+        return ResponseEntity.ok(MemberResponse.from(memberQueryService.getMember(memberId)));
     }
 }

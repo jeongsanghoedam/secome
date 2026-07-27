@@ -1,12 +1,11 @@
-package com.ssafy.secome.member.dto;
+package com.ssafy.secome.member.presentation;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ssafy.secome.member.domain.Member;
 import java.time.Instant;
 
-/** 응답 필드는 프론트 계약(/api/users)에 맞춰 userId 로 내려간다. */
 public record MemberResponse(
-        Long userId,
+        Long memberId,
         String email,
         String nickname,
         String profileImageUrl,

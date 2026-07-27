@@ -1,5 +1,6 @@
-package com.ssafy.secome.document.dto;
+package com.ssafy.secome.document.presentation;
 
+import com.ssafy.secome.document.application.DocumentCreateCommand;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,4 +17,8 @@ public record DocumentCreateRequest(
 
         Long meetingId
 ) {
+
+    public DocumentCreateCommand toCommand() {
+        return new DocumentCreateCommand(category, title, content, meetingId);
+    }
 }

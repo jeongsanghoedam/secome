@@ -1,4 +1,4 @@
-package com.ssafy.secome.document.dto;
+package com.ssafy.secome.document.presentation;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ssafy.secome.document.domain.Document;

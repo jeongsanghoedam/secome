@@ -10,9 +10,6 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
-import com.ssafy.secome.document.dto.DocumentCreateRequest;
-import com.ssafy.secome.document.dto.DocumentUpdateRequest;
-import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -52,17 +49,17 @@ class DocumentServiceTest {
         given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
         given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
 
-        DocumentUpdateResponse response = documentService.updateDocument(
+        Document updated = documentService.updateDocument(
                 PROJECT_ID,
                 DOCUMENT_ID,
                 AUTHOR_ID,
-                new DocumentUpdateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용")
+                new DocumentUpdateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용")
         );
 
-        assertThat(response.category()).isEqualTo(DocumentCategory.RETROSPECTIVE);
-        assertThat(response.title()).isEqualTo("7월 회고");
-        assertThat(response.content()).isEqualTo("회고 내용");
-        assertThat(response.authorId()).isEqualTo(AUTHOR_ID);
+        assertThat(updated.getCategory()).isEqualTo(DocumentCategory.RETROSPECTIVE);
+        assertThat(updated.getTitle()).isEqualTo("7월 회고");
+        assertThat(updated.getContent()).isEqualTo("회고 내용");
+        assertThat(updated.getAuthorId()).isEqualTo(AUTHOR_ID);
         assertThat(document.getTitle()).isEqualTo("7월 회고");
     }
 
@@ -150,7 +147,7 @@ class DocumentServiceTest {
         assertThatThrownBy(() -> documentService.createDocument(
                 PROJECT_ID,
                 AUTHOR_ID,
-                new DocumentCreateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
+                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
         )).isInstanceOf(NotProjectMemberException.class);
 
         verify(documentRepository, never()).save(any());
@@ -166,7 +163,7 @@ class DocumentServiceTest {
                 .build();
     }
 
-    private DocumentUpdateRequest request() {
-        return new DocumentUpdateRequest(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용");
+    private DocumentUpdateCommand request() {
+        return new DocumentUpdateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용");
     }
 }

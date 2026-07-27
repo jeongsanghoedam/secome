@@ -13,8 +13,8 @@ import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
+import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
-import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -25,6 +25,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(DocumentController.class)
@@ -51,15 +52,7 @@ class DocumentControllerTest {
     @Test
     @DisplayName("PUT 정상이면 200 과 수정된 문서를 반환한다")
     void 수정_200() throws Exception {
-        when(documentService.updateDocument(any(), any(), any(), any())).thenReturn(new DocumentUpdateResponse(
-                DOCUMENT_ID,
-                DocumentCategory.RETROSPECTIVE,
-                "7월 회고",
-                "회고 내용",
-                10L,
-                LocalDateTime.parse("2026-07-20T10:00:00"),
-                LocalDateTime.parse("2026-07-25T15:30:00")
-        ));
+        when(documentService.updateDocument(any(), any(), any(), any())).thenReturn(updatedDocument());
 
         mockMvc.perform(put(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -183,5 +176,20 @@ class DocumentControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    // id 와 감사 시각은 영속화될 때 채워지므로 빌더로는 못 넣는다. 응답 매핑을 확인하려면 직접 심는다.
+    private Document updatedDocument() {
+        Document document = Document.builder()
+                .projectId(1L)
+                .category(DocumentCategory.RETROSPECTIVE)
+                .title("7월 회고")
+                .content("회고 내용")
+                .authorId(10L)
+                .build();
+        ReflectionTestUtils.setField(document, "id", DOCUMENT_ID);
+        ReflectionTestUtils.setField(document, "createdAt", LocalDateTime.parse("2026-07-20T10:00:00"));
+        ReflectionTestUtils.setField(document, "updatedAt", LocalDateTime.parse("2026-07-25T15:30:00"));
+        return document;
     }
 }

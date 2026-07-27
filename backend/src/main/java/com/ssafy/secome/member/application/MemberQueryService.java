@@ -4,7 +4,6 @@ import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.application.MemberReader;
 import com.ssafy.secome.member.domain.Member;
 import com.ssafy.secome.member.domain.MemberRepository;
-import com.ssafy.secome.member.dto.MemberResponse;
 import java.util.Collection;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -19,10 +18,9 @@ public class MemberQueryService implements MemberReader {
     private final MemberRepository memberRepository;
 
     @Transactional(readOnly = true)
-    public MemberResponse getMemberInfo(Long memberId) {
-        Member member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new NotFoundException("존재하지 않는 유저입니다: " + memberId));
-        return MemberResponse.from(member);
+    public Member getMember(Long memberId) {
+        return memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 멤버입니다: " + memberId));
     }
 
     @Override
