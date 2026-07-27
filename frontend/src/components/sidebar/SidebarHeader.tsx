@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
 
-import { useProjects } from '@/hooks/useProjects';
 import { dialog, Dialog } from '@/components/common';
 import CreateProjectForm from '@/components/onboarding/CreateProjectForm';
+import { useProjects } from '@/hooks/useProjects';
+
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 
 interface Project {
