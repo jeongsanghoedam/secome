@@ -19,8 +19,6 @@ public record MeetingSummary(
         List<String> topics
 ) {
 
-    private static final String UNKNOWN_HOST = "미정";
-
     public static MeetingSummary of(
             Meeting meeting,
             List<Session> sessions,
@@ -46,7 +44,7 @@ public record MeetingSummary(
                 .filter(participant -> participant.getRole() == ParticipantRole.HOST)
                 .map(MeetingParticipant::getMemberId)
                 .findFirst()
-                .map(hostId -> hostNames.getOrDefault(hostId, UNKNOWN_HOST))
-                .orElse(UNKNOWN_HOST);
+                .map(hostNames::get)
+                .orElse(null);
     }
 }
