@@ -63,7 +63,8 @@ services:
     ports:
       - "127.0.0.1:18080:3000"
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      # basePath 가 /dev 라서 루트("/")에는 아무것도 없다 - /dev 로 확인해야 한다.
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/dev', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 5s
       timeout: 3s
       retries: 24
