@@ -11,6 +11,8 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
     List<Document> findByProjectId(Long projectId);
 
+    List<Document> findByProjectIdOrderByCreatedAtAsc(Long projectId);
+
     Optional<Document> findByIdAndProjectId(UUID id, Long projectId);
 
     @Query("SELECT d FROM Document d "

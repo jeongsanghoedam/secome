@@ -13,6 +13,7 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTest {
@@ -147,10 +149,61 @@ class DocumentServiceTest {
         assertThatThrownBy(() -> documentService.createDocument(
                 PROJECT_ID,
                 AUTHOR_ID,
-                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
+                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null, null)
         )).isInstanceOf(NotProjectMemberException.class);
 
         verify(documentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("자식 문서는 부모 아래로 중첩되고, 부모가 없는 문서만 루트로 올라온다")
+    void 문서_트리_조회() {
+        UUID rootId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
+        UUID childId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
+        UUID otherRootId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(documentRepository.findByProjectIdOrderByCreatedAtAsc(PROJECT_ID)).willReturn(List.of(
+                document(rootId, "요구사항 명세서", null),
+                document(childId, "회원 기능 명세", rootId),
+                document(otherRootId, "API 명세서", null)
+        ));
+
+        List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
+
+        assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(rootId, otherRootId);
+        assertThat(tree.get(0).children()).extracting(DocumentTreeResult::id).containsExactly(childId);
+        assertThat(tree.get(0).children().get(0).children()).isEmpty();
+        assertThat(tree.get(1).children()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("부모가 이 프로젝트에 없는 문서는 루트로 올려서 트리에서 빠지지 않게 한다")
+    void 문서_트리_부모_없는_자식() {
+        UUID orphanId = UUID.fromString("dddddddd-0000-0000-0000-000000000000");
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(documentRepository.findByProjectIdOrderByCreatedAtAsc(PROJECT_ID)).willReturn(List.of(
+                document(orphanId, "부모가 사라진 문서", DOCUMENT_ID)
+        ));
+
+        List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
+
+        assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(orphanId);
+        assertThat(tree.get(0).parentId()).isEqualTo(DOCUMENT_ID);
+    }
+
+    private Document document(UUID id, String title, UUID parentId) {
+        Document document = Document.builder()
+                .projectId(PROJECT_ID)
+                .category(DocumentCategory.PLANNING)
+                .title(title)
+                .content("내용")
+                .authorId(AUTHOR_ID)
+                .parentId(parentId)
+                .build();
+        ReflectionTestUtils.setField(document, "id", id);
+        return document;
     }
 
     private Document document() {

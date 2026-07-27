@@ -50,6 +50,10 @@ public class Document {
     @Column(name = "meeting_id")
     private Long meetingId;
 
+    // 상위 문서. 최상위 문서는 null 이다. 연관관계 대신 ID 만 둔다 — 트리는 한 번에 다 읽어서 메모리에서 엮는다.
+    @Column(name = "parent_id")
+    private UUID parentId;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -66,7 +70,8 @@ public class Document {
             String title,
             String content,
             Long authorId,
-            Long meetingId
+            Long meetingId,
+            UUID parentId
     ) {
         this.projectId = projectId;
         this.category = category;
@@ -74,6 +79,7 @@ public class Document {
         this.content = content;
         this.authorId = authorId;
         this.meetingId = meetingId;
+        this.parentId = parentId;
     }
 
     public void update(DocumentCategory category, String title, String content) {
