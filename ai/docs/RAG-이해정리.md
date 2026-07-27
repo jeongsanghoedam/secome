@@ -114,19 +114,19 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 
 | 엔드포인트 | Response JSON |
 |---|---|
-| `POST /api/ai/chat/completions` | `{ "summary": "..." }` |
-| `POST /api/ai/meetings/pre-generate` | `{ "preMeetingMinutes": "..." }` |
-| `POST /api/ai/meetings/section-summary` | `{ "summary": "..." }` |
-| `POST /api/ai/meetings/section-revision` | `{ "revisedSummary": "..." }` |
-| `POST /api/ai/meetings/final-summary` | `{ "finalSummary": "..." }` |
-| `POST /api/ai/meetings/session-summary` | `{ "sessionSummary": "..." }` |
-| `POST /api/ai/meetings/template-recommend` | `{ "recommendedTemplate": "..." }` |
-| `POST /api/ai/meetings/finalize` | `{ "meetingTitle": "...", "result": "...", "referencedDocuments": [{"title","category"}] }` |
+| `POST /ai/chat/completions` | `{ "summary": "..." }` |
+| `POST /ai/meetings/pre-generate` | `{ "preMeetingMinutes": "..." }` |
+| `POST /ai/meetings/section-summary` | `{ "summary": "..." }` |
+| `POST /ai/meetings/section-revision` | `{ "revisedSummary": "..." }` |
+| `POST /ai/meetings/final-summary` | `{ "finalSummary": "..." }` |
+| `POST /ai/meetings/session-summary` | `{ "sessionSummary": "..." }` |
+| `POST /ai/meetings/template-recommend` | `{ "recommendedTemplate": "..." }` |
+| `POST /ai/meetings/finalize` | `{ "meetingTitle": "...", "result": "...", "referencedDocuments": [{"title","category"}] }` |
 
 ### 예시 — 챗봇 (RAG)
 요청:
 ```json
-POST /api/ai/chat/completions
+POST /ai/chat/completions
 { "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?", "memberId": 1, "projectId": 1, "context": "", "outputFormat": "chat" }
 ```
 응답:
@@ -153,7 +153,7 @@ POST /api/ai/chat/completions
 ## 6. 실행 / 테스트 / 배포 요약
 
 - **실행**: `.env` 세팅 → venv+`pip install -r requirements.txt` → `python scripts/download_embedding_model.py`(로컬 임베딩 최초 1회) → `uvicorn main:app --reload --port 7777`
-- **테스트**: `/health` 확인 → Swagger `/docs`에서 Try it out, 또는 curl로 `/api/ai/chat/completions` 호출
+- **테스트**: `/health` 확인 → Swagger `/docs`에서 Try it out, 또는 curl로 `/ai/chat/completions` 호출
 - **배포(Docker)**: `docker build -t secome-ai .` → `docker run -p 7777:7777 --env-file ../.env ...`
   - 컨테이너에선 `EMBEDDING_BACKEND=gms` 권장 (로컬 bge-m3 ~2.3GB는 `.dockerignore`가 `model/` 제외 → 볼륨 마운트 필요)
   - `Dockerfile`은 `uvicorn` 직접 실행으로 수정됨 (이전의 start.sh/Ollama 참조 제거)
@@ -193,6 +193,43 @@ POST /api/ai/chat/completions
   3. 서비스 경계 — 독립 배포 서비스끼리 DB FK 결합은 지양
 - **현재 선택**: 하드 FK 없이 **논리적 참조**(document_id에 UUID 저장) + 앱 로직으로 무결성 처리. AI 기동 독립성 우선.
 - 대안(B): "같은 DB 1개 + 백엔드가 항상 먼저 마이그레이션" 전제를 확정할 수 있으면 FK+CASCADE가 정공법.
+
+## 10. 백엔드 저장 시 임베딩? → AI가 추적 (Pull/Lazy)
+
+- **백엔드에 임베딩 로직 불필요.** 백엔드는 `documents`에 string만 저장하면 됨(`updated_at`은 JPA `@LastModifiedDate`가 자동 기록).
+- AI가 검색할 때 `sync_project_embeddings`로 "임베딩 없거나 `updated_at` 바뀐 문서"를 스스로 찾아 따라잡음.
+
+| | Pull/Lazy (현재) | Push/Eager (대안) |
+|---|---|---|
+| 트리거 | AI가 검색 시 스스로 | 백엔드가 저장 후 AI에 알림 호출 |
+| 백엔드 작업 | 없음 | 문서 CUD 시 AI 호출 코드 추가 |
+| 첫 검색 속도 | 첫 검색 때 임베딩하느라 살짝 느림 | 미리 돼 있어 빠름 |
+| 삭제 정합성 | 고아 남음 | 즉시 반영 가능 |
+| 결합도 | 낮음(독립) | 높음 |
+
+- Push로 갈 경우 백엔드는 "임베딩"이 아니라 **"문서 바뀜" 알림**만 보냄(`POST /documents/{id}/embed`, `DELETE .../embedding`). 실제 임베딩은 여전히 AI가 함.
+- **현재 규모엔 Pull 권장.** 실시간성/삭제 정합성이 중요해지면 Push 전환.
+
+## 11. 배포(Jenkins) 현황 — ⚠️ 지금은 AI 서버가 자동 배포 안 됨
+
+`Jenkinsfile` + `docker-compose.prod.yml` 확인 결과:
+
+| 질문 | 답 | 이유 |
+|---|---|---|
+| dev 머지로 Jenkins가 AI 켜나? | ❌ | Deploy 스테이지가 `when { branch 'main' }` — main에서만 배포 |
+| main에 가면 켜지나? | ❌ | `docker-compose.prod.yml`에 `postgres/app/web`만 있고 **AI 서비스 없음** |
+| CI가 AI를 빌드/검증하나? | ❌ | 빌드 스테이지가 gradlew(백엔드)/프론트만. AI 없음 |
+
+- 배포 명령: `docker compose -p secome -f docker-compose.prod.yml up -d --build --remove-orphans`
+- `--remove-orphans` 때문에 수동으로 띄운 AI 컨테이너가 있으면 **배포 때 지워질 수 있음.**
+- 헬스체크도 `secome-api`, `secome-web`만 확인.
+
+### AI 자동 배포하려면 필요한 작업
+1. `docker-compose.prod.yml`에 `ai` 서비스 추가 (`build: ./ai`, `env_file: .env`, `DB_HOST: postgres`, `EMBEDDING_BACKEND: gms` 또는 model 볼륨, `/health` 헬스체크)
+2. pgvector 쓰려면 prod의 postgres 이미지도 `pgvector/pgvector:pg17`로 교체
+3. (선택) Jenkinsfile 헬스체크에 `secome-ai` 추가, CI에 AI 빌드/스모크 스테이지 추가
+
+> 운영 배포 구조(Jenkins가 root 권한 실행) 변경이라 별도 합의 후 진행 예정.
 
 ---
 

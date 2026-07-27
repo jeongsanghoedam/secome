@@ -24,10 +24,15 @@ python -m venv .venv
 # Windows(PowerShell): .venv\Scripts\Activate.ps1
 # Windows(git bash):   source .venv/Scripts/activate
 # macOS/Linux:         source .venv/bin/activate
+# 로컬에서 bge-m3(로컬 임베딩)까지 쓸 경우
+pip install -r requirements-local.txt
+
+# GMS 임베딩(EMBEDDING_BACKEND=gms)만 쓸 경우 — torch 없이 가볍게
 pip install -r requirements.txt
 ```
-> `sentence-transformers`(torch 포함)가 들어 있어 설치 용량이 다소 큽니다. 로컬 임베딩을 안 쓰고
-> `EMBEDDING_BACKEND=gms` 로만 돌릴 거면 torch 없이도 동작합니다.
+> 의존성이 두 파일로 나뉘어 있습니다. `requirements.txt` 는 서버 구동에 필요한 최소 패키지이고,
+> `requirements-local.txt` 는 여기에 `sentence-transformers`(torch 포함, 2GB+)를 더합니다.
+> 운영 컨테이너는 `requirements.txt` 만 설치하고 `EMBEDDING_BACKEND=gms` 로 돕니다.
 
 ### 1.3. 임베딩 모델 다운로드 (로컬 bge-m3, 최초 1회)
 ```bash
@@ -55,14 +60,14 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 | 메서드/경로 | 모델 | 역할 |
 | --- | --- | --- |
-| `POST /api/ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
-| `POST /api/ai/meetings/pre-generate` | gpt-5 | 사전 회의록(가이드) 생성 |
-| `POST /api/ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
-| `POST /api/ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
-| `POST /api/ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |
-| `POST /api/ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
-| `POST /api/ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 (유저 인풋 + RAG 핵심 문서) |
-| `POST /api/ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 (반환만) |
+| `POST /ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
+| `POST /ai/meetings/pre-generate` | gpt-5 | 사전 회의록(가이드) 생성 |
+| `POST /ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
+| `POST /ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
+| `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |
+| `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
+| `POST /ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 (유저 인풋 + RAG 핵심 문서) |
+| `POST /ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 (반환만) |
 
 RAG는 PostgreSQL `pgvector`로 프로젝트 문서를 의미 검색하며, `pgvector`가 없으면 키워드(ILIKE) 검색으로 폴백합니다.
 
@@ -117,7 +122,7 @@ curl http://127.0.0.1:7777/health
 
 ### 5.3. 실시간 챗봇 (RAG) — curl 예시
 ```bash
-curl -X POST http://127.0.0.1:7777/api/ai/chat/completions \
+curl -X POST http://127.0.0.1:7777/ai/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
@@ -133,7 +138,7 @@ curl -X POST http://127.0.0.1:7777/api/ai/chat/completions \
 
 ### 5.4. 회의 요약 (gpt-5) — curl 예시
 ```bash
-curl -X POST http://127.0.0.1:7777/api/ai/meetings/final-summary \
+curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
   -H "Content-Type: application/json" \
   -d '{
     "meetingTitle": "API 규격 확정 회의",
@@ -178,7 +183,31 @@ docker logs -f secome-ai          # 기동 로그
 curl http://127.0.0.1:7777/health # {"status":"ok"}
 ```
 
-### 6.3. 참고 — 운영 compose
-현재 `docker-compose.prod.yml` 에는 postgres/backend/frontend 만 정의돼 있고 **AI 서버는 아직 포함돼 있지 않습니다.**
-운영에 편입하려면 위 이미지를 별도 서비스로 추가하고, `DB_HOST` 를 compose 서비스명(`postgres`)으로,
-DB 는 `pgvector/pgvector:pg17` 이미지로 맞추면 됩니다. (필요하면 요청 주세요.)
+### 6.3. 운영 배포 (docker-compose.prod.yml)
+
+AI 서버는 `docker-compose.prod.yml` 의 `ai` 서비스로 편입되어 있습니다. Jenkins 의 `Deploy` 스테이지가
+`docker compose -f docker-compose.prod.yml up -d --build` 로 함께 띄우고, `secome-ai` 가 `healthy` 가
+되어야 배포를 성공으로 판정합니다.
+
+| 항목 | 값 | 이유 |
+| --- | --- | --- |
+| 컨테이너명 | `secome-ai` | |
+| 호스트 포트 | **열지 않음** | AI 서버에 인증이 없어 외부 노출 시 `memberId` 위장이 가능합니다 |
+| 접근 경로 | `http://ai:7777` (compose 네트워크) | `secome-api` 만 호출합니다. Caddy 라우팅 대상이 아닙니다 |
+| `DB_HOST` | `postgres` | compose 서비스명 |
+| `EMBEDDING_BACKEND` | `gms` | 이미지에 torch 를 넣지 않습니다 |
+| `ENABLE_TEST_UI` | `false` | 인증 없이 DB 를 들여다볼 수 있는 UI 라서 |
+| DB 이미지 | `pgvector/pgvector:pg17` | `pgvector` 확장 필요. PG17 동일 메이저라 기존 볼륨 호환 |
+
+`GMS_KEY` 는 Jenkins 크리덴셜 `secome-prod-env`(파일) 안의 `.env` 에 있어야 합니다. 없으면 compose 가
+`GMS_KEY 가 필요하다` 로 배포를 즉시 실패시킵니다. (키가 비어 있으면 컨테이너는 정상 기동하고 `/health` 도
+통과하는데 모든 LLM 호출만 502 로 실패해서, 배포가 성공한 것처럼 보이는 걸 막기 위함입니다.)
+
+배포 후 확인 — 호스트에 포트가 없으므로 컨테이너 안에서 확인합니다.
+```bash
+docker logs -f secome-ai
+docker exec secome-ai curl -fsS http://localhost:7777/health   # {"status":"ok"}
+```
+
+기동 로그에 `✅ pgvector 스키마 준비 완료` 가 찍히면 벡터 검색이 활성화된 상태입니다.
+`⚠️ pgvector 미사용(키워드 검색 폴백)` 이 찍히면 확장 생성에 실패한 것이니 DB 이미지·권한을 확인하세요.

@@ -2,11 +2,16 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# torch / sentence-transformers 런타임에 필요한 시스템 라이브러리
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 curl \
+# HEALTHCHECK 에서 쓰는 curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # 패키지 먼저 복사 후 설치 (도커 캐시 최적화)
+#
+# requirements-local.txt(sentence-transformers/torch)는 일부러 설치하지 않는다.
+# torch 는 CUDA 의존성까지 2GB 를 넘고 EMBEDDING_BACKEND=gms 로 도는 컨테이너에서는
+# 쓰이지 않는다. 컨테이너에서 로컬 bge-m3 를 써야 한다면 아래 줄을
+# `-r requirements-local.txt` 로 바꾸고 model/ 을 볼륨으로 마운트해야 한다.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

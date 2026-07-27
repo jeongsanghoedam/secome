@@ -3,7 +3,3 @@ uvicorn
 httpx
 python-dotenv
 asyncpg
-
-# RAG 로컬 임베딩 (BAAI/bge-m3). torch/transformers 를 함께 가져온다.
-# EMBEDDING_BACKEND=gms 로 쓸 경우에는 없어도 동작한다.
-sentence-transformers

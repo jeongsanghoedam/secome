@@ -86,7 +86,7 @@ def get_test_page():
                 resultDiv.innerText = "답변 생성 중... 잠시만 기다려주세요 ⏳";
                 
                 try {
-                    const response = await fetch("/api/ai/chat/completions", {
+                    const response = await fetch("/ai/chat/completions", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
@@ -140,18 +140,18 @@ def get_all_test_page():
         
         <label>테스트할 API 엔드포인트 선택:</label>
         <div class="header-buttons">
-            <button class="nav-btn" onclick="setEndpoint('/api/ai/meetings/pre-generate')">1. 사전 회의록</button>
-            <button class="nav-btn" onclick="setEndpoint('/api/ai/meetings/section-summary')">2. 식순 요약</button>
-            <button class="nav-btn" onclick="setEndpoint('/api/ai/meetings/final-summary')">3. 최종 회의록</button>
-            <button class="nav-btn" onclick="setEndpoint('/api/ai/meetings/section-revision')">4. 요약 사후 교정</button>
-            <button class="nav-btn" onclick="setEndpoint('/api/ai/chat/completions')">5. 실시간 Q&A</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/pre-generate')">1. 사전 회의록</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/section-summary')">2. 식순 요약</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/final-summary')">3. 최종 회의록</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/section-revision')">4. 요약 사후 교정</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/chat/completions')">5. 실시간 Q&A</button>
         </div>
         <select id="endpoint" onchange="updateTemplate()" style="display: none;">
-            <option value="/api/ai/meetings/pre-generate">1. 사전 회의록</option>
-            <option value="/api/ai/meetings/section-summary">2. 식순 요약</option>
-            <option value="/api/ai/meetings/final-summary">3. 최종 회의록</option>
-            <option value="/api/ai/meetings/section-revision">4. 요약 사후 교정</option>
-            <option value="/api/ai/chat/completions">5. 실시간 Q&A</option>
+            <option value="/ai/meetings/pre-generate">1. 사전 회의록</option>
+            <option value="/ai/meetings/section-summary">2. 식순 요약</option>
+            <option value="/ai/meetings/final-summary">3. 최종 회의록</option>
+            <option value="/ai/meetings/section-revision">4. 요약 사후 교정</option>
+            <option value="/ai/chat/completions">5. 실시간 Q&A</option>
         </select>
         
         <label>Request Body (JSON 입력):</label>
@@ -162,7 +162,7 @@ def get_all_test_page():
         
         <script>
             const templates = {
-                "/api/ai/meetings/pre-generate": JSON.stringify({
+                "/ai/meetings/pre-generate": JSON.stringify({
                     "meetingTitle": "7월 기획 회의",
                     "purpose": "신규 기능 기획",
                     "decisionGoal": "회원가입 방식 확정",
@@ -173,7 +173,7 @@ def get_all_test_page():
                     "referenceDocuments": ["과거 기획서: 소셜 로그인 기능을 추가해야 합니다."]
                 }, null, 2),
                 
-                "/api/ai/meetings/section-summary": JSON.stringify({
+                "/ai/meetings/section-summary": JSON.stringify({
                     "sectionTitle": "API 연동 규격 논의",
                     "transcripts": [
                         {"speaker": "김철수", "content": "유저 데이터는 구글 로그인으로 하죠.", "spokenAt": "10:05:00"},
@@ -181,7 +181,7 @@ def get_all_test_page():
                     ]
                 }, null, 2),
                 
-                "/api/ai/meetings/final-summary": JSON.stringify({
+                "/ai/meetings/final-summary": JSON.stringify({
                     "meetingTitle": "API 연동 규격 확정 회의",
                     "purpose": "RAG 및 요약 API 규격 합의",
                     "decisionGoal": "JSON 구조 및 엔드포인트 확정",
@@ -208,13 +208,13 @@ def get_all_test_page():
                     ]
                 }, null, 2),
                 
-                "/api/ai/meetings/section-revision": JSON.stringify({
+                "/ai/meetings/section-revision": JSON.stringify({
                     "sectionTitle": "API 연동 규격 논의",
                     "originalSectionSummary": "유저 데이터 수집 방식을 두고 카카오 로그인을 제안함.",
                     "finalMeetingSummary": "# [최종 기획서]\\n\\n최종 결정사항: 구글 소셜 로그인(Google OAuth 2.0)으로 단일화함."
                 }, null, 2),
                 
-                "/api/ai/chat/completions": JSON.stringify({
+                "/ai/chat/completions": JSON.stringify({
                     "userPrompt": "방금 철수님이 말한 '구글 로그인'의 장점이 뭐야?",
                     "memberId": 1,
                     "projectId": 1,
