@@ -74,3 +74,5 @@
 | [0005](0005-meeting-end-consistency.md) | 회의 종료(`/end`)의 DB·LiveKit 정합성 처리 | Proposed |
 | [0006](0006-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
 | [0007](0007-flyway-schema-migration.md) | 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시 | Accepted |
+| [0008](0008-meeting-join-cutoff-by-explicit-end.md) | 회의 입장 마감 기준을 명시적 종료로 통일 | Accepted |
+| [0009](0009-host-disconnect-on-demand-self-claim.md) | 호스트 부재 시 참가자 본인의 온디맨드 셀프 클레임 허용 | Accepted |

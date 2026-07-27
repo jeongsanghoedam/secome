@@ -141,17 +141,6 @@ public class Meeting {
         return isEnding() || isEnded() || isCanceled();
     }
 
-    /**
-     * 취소·종료됐거나, 세션 계획 소요시간({@code plannedDuration})만큼 지나 더는 입장할 수 없다.
-     * 계획이 없으면(zero) 시간만으로는 닫히지 않는다 — 명시적 종료·취소로만 닫힌다.
-     */
-    public boolean isNoLongerJoinable(Instant now, Duration plannedDuration) {
-        if (isJoinClosed()) {
-            return true;
-        }
-        return !plannedDuration.isZero() && !now.isBefore(startAt.plus(plannedDuration));
-    }
-
     // 아직 입장 창이 열리기 전 (startAt - joinLead 이전).
     public boolean isNotYetJoinable(Instant now, Duration joinLead) {
         return now.isBefore(startAt.minus(joinLead));
