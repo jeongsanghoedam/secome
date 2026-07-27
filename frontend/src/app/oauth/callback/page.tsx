@@ -1,8 +1,9 @@
 'use client';
 
-import { Loader2 } from 'lucide-react';
+import { Loader } from '@/components/common';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, Suspense } from 'react';
+import { api } from '@/lib/api';
 
 function CallbackHandler() {
   const router = useRouter();
@@ -13,40 +14,18 @@ function CallbackHandler() {
       const token = searchParams.get('accessToken');
 
       if (token) {
-        // 쿼리 파라미터로 넘어온 토큰을 디코딩하여 만료 시간 계산 후 쿠키에 저장
-        try {
-          const payloadBase64 = token.split('.')[1];
-          const decodedPayload = JSON.parse(
-            atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')),
-          );
+        document.cookie = `accessToken=${token}; path=/; max-age=86400`;
 
-          if (decodedPayload.exp) {
-            const expiresDate = new Date(decodedPayload.exp * 1000);
-            document.cookie = `accessToken=${token}; path=/; expires=${expiresDate.toUTCString()}`;
+        try {
+          // Token is already saved in the cookie above, so api.get will use it automatically.
+          const projects = await api.get<any[]>('/api/projects/me');
+          
+          if (Array.isArray(projects) && projects.length > 0) {
+            router.push(`/projects/${projects[0].projectId}/dashboard`);
+            return;
           } else {
-            document.cookie = `accessToken=${token}; path=/; max-age=86400`; // 1일 유지 (기본값)
-          }
-        } catch (e) {
-          console.error('Failed to parse JWT payload', e);
-          document.cookie = `accessToken=${token}; path=/; max-age=86400`;
-        }
-
-        try {
-          const res = await fetch('/api/projects/me', {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          });
-
-          if (res.ok) {
-            const projects = await res.json();
-            if (Array.isArray(projects) && projects.length > 0) {
-              router.push(`/projects/${projects[0].projectId}/dashboard`);
-              return;
-            } else {
-              router.push('/onboarding');
-              return;
-            }
+            router.push('/onboarding');
+            return;
           }
         } catch (error) {
           console.error('Failed to fetch projects during callback:', error);
@@ -66,8 +45,7 @@ function CallbackHandler() {
   return (
     <div className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
       <div className="bg-bg-primary shadow-card flex w-full max-w-md flex-col items-center justify-center gap-4 rounded-md p-8 text-center">
-        <Loader2 className="text-accent h-8 w-8 animate-spin" />
-        <p className="text-text-primary text-sm font-medium">로그인 처리 중...</p>
+        <Loader size={32} label="로그인 처리 중..." />
       </div>
     </div>
   );
@@ -78,7 +56,7 @@ export default function OAuthCallbackPage() {
     <Suspense
       fallback={
         <div className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
-          <Loader2 className="text-accent h-8 w-8 animate-spin" />
+          <Loader size={32} className="text-text-primary" />
         </div>
       }
     >
