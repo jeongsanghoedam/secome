@@ -34,15 +34,8 @@ public class HostTransferService {
 
         List<MeetingParticipant> invited = meetingParticipantRepository.findByMeetingId(meetingId);
 
-        MeetingParticipant caller = invited.stream()
-                .filter(p -> p.getMemberId().equals(callerId))
-                .findFirst()
-                .orElseThrow(NotHostException::new);
-
-        MeetingParticipant target = invited.stream()
-                .filter(p -> p.getId().equals(targetParticipantId))
-                .findFirst()
-                .orElseThrow(ParticipantNotFoundException::new);
+        MeetingParticipant caller = resolveCaller(invited, callerId);
+        MeetingParticipant target = resolveTarget(invited, targetParticipantId);
 
         if (target.getId().equals(caller.getId()) && caller.getRole() == ParticipantRole.HOST) {
             return new HostTransferResult(target.getId(), ParticipantRole.HOST); // 이미 호스트 — 멱등
@@ -58,12 +51,7 @@ public class HostTransferService {
         String roomName = meetingId.toString();
         Set<String> liveIdentities = listLiveIdentities(roomName); // 통신 실패 시 500 — 아직 DB 안 건드림, 안전
 
-        MeetingParticipant currentHost = caller.getRole() == ParticipantRole.HOST
-                ? caller
-                : invited.stream()
-                        .filter(p -> p.getRole() == ParticipantRole.HOST)
-                        .findFirst()
-                        .orElseThrow(() -> new IllegalStateException("호스트가 없는 회의"));
+        MeetingParticipant currentHost = determineCurrentHost(invited, caller);
 
         if (selfClaim) {
             if (liveIdentities.contains(currentHost.getMemberId().toString())) {
@@ -96,6 +84,29 @@ public class HostTransferService {
         }
 
         return new HostTransferResult(target.getId(), ParticipantRole.HOST);
+    }
+
+    private MeetingParticipant resolveCaller(List<MeetingParticipant> invited, Long callerId) {
+        return invited.stream()
+                .filter(p -> p.getMemberId().equals(callerId))
+                .findFirst()
+                .orElseThrow(NotHostException::new);
+    }
+
+    private MeetingParticipant resolveTarget(List<MeetingParticipant> invited, Long targetParticipantId) {
+        return invited.stream()
+                .filter(p -> p.getId().equals(targetParticipantId))
+                .findFirst()
+                .orElseThrow(ParticipantNotFoundException::new);
+    }
+
+    private MeetingParticipant determineCurrentHost(List<MeetingParticipant> invited, MeetingParticipant caller) {
+        return caller.getRole() == ParticipantRole.HOST
+                ? caller
+                : invited.stream()
+                        .filter(p -> p.getRole() == ParticipantRole.HOST)
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalStateException("호스트가 없는 회의"));
     }
 
     private boolean isJoinClosedNow(Long meetingId) {
