@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Button, toast } from '@/components/common';
 
 import CreateProjectForm from './CreateProjectForm';
 
@@ -26,18 +27,19 @@ export default function OnboardingCard() {
         </p>
 
         <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
-          <button
-            onClick={() => alert('No content yet')}
-            className="w-full rounded-sm bg-btn-primary px-4 py-3 text-sm font-medium text-text-btn transition-colors hover:bg-btn-primary/90 focus:outline-none focus:ring-2 focus:ring-btn-primary"
+          <Button
+            onClick={() => toast.info('준비 중인 기능입니다.')}
+            className="w-full py-3 text-sm font-medium"
           >
             Join a Project
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             onClick={() => setMode('create')}
-            className="w-full rounded-sm bg-btn-secondary px-4 py-3 text-sm font-medium text-text-btn transition-colors hover:bg-btn-secondary/90 focus:outline-none focus:ring-2 focus:ring-btn-secondary"
+            className="w-full py-3 text-sm font-medium bg-btn-secondary text-white border-none hover:bg-btn-secondary/90"
           >
             Create a New Project
-          </button>
+          </Button>
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import { ChevronDown, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
+import { useProjects } from '@/hooks/useProjects';
 
 interface Project {
   projectId: number;
@@ -13,24 +14,9 @@ interface Project {
 
 export default function SidebarHeader() {
   const { projectId } = useParams<{ projectId: string }>();
-  const [projects, setProjects] = useState<Project[]>([]);
+  const { data: projects = [] } = useProjects();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  
-  useEffect(() => {
-    // Fetch project list
-    const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
-    fetch('/api/projects/me', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          setProjects(data);
-        }
-      })
-      .catch(console.error);
-  }, []);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -71,7 +57,7 @@ export default function SidebarHeader() {
               className="flex items-center justify-between px-3 py-2 text-sm text-text-primary hover:bg-bg-hover transition-colors"
             >
               <span className="truncate">{p.projectName}</span>
-              {p.projectId === Number(projectId) && <Check size={14} className="text-accent" />}
+              {p.projectId === Number(projectId) && <Check size={14} className="text-text-primary" />}
             </Link>
           ))}
         </div>

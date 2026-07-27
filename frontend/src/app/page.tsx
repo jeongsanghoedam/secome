@@ -8,7 +8,7 @@ export default function Home() {
         <p className="mb-8 text-sm text-text-secondary">Documents Driven Collaboration Tool Service</p>
         <Link
           href="/login"
-          className="block w-full rounded-md bg-accent p-3 text-sm font-semibold text-white hover:bg-accent-hover"
+          className="block w-full rounded-md bg-[var(--color-btn-primary)] p-3 text-sm font-semibold text-white hover:opacity-90"
         >
           Login
         </Link>
