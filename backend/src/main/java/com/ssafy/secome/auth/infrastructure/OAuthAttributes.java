@@ -17,9 +17,11 @@ abstract class OAuthAttributes {
     abstract String provider();
     abstract String oauthId();
     abstract String email();
+    abstract String name();
+    abstract String profileImageUrl();
 
     final OAuthUserInfo toUserInfo() {
-        return new OAuthUserInfo(provider(), oauthId(), email());
+        return new OAuthUserInfo(provider(), oauthId(), email(), name(), profileImageUrl());
     }
 
     public static OAuthAttributes of(String provider, Map<String, Object> attributes) {

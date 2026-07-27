@@ -5,6 +5,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +19,7 @@ import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -47,6 +50,48 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectDeletionService projectDeletionService;
+
+    @Test
+    @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
+    void 생성_인터뷰_빈배열_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명","interviewAnswers":[]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 interviewAnswers 를 아예 보내지 않아도 201 로 생성한다")
+    void 생성_인터뷰_없음_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 projectName 이 없으면 400 COMMON_001")
+    void 생성_이름_없음_400() throws Exception {
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"설명","interviewAnswers":[]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
 
     @Test
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")

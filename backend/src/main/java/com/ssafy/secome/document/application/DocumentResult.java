@@ -1,29 +1,32 @@
-package com.ssafy.secome.document.dto;
+package com.ssafy.secome.document.application;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-public record DocumentUpdateResponse(
+/** 엔티티가 presentation 까지 넘어가지 않도록, application 이 내보내는 문서 표현. */
+public record DocumentResult(
         UUID id,
+        Long projectId,
         DocumentCategory category,
         String title,
         String content,
         Long authorId,
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
+        Long meetingId,
         LocalDateTime createdAt,
-        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
         LocalDateTime updatedAt
 ) {
-    public static DocumentUpdateResponse from(Document document) {
-        return new DocumentUpdateResponse(
+
+    public static DocumentResult from(Document document) {
+        return new DocumentResult(
                 document.getId(),
+                document.getProjectId(),
                 document.getCategory(),
                 document.getTitle(),
                 document.getContent(),
                 document.getAuthorId(),
+                document.getMeetingId(),
                 document.getCreatedAt(),
                 document.getUpdatedAt()
         );
