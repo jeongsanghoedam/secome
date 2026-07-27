@@ -10,6 +10,10 @@ __pycache__/
 *.pyo
 .env
 
+# 가상환경
+.venv/
+venv/
+
 # llama.cpp binaries
 *.dll
 *.exe

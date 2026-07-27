@@ -1,26 +1,28 @@
 FROM python:3.11-slim
 
-# 필요한 패키지(curl) 설치 및 Ollama 코어 설치
-RUN apt-get update && apt-get install -y curl \
-    && curl -fsSL https://ollama.com/install.sh | sh \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# 작업 디렉토리 설정
 WORKDIR /app
 
+# HEALTHCHECK 에서 쓰는 curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
 # 패키지 먼저 복사 후 설치 (도커 캐시 최적화)
+#
+# 임베딩은 GMS API 로만 처리하므로 torch/sentence-transformers 가 없다.
+# 덕분에 이미지가 수백 MB 에 머무르고 빌드도 1분 안에 끝난다.
+# 여기에 무거운 ML 패키지를 다시 추가하기 전에 core/config.py 의 주석을 읽을 것.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 소스코드 전체 복사 (.dockerignore에서 명시된 파일 제외)
+# 소스코드 전체 복사 (.dockerignore 에 명시된 파일 제외)
 COPY . .
 
-# 실행 권한 부여
-RUN chmod +x start.sh
+# FastAPI 포트
+EXPOSE 7777
 
-# FastAPI(7777) 및 Ollama(11434) 포트 노출
-EXPOSE 7777 11434
+# 헬스체크
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
+    CMD curl -fsS http://localhost:7777/health || exit 1
 
-# 커스텀 진입점 스크립트 실행
-CMD ["./start.sh"]
+# uvicorn 으로 FastAPI 실행
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7777"]
