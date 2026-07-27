@@ -49,17 +49,17 @@ class DocumentServiceTest {
         given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
         given(documentRepository.findByIdAndProjectId(DOCUMENT_ID, PROJECT_ID)).willReturn(Optional.of(document));
 
-        Document updated = documentService.updateDocument(
+        DocumentResult updated = documentService.updateDocument(
                 PROJECT_ID,
                 DOCUMENT_ID,
                 AUTHOR_ID,
                 new DocumentUpdateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용")
         );
 
-        assertThat(updated.getCategory()).isEqualTo(DocumentCategory.RETROSPECTIVE);
-        assertThat(updated.getTitle()).isEqualTo("7월 회고");
-        assertThat(updated.getContent()).isEqualTo("회고 내용");
-        assertThat(updated.getAuthorId()).isEqualTo(AUTHOR_ID);
+        assertThat(updated.category()).isEqualTo(DocumentCategory.RETROSPECTIVE);
+        assertThat(updated.title()).isEqualTo("7월 회고");
+        assertThat(updated.content()).isEqualTo("회고 내용");
+        assertThat(updated.authorId()).isEqualTo(AUTHOR_ID);
         assertThat(document.getTitle()).isEqualTo("7월 회고");
     }
 

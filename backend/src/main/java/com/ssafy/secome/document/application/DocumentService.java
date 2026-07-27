@@ -22,7 +22,7 @@ public class DocumentService {
     private final ProjectMembershipReader projectMembershipReader;
 
     @Transactional
-    public Document createDocument(
+    public DocumentResult createDocument(
             Long projectId,
             Long authorId,
             DocumentCreateCommand command
@@ -39,19 +39,22 @@ public class DocumentService {
                 .meetingId(command.meetingId())
                 .build();
 
-        return documentRepository.save(document);
+        return DocumentResult.from(documentRepository.save(document));
     }
 
-    public List<Document> getDocuments(Long projectId, Long memberId, DocumentCategory category) {
+    public List<DocumentResult> getDocuments(Long projectId, Long memberId, DocumentCategory category) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, memberId);
 
-        return documentRepository.findByProjectIdAndCategoryOrderByCreatedAtDesc(projectId, category);
+        return documentRepository.findByProjectIdAndCategoryOrderByCreatedAtDesc(projectId, category)
+                .stream()
+                .map(DocumentResult::from)
+                .toList();
     }
 
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
     @Transactional
-    public Document updateDocument(
+    public DocumentResult updateDocument(
             Long projectId,
             UUID id,
             Long memberId,
@@ -69,7 +72,7 @@ public class DocumentService {
 
         document.update(command.category(), command.title(), command.content());
 
-        return document;
+        return DocumentResult.from(document);
     }
 
     private void validateProjectExists(Long projectId) {

@@ -18,9 +18,10 @@ public class MemberQueryService implements MemberReader {
     private final MemberRepository memberRepository;
 
     @Transactional(readOnly = true)
-    public Member getMember(Long memberId) {
-        return memberRepository.findById(memberId)
+    public MemberResult getMember(Long memberId) {
+        Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new NotFoundException("존재하지 않는 멤버입니다: " + memberId));
+        return MemberResult.from(member);
     }
 
     @Override

@@ -30,11 +30,11 @@ class MemberQueryServiceTest {
         Member member = Member.register("google", "1234", "a@ssafy.com", "secome", "https://lh3.google.com/a/photo.jpg");
         given(memberRepository.findById(1L)).willReturn(Optional.of(member));
 
-        Member found = memberQueryService.getMember(1L);
+        MemberResult found = memberQueryService.getMember(1L);
 
-        assertThat(found.getEmail()).isEqualTo("a@ssafy.com");
-        assertThat(found.getName()).isEqualTo("secome");
-        assertThat(found.getProfileImageUrl()).isEqualTo("https://lh3.google.com/a/photo.jpg");
+        assertThat(found.email()).isEqualTo("a@ssafy.com");
+        assertThat(found.name()).isEqualTo("secome");
+        assertThat(found.profileImageUrl()).isEqualTo("https://lh3.google.com/a/photo.jpg");
     }
 
     @Test

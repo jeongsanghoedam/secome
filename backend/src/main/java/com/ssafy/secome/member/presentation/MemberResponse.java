@@ -1,7 +1,7 @@
 package com.ssafy.secome.member.presentation;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.ssafy.secome.member.domain.Member;
+import com.ssafy.secome.member.application.MemberResult;
 import java.time.Instant;
 
 public record MemberResponse(
@@ -13,13 +13,13 @@ public record MemberResponse(
         Instant createdAt
 ) {
 
-    public static MemberResponse from(Member member) {
+    public static MemberResponse from(MemberResult member) {
         return new MemberResponse(
-                member.getId(),
-                member.getEmail(),
-                member.getName(),
-                member.getProfileImageUrl(),
-                member.getCreatedAt()
+                member.memberId(),
+                member.email(),
+                member.name(),
+                member.profileImageUrl(),
+                member.createdAt()
         );
     }
 }

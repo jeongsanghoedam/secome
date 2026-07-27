@@ -1,7 +1,7 @@
 package com.ssafy.secome.document.presentation;
 
+import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
-import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -64,7 +64,7 @@ public class DocumentController {
             @AuthenticationPrincipal Long memberId,
             @Valid @RequestBody DocumentCreateRequest request
     ) {
-        Document document = documentService.createDocument(projectId, memberId, request.toCommand());
+        DocumentResult document = documentService.createDocument(projectId, memberId, request.toCommand());
         return ResponseEntity.status(HttpStatus.CREATED).body(DocumentCreateResponse.from(document));
     }
 
@@ -95,7 +95,7 @@ public class DocumentController {
             @Parameter(description = "카테고리 필터 (생략 시 전체 조회)", schema = @Schema(implementation = DocumentCategory.class))
             @RequestParam(value = "category", required = false) DocumentCategory category
     ) {
-        List<Document> documents = documentService.getDocuments(projectId, memberId, category);
+        List<DocumentResult> documents = documentService.getDocuments(projectId, memberId, category);
         return ResponseEntity.ok(documents.stream().map(DocumentListResponse::from).toList());
     }
 
@@ -131,7 +131,7 @@ public class DocumentController {
             @AuthenticationPrincipal Long memberId,
             @Valid @RequestBody DocumentUpdateRequest request
     ) {
-        Document document = documentService.updateDocument(projectId, id, memberId, request.toCommand());
+        DocumentResult document = documentService.updateDocument(projectId, id, memberId, request.toCommand());
         return ResponseEntity.ok(DocumentUpdateResponse.from(document));
     }
 }
