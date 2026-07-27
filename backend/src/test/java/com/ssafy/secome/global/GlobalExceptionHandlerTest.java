@@ -11,12 +11,17 @@ import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 
 class GlobalExceptionHandlerTest {
 
@@ -50,5 +55,48 @@ class GlobalExceptionHandlerTest {
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().code()).isEqualTo(expectedCode);
         assertThat(response.getBody().path()).isEqualTo("/api/meetings");
+    }
+
+    @Test
+    @DisplayName("변환되지 않은 런타임 예외는 500 COMMON_500 으로 나간다")
+    void 상한을_넘은_예외() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/meetings");
+
+        ResponseEntity<ErrorResponse> response =
+                handler.handleUnexpected(new NullPointerException("버그"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        Assertions.assertNotNull(response.getBody());
+        assertThat(response.getBody().code()).isEqualTo("COMMON_500");
+    }
+
+    @Nested
+    @DisplayName("Spring 이 어느 핸들러를 고르는가")
+    class 핸들러_선택 {
+
+        private final ExceptionHandlerMethodResolver resolver =
+                new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        @Test
+        @DisplayName("BusinessException 은 fallback 이 아니라 handleBusiness 가 잡는다")
+        void 도메인_예외() {
+            assertThat(resolver.resolveMethod(new MeetingNotFoundException()).getName())
+                    .isEqualTo("handleBusiness");
+        }
+
+        @Test
+        @DisplayName("그 밖의 런타임 예외는 fallback 이 잡는다")
+        void 미변환_예외() {
+            assertThat(resolver.resolveMethod(new NullPointerException()).getName())
+                    .isEqualTo("handleUnexpected");
+        }
+
+        // fallback 이 Exception 을 잡으면 405 가 500 으로 나간다. 여기 걸리지 않아야 한다.
+        @Test
+        @DisplayName("Spring MVC 프로토콜 예외는 우리 핸들러가 잡지 않는다")
+        void 프로토콜_예외는_Spring_에_맡긴다() {
+            assertThat(resolver.resolveMethod(new HttpRequestMethodNotSupportedException("PUT")))
+                    .isNull();
+        }
     }
 }

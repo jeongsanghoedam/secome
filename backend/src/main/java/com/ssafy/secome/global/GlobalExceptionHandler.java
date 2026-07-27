@@ -3,12 +3,14 @@ package com.ssafy.secome.global;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -42,6 +44,17 @@ public class GlobalExceptionHandler {
             return build(ErrorCode.DOC_003, request);
         }
         return build(ErrorCode.COMMON_001, request);
+    }
+
+    // Spring MVC 의 프로토콜 Exception 외의 예상치 못한 예외를 다룸
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ErrorResponse> handleUnexpected(
+            RuntimeException e,
+            HttpServletRequest request
+    ) {
+        log.error("알 수 없는 예외가 발생했습니다: {} {}",
+                request.getMethod(), request.getRequestURI(), e);
+        return build(ErrorCode.COMMON_500, request);
     }
 
     // Jackson 이 도메인 코드보다 먼저 던져서 실어 보낼 도메인 예외가 없다.
