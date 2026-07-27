@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import { API_BASE_PATH } from '@/lib/api';
+
 export default function GoogleLoginButton() {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -10,7 +12,7 @@ export default function GoogleLoginButton() {
     if (process.env.NEXT_PUBLIC_MSW === 'true' && process.env.NODE_ENV === 'development') {
       window.location.href = '/oauth/callback?accessToken=mock-dev-token-12345';
     } else {
-      window.location.href = 'https://i15e105.p.ssafy.io/api/oauth2/authorization/google';
+      window.location.href = `${API_BASE_PATH}/api/oauth2/authorization/google`;
     }
   };
 

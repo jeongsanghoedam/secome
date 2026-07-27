@@ -21,6 +21,7 @@ graph TB
         subgraph D[Docker]
             J[jenkins<br/>:8080 in container]
             A[secome-api<br/>:8080 in container]
+            AI[secome-ai<br/>:7777, 호스트 노출 없음]
             M[secome-postgres<br/>:5432, 호스트 노출 없음]
         end
     end
@@ -31,9 +32,37 @@ graph TB
     C -->|127.0.0.1:8080| J
     C -->|127.0.0.1:8081| A
     A -->|compose 네트워크 postgres:5432| M
+    A -->|compose 네트워크 ai:7777| AI
+    AI -->|compose 네트워크 postgres:5432| M
     J -->|docker.sock| D
     A -.->|OAuth| GO
+    AI -.->|LLM·임베딩| GMS[GMS API]
 ```
+
+### secome-ai 를 Caddy 에 붙이지 않는 이유
+
+AI 서버(FastAPI)에는 **인증이 없다.** 요청자를 식별하는 `memberId` 를 요청 본문으로 받아 그대로 신뢰하기 때문에, 외부에 노출되면 누구나 임의의 `memberId` 를 보내 남의 프로젝트 문서·회의록을 조회할 수 있다.
+
+그래서 `docker-compose.prod.yml` 의 `ai` 서비스는 `ports` 를 열지 않고, compose 네트워크 안에서 `secome-api` 만 `http://ai:7777` 로 접근한다. Caddy 라우팅 대상도 아니다.
+
+디버깅이 필요하면 호스트에서 컨테이너 안으로 들어가 확인한다.
+
+```bash
+docker logs -f secome-ai
+docker exec secome-ai curl -fsS http://localhost:7777/health
+```
+
+### AI 엔드포인트가 `/ai/*` 인 이유
+
+AI 서버의 엔드포인트 주소는 `/api/ai/*` 가 아니라 **`/ai/*`** 다. 아래 경로 매핑 표를 보면 Caddy 의
+`reverse_proxy /api*` 가 `/api` 로 시작하는 모든 요청을 Spring Boot(`:8081`)로 보낸다. 만약 AI 주소가
+`/api/ai/*` 였다면, 나중에 AI 서버를 Caddy 에 붙일 일이 생겼을 때 이 규칙에 먹혀 Spring 으로 넘어가
+404 가 된다. `/ai/*` 는 `/api*` 패턴에 걸리지 않는다.
+
+지금은 AI 서버가 Caddy 뒤에 없으므로 이 충돌이 실제로 발생하지는 않는다. 앞으로 노출하게 되더라도
+경로 때문에 막히지 않게 미리 피해 둔 것이다.
+
+AI 서버는 백엔드와 **같은 PostgreSQL** 을 쓴다. 백엔드 테이블은 읽기만 하고, 임베딩 저장용 `document_embeddings` 테이블과 `pgvector` 확장은 AI 서버가 기동할 때 자동 생성한다. 이 때문에 운영 postgres 이미지가 `postgres:17` 에서 **`pgvector/pgvector:pg17`** 로 바뀌었다(같은 PG17 이라 볼륨 호환). 자세한 동작은 [`ai/docs/API.md`](../ai/docs/API.md) 참고.
 
 ## 도메인 · 경로 매핑
 

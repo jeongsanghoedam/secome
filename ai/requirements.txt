@@ -1,8 +1,5 @@
 fastapi
 uvicorn
-requests
+httpx
 python-dotenv
-huggingface_hub
-gguf
-sentencepiece
-tiktoken
+asyncpg
