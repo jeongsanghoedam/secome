@@ -258,7 +258,7 @@ $params = @{
 }
 Invoke-RestMethod @params
 ```
-**예상 결과**: `participants: []` (LiveKit room 자체가 아직 없음 → 404를 빈 리스트로 취급)
+**예상 결과**: `connectedMembers: []` (LiveKit room 자체가 아직 없음 → 404를 빈 리스트로 취급)
 
 ### 3) 프로젝트 멤버가 아닌 계정으로 조회 → 403
 
@@ -326,7 +326,7 @@ $params = @{
 }
 Invoke-RestMethod @params | ConvertTo-Json -Depth 5
 ```
-**예상 결과**: `participants` 배열에 2명 —
+**예상 결과**: `connectedMembers` 배열에 2명 —
 - `userId=1`, `role="HOST"`, `micEnabled=true`, `camEnabled=false`
 - `userId=2`, `role="PARTICIPANT"`, `micEnabled=false`, `camEnabled=true`
 - 둘 다 `connectedAt`이 join한 시각 근처의 ISO-8601 문자열

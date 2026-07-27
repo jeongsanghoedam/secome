@@ -4,7 +4,7 @@ import com.ssafy.secome.meeting.application.ConnectedMember;
 import java.time.Instant;
 import java.util.List;
 
-public record ConnectedMembersResponse(List<ConnectedMemberView> participants) {
+public record ConnectedMembersResponse(List<ConnectedMemberView> connectedMembers) {
 
     public record ConnectedMemberView(
             Long participantId, Long userId, String role,
