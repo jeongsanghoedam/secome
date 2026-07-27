@@ -42,7 +42,7 @@ export default function SidebarBody() {
         <SidebarItem
           icon={ChartPie}
           label="Dashboard"
-          iconColor="text-accent"
+          iconColor="text-[var(--color-badge)]"
           href={projectId ? `/projects/${projectId}/dashboard` : '/'}
         />
         <SidebarItem icon={FileText} label="Documents" iconColor="text-warning" />
