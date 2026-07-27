@@ -22,4 +22,14 @@ class GoogleAttributes extends OAuthAttributes {
     String email() {
         return (String) attributes.get("email");
     }
+
+    @Override
+    String name() {
+        return (String) attributes.get("name");
+    }
+
+    @Override
+    String profileImageUrl() {
+        return (String) attributes.get("picture");
+    }
 }

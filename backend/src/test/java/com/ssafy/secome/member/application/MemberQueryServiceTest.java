@@ -28,12 +28,14 @@ class MemberQueryServiceTest {
     @Test
     @DisplayName("유저 정보를 조회한다")
     void 유저_조회() {
-        Member member = Member.register("google", "1234", "a@ssafy.com");
+        Member member = Member.register("google", "1234", "a@ssafy.com", "secome", "https://lh3.google.com/a/photo.jpg");
         given(memberRepository.findById(1L)).willReturn(Optional.of(member));
 
         MemberResponse response = memberQueryService.getMemberInfo(1L);
 
         assertThat(response.email()).isEqualTo("a@ssafy.com");
+        assertThat(response.nickname()).isEqualTo("secome");
+        assertThat(response.profileImageUrl()).isEqualTo("https://lh3.google.com/a/photo.jpg");
     }
 
     @Test
