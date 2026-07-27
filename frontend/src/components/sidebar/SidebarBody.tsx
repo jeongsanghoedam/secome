@@ -4,6 +4,8 @@ import { ChartPie, FileText, Megaphone, MessageCircle, Volume2 } from 'lucide-re
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { API_BASE_PATH } from '@/lib/api';
+
 import SidebarGroup from './SidebarGroup';
 import SidebarItem from './SidebarItem';
 
@@ -21,7 +23,7 @@ export default function SidebarBody() {
     if (!projectId) return;
     const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
     
-    fetch(`/api/projects/${projectId}/meetings`, {
+    fetch(`${API_BASE_PATH}/api/projects/${projectId}/meetings`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((r) => r.json())
