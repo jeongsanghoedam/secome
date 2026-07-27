@@ -122,10 +122,16 @@ public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e, HttpSer
   `setStatus(CANCELED)` 대신 `cancel()` 을 요구하는 것과 같은 이유다. 테스트 60여 개가 타입으로
   단언하고 있는 것도 그 어휘가 실제로 쓰이고 있다는 증거다.
 
-- **필터에서 나가는 예외는 별도로 처리한다.** `JwtAuthenticationFilter` 는 DispatcherServlet
-  바깥이라 `@RestControllerAdvice` 가 닿지 않는다. 따라서 필터가 스스로 `ErrorResponse` 를 써야
-  한다. `JwtException` 은 `AUTH_001`(401), 그 외는 `ERROR` 로그와 함께 `COMMON_500` 을 직접
-  기록한다. 상한 규칙이 필터에도 동일하게 적용되는 셈이다.
+- **DispatcherServlet 바깥은 `ErrorResponseWriter` 가 담당한다.** 필터와 Security 의 인증·인가
+  핸들러는 `@RestControllerAdvice` 가 닿지 않아 응답을 직접 써야 한다. 그 조립을
+  `global.ErrorResponseWriter` 하나로 모아, 바깥에서도 같은 형식과 같은 4xx 로그 규칙이 나가게
+  한다. `JwtAuthenticationFilter` 는 `JwtException` 을 `AUTH_001`(401)로, 그 외 런타임 예외는
+  `ERROR` 로그와 함께 `COMMON_500` 으로 넘긴다 — 핸들러 안쪽과 같은 모양이다.
+
+  **버린 대안 — `HandlerExceptionResolver` 를 필터에 주입해 전역 핸들러로 넘기기.** 렌더링 지점이
+  하나로 줄어들지만, MVC 내부 API 를 필터가 들고 있어야 하고 매칭 실패 시 `null` 을 반환해 아무것도
+  쓰지 않는 조용한 실패(빈 200)를 널 가드로 막아야 한다. 두 지점의 형식은 `ErrorResponse.of` 를
+  함께 쓰므로 어차피 어긋나지 않는다.
 
 - **fallback 핸들러가 상한 규칙의 유일한 검증 수단이다.** 상한을 정했으면 넘는 것을 볼 수 있어야
   한다. `BusinessException` 이 아닌 것이 핸들러에 도달했다는 건 경계 어딘가가 뚫렸다는 뜻이므로,
