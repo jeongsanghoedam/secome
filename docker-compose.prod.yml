@@ -68,9 +68,10 @@ services:
       # env_file 보다 우선한다.
       DB_HOST: postgres
       DB_PORT: 5432
-      # 컨테이너에는 torch 를 설치하지 않으므로 임베딩은 GMS API 로 처리한다.
-      # (ai/Dockerfile 주석 참고. local 로 바꾸면 임베딩 호출이 500 으로 실패한다)
-      EMBEDDING_BACKEND: gms
+      # text-embedding-3-small 의 차원. 여기서 고정하는 이유는, 크리덴셜 .env 에
+      # 예전 로컬용 값(1024)이 남아 있으면 테이블이 그 차원으로 만들어져
+      # insert 가 깨지고 에러 없이 키워드 검색으로 폴백해 버리기 때문이다.
+      EMBEDDING_DIM: "1536"
       # 테스트 UI 는 인증 없이 DB 를 들여다볼 수 있다. 운영에서는 절대 켜지 않는다.
       ENABLE_TEST_UI: "false"
       # 비어 있으면 모든 LLM 호출이 502 로 실패한다. 컨테이너는 정상 기동하고

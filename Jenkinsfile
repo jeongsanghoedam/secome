@@ -67,8 +67,8 @@ pipeline {
                 // Frontend Build 와 같은 이유 — 이미지 빌드 실패를 Deploy 와 분리해서,
                 // main 에 머지되기 전에 ai/Dockerfile·requirements 가 깨진 걸 잡는다.
                 //
-                // requirements.txt 는 torch 를 포함하지 않는다(requirements-local.txt 로 분리).
-                // 여기 빌드가 갑자기 몇 분씩 길어지면 torch 가 다시 딸려온 것이니 확인할 것.
+                // 임베딩을 GMS API 로만 처리해서 의존성이 가볍다(torch 없음).
+                // 여기 빌드가 갑자기 몇 분씩 길어지면 무거운 ML 패키지가 딸려온 것이니 확인할 것.
                 sh 'docker build -t secome-ai:latest ./ai'
             }
         }

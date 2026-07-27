@@ -74,7 +74,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 `pgvector` 확장이 없거나 권한이 부족하면 임베딩 단계를 건너뛰고 **키워드(ILIKE) 검색으로 자동 폴백**한다. 서버는 정상 기동하고 RAG 엔드포인트도 응답하지만, 검색 품질이 떨어진다. 기동 로그에서 `pgvector 스키마 준비 완료` 가 찍히는지 확인할 것.
 
 > **주의 — 첫 호출이 느리다**
-> 새 문서가 많이 쌓인 뒤의 **첫 RAG 호출**은 그 문서들을 전부 임베딩할 때까지 기다린다. `EMBEDDING_BACKEND=local`(bge-m3) 이면 문서 수에 비례해 수십 초가 더 걸릴 수 있고, 그 뒤에 gpt-5 호출(최대 180초)이 이어진다. **타임아웃 200초로도 부족할 수 있다.**
+> 새 문서가 많이 쌓인 뒤의 **첫 RAG 호출**은 그 문서들을 전부 임베딩할 때까지 기다린다. 임베딩 HTTP 호출의 타임아웃이 60초라 문서가 많으면 여기서 먼저 끊길 수 있고, 통과하더라도 그 뒤에 gpt-5 호출(최대 180초)이 이어진다. **타임아웃 200초로도 부족할 수 있다.**
 > 대량 문서를 한 번에 넣는 상황(초기 데이터 이관 등)이라면, 사용자 요청이 아닌 시점에 `template-recommend` 같은 가벼운 RAG 엔드포인트를 한 번 호출해 미리 임베딩을 채워두는 편이 안전하다.
 
 > **한계 — 청킹이 없다**
@@ -724,12 +724,11 @@ FastAPI 기본 형식이다.
 | `422` | 필수 필드 누락, 타입 불일치 | Pydantic 검증 오류 배열 |
 | `502` | 외부 LLM(GMS) 호출 실패, 빈 응답, 임베딩 실패 | `"AI 응답 생성 중 오류가 발생했습니다."` 등 |
 | `504` | 챗봇이 도구 호출 5턴을 넘김 | `"정보를 검색하는 데 너무 많은 시간이 소요되어..."` |
-| `500` | 아래 두 경우 | — |
+| `500` | 아래 경우 | — |
 
-**`500` 이 나는 두 경우 (알아둬야 함)**
+**`500` 이 나는 경우 (알아둬야 함)**
 
-1. **RAG 엔드포인트에 비멤버가 요청** — `session-summary` / `template-recommend` / `finalize` 에서 `memberId` 가 해당 프로젝트 멤버가 아니면, 내부 `AuthorizationError` 가 HTTP 예외로 변환되지 않아 **`403` 이 아니라 `500`** 이 나간다. 백엔드가 호출 전에 멤버십을 검증해 이 상황 자체를 만들지 않는 게 현재 대응책이다.
-2. 로컬 임베딩 모드에서 `sentence-transformers` 미설치.
+**RAG 엔드포인트에 비멤버가 요청** — `session-summary` / `template-recommend` / `finalize` 에서 `memberId` 가 해당 프로젝트 멤버가 아니면, 내부 `AuthorizationError` 가 HTTP 예외로 변환되지 않아 **`403` 이 아니라 `500`** 이 나간다. 백엔드가 호출 전에 멤버십을 검증해 이 상황 자체를 만들지 않는 게 현재 대응책이다.
 
 **챗봇의 권한 오류는 HTTP 오류가 아니다.** `chat/completions` 에서 권한 없는 데이터를 요청하면 `200` 과 함께 "접근 권한이 없습니다" 라는 **자연어 답변**이 온다. 상태 코드로 판별할 수 없다.
 
@@ -812,11 +811,16 @@ AI 서버가 읽는 값. 프로젝트 루트 `.env` 에 둔다.
 | `GMS_BASE_URL` | `https://gms.ssafy.io/gmsapi/api.openai.com/v1` | LLM 프록시 |
 | `GMS_CHAT_MODEL` | `gpt-4.1-nano` | 경량 모델 |
 | `GMS_SUMMARY_MODEL` | `gpt-5` | 요약/생성 모델 |
-| `EMBEDDING_BACKEND` | `local` | `local`(bge-m3, 1024차원) 또는 `gms`(1536차원). **바꾸면 `document_embeddings` 재생성 필요** |
+| `GMS_EMBEDDING_MODEL` | `text-embedding-3-small` | 임베딩 모델 |
+| `EMBEDDING_DIM` | `1536` | 임베딩 차원. 모델과 반드시 일치해야 한다 |
 | `RAG_TOP_K` | `5` | RAG로 붙일 문서 수 |
 | `ENABLE_TEST_UI` | `false` | 브라우저 테스트 UI. 운영에서는 켜지 말 것 |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` | `localhost` / `5432` / `secome` / `secome` / `secome` | 백엔드와 **같은 DB** 를 본다 |
 
 AI 서버는 백엔드와 **같은 PostgreSQL** 을 직접 읽는다. 테이블 소유권과 임베딩 동기화 방식은 [1.3](#13-임베딩-동기화-백엔드가-할-일-없음) 을 볼 것.
 
-`EMBEDDING_BACKEND` 를 바꾸면 벡터 차원이 달라져 기존 임베딩과 호환되지 않는다. 바꿀 때는 `DROP TABLE document_embeddings` 후 서버를 재기동하면(테이블을 자동 재생성한다) 다음 RAG 호출에서 전체 문서가 다시 임베딩된다.
+임베딩은 **GMS API 로만** 만든다. 로컬에 받아둘 모델은 없고, 컨테이너에도 `torch` 가 들어있지 않다. (이유는 `ai/core/config.py` 주석 참고)
+
+`GMS_EMBEDDING_MODEL` 을 바꿔 차원이 달라지면 기존 임베딩과 호환되지 않는다. 바꿀 때는 `EMBEDDING_DIM` 을 함께 고치고 `DROP TABLE document_embeddings` 후 서버를 재기동하면(테이블을 자동 재생성한다) 다음 RAG 호출에서 전체 문서가 다시 임베딩된다.
+
+> 운영에서는 `docker-compose.prod.yml` 이 `EMBEDDING_DIM: "1536"` 을 고정 주입한다. 크리덴셜 `.env` 에 예전 로컬용 값(1024)이 남아 있어도 덮어쓰기 위함이다. 차원이 어긋나면 insert 가 깨지는데, 그 예외를 `retrieve_context` 가 잡아 **에러 없이 키워드 검색으로 폴백**하므로 발견이 늦는다.

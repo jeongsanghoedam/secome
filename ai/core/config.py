@@ -29,27 +29,16 @@ CHAT_MODEL = os.getenv("GMS_CHAT_MODEL", "gpt-4.1-nano")
 SUMMARY_MODEL = os.getenv("GMS_SUMMARY_MODEL", "gpt-5")
 
 # ---------------------------------------------------------
-# RAG 임베딩 백엔드
-#   - "local" : HuggingFace BAAI/bge-m3 를 로컬에 받아 사용 (기본, 1024차원)
-#   - "gms"   : GMS 프록시의 OpenAI 임베딩(text-embedding-3-small, 1536차원)
-#   백엔드를 바꾸면 차원이 달라지므로 document_embeddings 테이블을 재생성해야 한다.
+# RAG 임베딩 (GMS 프록시의 OpenAI 임베딩)
+#   로컬 임베딩(BAAI/bge-m3 + sentence-transformers) 경로는 제거했다.
+#   torch 가 CUDA 의존성까지 2GB 를 넘고 모델이 RAM 에 2.3GB 를 상주하는데,
+#   운영 EC2 는 Jenkins/Spring/Node/Postgres 를 이미 얹고 있어 감당이 안 된다.
+#   GPU 도 없어 CPU 추론이라 GMS API 왕복보다 오히려 느리다.
+#
+#   모델을 바꿔 차원이 달라지면 document_embeddings 를 재생성해야 한다.
 # ---------------------------------------------------------
-EMBEDDING_BACKEND = os.getenv("EMBEDDING_BACKEND", "local").lower()
-
-# 로컬(bge-m3) 설정
-LOCAL_EMBEDDING_MODEL = os.getenv("LOCAL_EMBEDDING_MODEL", "BAAI/bge-m3")
-# download_embedding_model.py 가 모델을 저장/로드하는 로컬 디렉토리 (git 미추적: /model/)
-LOCAL_EMBEDDING_PATH = os.getenv("LOCAL_EMBEDDING_PATH", str(BASE_DIR / "model" / "bge-m3"))
-
-# GMS 임베딩 설정 (EMBEDDING_BACKEND=gms 일 때)
-GMS_EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
-
-if EMBEDDING_BACKEND == "gms":
-    EMBEDDING_MODEL = GMS_EMBEDDING_MODEL
-    EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1536"))
-else:
-    EMBEDDING_MODEL = LOCAL_EMBEDDING_MODEL
-    EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1024"))
+EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
+EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1536"))
 
 # 챗봇(nano) 파라미터
 CHAT_MAX_TOKENS = int(os.getenv("GMS_CHAT_MAX_TOKENS", "4096"))

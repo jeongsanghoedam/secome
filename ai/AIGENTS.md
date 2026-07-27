@@ -28,13 +28,16 @@
 | --- | --- | --- | --- |
 | Light | `gpt-4.1-nano` | 실시간 챗봇 Q&A(Function Calling), 식순 즉시 요약 | `system` 역할 + `max_tokens`/`temperature` 사용 |
 | Heavy | `gpt-5` | 사전 회의록, 세션 요약, 최종 회의록, 문서 갱신안, 템플릿 추천 | `developer` 역할, `max_tokens`/`temperature` **미사용** |
-| Embedding | `BAAI/bge-m3` (로컬, 1024차원) | 문서/질의 벡터화(RAG) | 로컬 로드 (`sentence-transformers`) |
+| Embedding | `text-embedding-3-small` (GMS, 1536차원) | 문서/질의 벡터화(RAG) | GMS 프록시 HTTP 호출 |
 
-임베딩은 기본적으로 **로컬 bge-m3**를 사용한다. `scripts/download_embedding_model.py`로 HuggingFace에서 받아
-`ai/model/bge-m3`(git 미추적)에 저장하고, 서비스가 그 경로에서 로드한다.
-`EMBEDDING_BACKEND=gms`로 두면 GMS의 `text-embedding-3-small`(1536차원)로 전환된다. (차원이 달라지므로
-백엔드를 바꾸면 `document_embeddings` 테이블을 재생성해야 한다.) 모델명·차원·경로·URL은 `core/config.py`에서
-환경변수로 오버라이드할 수 있다.
+세 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
+
+임베딩도 예외가 아니다. 초기에는 로컬 `BAAI/bge-m3`(1024차원, `sentence-transformers`) 경로가 있었으나 제거했다 —
+`torch`가 CUDA 의존성까지 2GB를 넘고 모델이 RAM에 2.3GB를 상주하는데, 운영 EC2는 Jenkins/Spring/Node/Postgres를
+이미 얹고 있어 감당이 안 된다. GPU도 없어 CPU 추론이라 GMS API 왕복보다 오히려 느리다.
+
+모델명·차원·URL은 `core/config.py`에서 환경변수로 오버라이드할 수 있다. 모델을 바꿔 차원이 달라지면
+`EMBEDDING_DIM`과 함께 `document_embeddings` 테이블을 재생성해야 한다.
 
 ## 4. 코드 구조
 

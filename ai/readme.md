@@ -24,23 +24,13 @@ python -m venv .venv
 # Windows(PowerShell): .venv\Scripts\Activate.ps1
 # Windows(git bash):   source .venv/Scripts/activate
 # macOS/Linux:         source .venv/bin/activate
-# 로컬에서 bge-m3(로컬 임베딩)까지 쓸 경우
-pip install -r requirements-local.txt
-
-# GMS 임베딩(EMBEDDING_BACKEND=gms)만 쓸 경우 — torch 없이 가볍게
 pip install -r requirements.txt
 ```
-> 의존성이 두 파일로 나뉘어 있습니다. `requirements.txt` 는 서버 구동에 필요한 최소 패키지이고,
-> `requirements-local.txt` 는 여기에 `sentence-transformers`(torch 포함, 2GB+)를 더합니다.
-> 운영 컨테이너는 `requirements.txt` 만 설치하고 `EMBEDDING_BACKEND=gms` 로 돕니다.
+> 임베딩까지 전부 GMS API 로 처리하므로 `torch` / `sentence-transformers` 같은 무거운 패키지가 없습니다.
+> 설치는 수십 초면 끝나고, 로컬과 운영이 완전히 같은 의존성으로 돕니다.
+> 별도로 받아야 할 모델 파일도 없습니다 — `.env` 의 `GMS_KEY` 만 있으면 됩니다.
 
-### 1.3. 임베딩 모델 다운로드 (로컬 bge-m3, 최초 1회)
-```bash
-python scripts/download_embedding_model.py   # → ai/model/bge-m3 에 저장 (~2.3GB, git 미추적)
-```
-> `EMBEDDING_BACKEND=gms` 로 GMS 임베딩을 쓸 경우 이 단계는 건너뜁니다.
-
-### 1.4. DB / pgvector 준비
+### 1.3. DB / pgvector 준비
 - RAG 의미 검색을 쓰려면 PostgreSQL 에 `pgvector` 확장이 필요합니다.
 - Docker 로 띄운다면 `pgvector/pgvector:pg17` 이미지를 쓰면 확장이 포함되어 있습니다. (루트 `docker-compose.yml`)
 - `pgvector` 가 없어도 서버는 뜨며, **키워드(ILIKE) 검색으로 자동 폴백**합니다.
@@ -103,9 +93,9 @@ ai/
 *   AI 서버가 소유하는 `document_embeddings` 테이블에 문서 임베딩을 저장한다. (백엔드의 `documents` 테이블은 건드리지 않음)
 *   검색 시 프로젝트 문서 중 새로 추가/변경된 것만 자동으로 임베딩을 갱신(sync)한 뒤 의미 검색을 수행한다.
 *   `pgvector` 확장이 없거나 권한이 부족하면 키워드(ILIKE) 검색으로 자동 폴백한다.
-*   임베딩은 기본적으로 **로컬 `BAAI/bge-m3`(1024차원)** 모델로 생성한다.
-    *   최초 1회 모델 다운로드가 필요하다: `python scripts/download_embedding_model.py` (→ `ai/model/bge-m3`에 저장, git 미추적)
-    *   `EMBEDDING_BACKEND=gms` 환경변수로 GMS API(`text-embedding-3-small`, 1536차원)로 전환할 수 있다. (차원이 바뀌므로 `document_embeddings` 재생성 필요)
+*   임베딩은 GMS API(`text-embedding-3-small`, **1536차원**)로 생성한다. 로컬에 받아둘 모델은 없다.
+    *   `GMS_KEY` 가 없거나 틀리면 임베딩 호출이 502 로 실패하는데, `retrieve_context` 가 이를 잡아 **키워드 검색으로 조용히 폴백**한다. 응답은 200 이므로 로그를 봐야 알 수 있다.
+    *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_embeddings` 를 재생성해야 한다.
 
 ## 5. 간단한 테스트 방법
 
@@ -165,17 +155,11 @@ docker run -d --name secome-ai \
   -p 7777:7777 \
   --env-file ../.env \
   -e DB_HOST=host.docker.internal \
-  -e EMBEDDING_BACKEND=gms \
   secome-ai:latest
 ```
 *   `--env-file ../.env` : 루트 `.env`(GMS_KEY, DB 정보 등)를 컨테이너에 주입.
 *   `-e DB_HOST=...` : 컨테이너에서 본 DB 호스트로 덮어씀. (같은 compose 네트워크면 서비스명, 호스트 DB면 `host.docker.internal`)
-*   `-e EMBEDDING_BACKEND=gms` : **컨테이너에서는 GMS 임베딩 권장.** 로컬 bge-m3 를 쓰려면 모델(~2.3GB)이 이미지에 포함돼야 하는데, `.dockerignore` 가 `model/` 을 제외하므로 별도 볼륨 마운트가 필요함:
-    ```bash
-    # 로컬 모델을 볼륨으로 마운트하는 경우 (호스트에 먼저 다운로드해 둘 것)
-    docker run -d --name secome-ai -p 7777:7777 --env-file ../.env \
-      -v "$(pwd)/model:/app/model" secome-ai:latest
-    ```
+*   마운트할 모델 볼륨은 없습니다. 임베딩이 전부 GMS API 라 이미지가 그대로 완결됩니다.
 
 ### 6.2. 배포 확인
 ```bash
@@ -195,7 +179,7 @@ AI 서버는 `docker-compose.prod.yml` 의 `ai` 서비스로 편입되어 있습
 | 호스트 포트 | **열지 않음** | AI 서버에 인증이 없어 외부 노출 시 `memberId` 위장이 가능합니다 |
 | 접근 경로 | `http://ai:7777` (compose 네트워크) | `secome-api` 만 호출합니다. Caddy 라우팅 대상이 아닙니다 |
 | `DB_HOST` | `postgres` | compose 서비스명 |
-| `EMBEDDING_BACKEND` | `gms` | 이미지에 torch 를 넣지 않습니다 |
+| `EMBEDDING_DIM` | `1536` | `text-embedding-3-small` 의 차원. 크리덴셜 `.env` 에 옛 값(1024)이 남아 있어도 덮어쓰기 위함 |
 | `ENABLE_TEST_UI` | `false` | 인증 없이 DB 를 들여다볼 수 있는 UI 라서 |
 | DB 이미지 | `pgvector/pgvector:pg17` | `pgvector` 확장 필요. PG17 동일 메이저라 기존 볼륨 호환 |
 

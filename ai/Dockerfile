@@ -8,10 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl \
 
 # 패키지 먼저 복사 후 설치 (도커 캐시 최적화)
 #
-# requirements-local.txt(sentence-transformers/torch)는 일부러 설치하지 않는다.
-# torch 는 CUDA 의존성까지 2GB 를 넘고 EMBEDDING_BACKEND=gms 로 도는 컨테이너에서는
-# 쓰이지 않는다. 컨테이너에서 로컬 bge-m3 를 써야 한다면 아래 줄을
-# `-r requirements-local.txt` 로 바꾸고 model/ 을 볼륨으로 마운트해야 한다.
+# 임베딩은 GMS API 로만 처리하므로 torch/sentence-transformers 가 없다.
+# 덕분에 이미지가 수백 MB 에 머무르고 빌드도 1분 안에 끝난다.
+# 여기에 무거운 ML 패키지를 다시 추가하기 전에 core/config.py 의 주석을 읽을 것.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

@@ -33,20 +33,24 @@ rag_context = rag_service.format_context(chunks)                        # 프롬
 
 ---
 
-## 2. 임베딩은 GMS로 하나? → 로컬 bge-m3로 전환함
+## 2. 임베딩은 GMS로 하나? → 그렇다 (로컬 bge-m3는 도입했다가 철회)
 
-처음엔 GMS 프록시의 OpenAI 임베딩(`text-embedding-3-small`, 1536차원)을 썼으나,
-요청에 따라 **로컬 `BAAI/bge-m3`(1024차원)** 로 전환.
+한때 **로컬 `BAAI/bge-m3`(1024차원)** 로 전환했다가, 배포를 준비하면서 **GMS 임베딩으로 되돌렸다.**
 
 | 용도 | 모델 | 방식 |
 |---|---|---|
 | 실시간 챗봇 | gpt-4.1-nano | GMS `/v1/chat/completions` |
 | 회의 요약류 | gpt-5 | GMS `/v1/chat/completions` |
-| **RAG 임베딩** | **BAAI/bge-m3 (로컬)** | `sentence-transformers`로 로컬 로드 |
+| **RAG 임베딩** | **text-embedding-3-small (1536차원)** | GMS `/v1/embeddings` |
 
-- `EMBEDDING_BACKEND=local`(기본) / `gms` 스위치로 전환 가능 (차원이 달라 테이블 재생성 필요)
-- 모델 다운로드: `python scripts/download_embedding_model.py` → `ai/model/bge-m3`에 저장 (git 미추적)
-- 서비스는 그 로컬 경로에서 모델을 1회 로드해 캐시, `model.encode`는 스레드로 실행(이벤트 루프 안 막음)
+**철회 이유:**
+- **메모리**: bge-m3(568M 파라미터)는 RAM에 약 2.3GB를 상주한다. 운영 EC2 한 대에 Jenkins(JVM)/Spring(JVM)/Node/Postgres가 이미 올라가 있어 OOM이 난다.
+- **속도**: GPU가 없어 CPU 추론이다. GMS API 왕복(수백 ms)보다 오히려 느리다.
+- **이미지 크기**: `torch`가 리눅스에서 CUDA 패키지까지 끌고 와 이미지가 200MB → 5GB로 불어난다.
+- **비용 이점 없음**: GMS는 SSAFY가 제공해 임베딩 호출이 공짜다.
+
+관련 코드(`_get_local_model` / `_embed_texts_local`), `scripts/download_embedding_model.py`,
+`requirements-local.txt`, `EMBEDDING_BACKEND` 스위치는 모두 제거했다. 지금은 분기 없이 GMS 경로 하나뿐이다.
 
 ---
 
@@ -64,7 +68,7 @@ rag_context = rag_service.format_context(chunks)                        # 프롬
 | 테이블 | 소유 | 내용 |
 |---|---|---|
 | `documents` | 백엔드(JPA) | 문서 원문(text). 임베딩 없음 |
-| `document_embeddings` | **AI 서버** | 벡터(1024), source_updated_at 등 |
+| `document_embeddings` | **AI 서버** | 벡터(1536), source_updated_at 등 |
 
 ### 임베딩이 만들어지는 시점 (lazy 방식)
 RAG 검색이 필요한 순간, `sync_project_embeddings`가:
@@ -152,21 +156,22 @@ POST /ai/chat/completions
 
 ## 6. 실행 / 테스트 / 배포 요약
 
-- **실행**: `.env` 세팅 → venv+`pip install -r requirements.txt` → `python scripts/download_embedding_model.py`(로컬 임베딩 최초 1회) → `uvicorn main:app --reload --port 7777`
+- **실행**: `.env` 세팅(`GMS_KEY` 필수) → venv+`pip install -r requirements.txt` → `uvicorn main:app --reload --port 7777`
+  - 받아둘 모델이 없어서 별도 준비 단계가 없다.
 - **테스트**: `/health` 확인 → Swagger `/docs`에서 Try it out, 또는 curl로 `/ai/chat/completions` 호출
 - **배포(Docker)**: `docker build -t secome-ai .` → `docker run -p 7777:7777 --env-file ../.env ...`
-  - 컨테이너에선 `EMBEDDING_BACKEND=gms` 권장 (로컬 bge-m3 ~2.3GB는 `.dockerignore`가 `model/` 제외 → 볼륨 마운트 필요)
+  - 마운트할 모델 볼륨 없음. 이미지가 그대로 완결된다.
   - `Dockerfile`은 `uvicorn` 직접 실행으로 수정됨 (이전의 start.sh/Ollama 참조 제거)
-  - `docker-compose.prod.yml`에는 AI 서버가 아직 미포함 (편입하려면 서비스 추가 필요)
+  - `docker-compose.prod.yml`에 `ai` 서비스로 편입 완료 (Jenkins `Deploy` 가 함께 띄우고 healthy 판정)
 
 자세한 내용은 `readme.md` 5·6장 참고.
 
-## 7. 임베딩 모델(bge-m3) 성능
+## 7. 임베딩 성능
 
-- bge-m3 = 약 568M 파라미터, 1024차원, 다국어(한국어 강함). **CPU면 쿼리 1건 ~수백 ms**, GPU면 수십 ms.
-- RAG에서 요청당 임베딩은 **질문 1건**뿐(문서는 lazy sync). 그마저도 **gpt-5(수 초)가 병목**이라 체감 영향 작음.
-- **실시간 챗봇(nano)은 벡터 임베딩을 안 씀**(Function Calling 키워드 검색) → 빠른 경로엔 bge-m3 안 걸림.
-- 느리면 선택지: `EMBEDDING_BACKEND=gms` 전환 / 경량 모델(e5-small 등) / GPU. (config 한 줄로 전환)
+- **text-embedding-3-small (GMS, 1536차원)** — 네트워크 왕복 수백 ms. 로컬 상주 모델 없음.
+- RAG에서 요청당 임베딩은 **질문 1건**뿐(문서는 lazy sync). 그마저도 **gpt-5(수 초~수십 초)가 병목**이라 체감 영향 작음.
+- **실시간 챗봇(nano)은 벡터 임베딩을 안 씀**(Function Calling 키워드 검색) → 빠른 경로엔 임베딩 호출 자체가 없음.
+- 병목은 임베딩이 아니라 **첫 RAG 호출의 문서 일괄 임베딩**이다. 문서가 많으면 httpx 타임아웃(60초)에 걸릴 수 있다.
 
 ## 8. 임베딩 생명주기 & CRUD
 
@@ -210,26 +215,26 @@ POST /ai/chat/completions
 - Push로 갈 경우 백엔드는 "임베딩"이 아니라 **"문서 바뀜" 알림**만 보냄(`POST /documents/{id}/embed`, `DELETE .../embedding`). 실제 임베딩은 여전히 AI가 함.
 - **현재 규모엔 Pull 권장.** 실시간성/삭제 정합성이 중요해지면 Push 전환.
 
-## 11. 배포(Jenkins) 현황 — ⚠️ 지금은 AI 서버가 자동 배포 안 됨
-
-`Jenkinsfile` + `docker-compose.prod.yml` 확인 결과:
+## 11. 배포(Jenkins) 현황 — ✅ AI 서버 자동 배포 편입 완료
 
 | 질문 | 답 | 이유 |
 |---|---|---|
-| dev 머지로 Jenkins가 AI 켜나? | ❌ | Deploy 스테이지가 `when { branch 'main' }` — main에서만 배포 |
-| main에 가면 켜지나? | ❌ | `docker-compose.prod.yml`에 `postgres/app/web`만 있고 **AI 서비스 없음** |
-| CI가 AI를 빌드/검증하나? | ❌ | 빌드 스테이지가 gradlew(백엔드)/프론트만. AI 없음 |
+| develop 머지로 Jenkins가 AI 켜나? | ❌ | Deploy 스테이지가 `when { branch 'main' }` — main에서만 배포. develop에서는 이미지 빌드까지만 |
+| main에 가면 켜지나? | ✅ | `docker-compose.prod.yml`에 `ai` 서비스 편입됨 |
+| CI가 AI를 빌드/검증하나? | ✅ | `AI Build` 스테이지가 모든 브랜치에서 `docker build ./ai` 수행 |
 
 - 배포 명령: `docker compose -p secome -f docker-compose.prod.yml up -d --build --remove-orphans`
-- `--remove-orphans` 때문에 수동으로 띄운 AI 컨테이너가 있으면 **배포 때 지워질 수 있음.**
-- 헬스체크도 `secome-api`, `secome-web`만 확인.
+- `--remove-orphans` 때문에 **수동으로 띄운 AI 컨테이너가 있으면 배포 때 지워진다.**
+- 헬스체크는 `secome-api` / `secome-web` / `secome-ai` 셋 다 `healthy` 여야 성공 판정.
 
-### AI 자동 배포하려면 필요한 작업
-1. `docker-compose.prod.yml`에 `ai` 서비스 추가 (`build: ./ai`, `env_file: .env`, `DB_HOST: postgres`, `EMBEDDING_BACKEND: gms` 또는 model 볼륨, `/health` 헬스체크)
-2. pgvector 쓰려면 prod의 postgres 이미지도 `pgvector/pgvector:pg17`로 교체
-3. (선택) Jenkinsfile 헬스체크에 `secome-ai` 추가, CI에 AI 빌드/스모크 스테이지 추가
+### 적용된 내용
+1. `docker-compose.prod.yml`에 `ai` 서비스 추가 — `build: ./ai`, `env_file: .env`, `DB_HOST: postgres`, `EMBEDDING_DIM: "1536"`, `ENABLE_TEST_UI: "false"`, `/health` 헬스체크. **`ports`는 열지 않는다**(인증이 없어 외부 노출 시 `memberId` 위장 가능)
+2. prod의 postgres 이미지를 `pgvector/pgvector:pg17`로 교체 (같은 PG17이라 기존 볼륨 호환)
+3. Jenkinsfile에 `AI Build` 스테이지 추가 + 헬스체크 판정에 `secome-ai` 포함
 
-> 운영 배포 구조(Jenkins가 root 권한 실행) 변경이라 별도 합의 후 진행 예정.
+> ⚠️ **`GMS_KEY`가 Jenkins 크리덴셜 `secome-prod-env`에 들어있어야 한다.** compose에 `${GMS_KEY:?}` 가드가 걸려 있어, 없으면 `docker compose up`이 시작조차 못 하고 배포 전체가 실패한다.
+
+> ⚠️ **AI 헬스체크는 거짓 성공을 낸다.** `/health`가 정적 응답이고 `main.py`의 lifespan이 DB 연결 실패를 삼키기 때문에, DB를 못 붙어도 `GMS_KEY`가 틀려도 `healthy`가 된다. 배포 후 `docker logs secome-ai`로 직접 확인할 것.
 
 ---
 
