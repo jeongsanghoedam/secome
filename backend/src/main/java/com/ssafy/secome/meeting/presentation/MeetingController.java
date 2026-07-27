@@ -62,8 +62,8 @@ public class MeetingController {
         return ResponseEntity.ok(MeetingEndResponse.from(result));
     }
 
-    @GetMapping("/{meetingId}/participants")
-    public ResponseEntity<ConnectedMembersResponse> participants(
+    @GetMapping("/{meetingId}/connected-members")
+    public ResponseEntity<ConnectedMembersResponse> connectedMembers(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long meetingId
     ) {

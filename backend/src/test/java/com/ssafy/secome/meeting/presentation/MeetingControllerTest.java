@@ -216,7 +216,7 @@ class MeetingControllerTest {
                 101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"));
         when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
 
-        mockMvc.perform(get("/meetings/1/participants"))
+        mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.participants[0].participantId").value(101))
                 .andExpect(jsonPath("$.participants[0].userId").value(5))
@@ -232,7 +232,7 @@ class MeetingControllerTest {
         when(connectedMemberService.list(eq(1L), nullable(Long.class)))
                 .thenThrow(new NotProjectMemberException(999L));
 
-        mockMvc.perform(get("/meetings/1/participants"))
+        mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MEETING_004"));
     }
@@ -243,7 +243,7 @@ class MeetingControllerTest {
         when(connectedMemberService.list(eq(1L), nullable(Long.class)))
                 .thenThrow(new MeetingNotFoundException());
 
-        mockMvc.perform(get("/meetings/1/participants"))
+        mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_001"));
     }
