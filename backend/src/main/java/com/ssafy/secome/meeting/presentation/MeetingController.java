@@ -7,7 +7,7 @@ import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
-import com.ssafy.secome.meeting.application.ParticipantStatusService;
+import com.ssafy.secome.meeting.application.ConnectedMemberService;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
@@ -31,7 +31,7 @@ public class MeetingController {
     private final CreateMeetingService createMeetingService;
     private final MeetingJoinService meetingJoinService;
     private final MeetingEndService meetingEndService;
-    private final ParticipantStatusService participantStatusService;
+    private final ConnectedMemberService connectedMemberService;
     private final HostTransferService hostTransferService;
 
     @PostMapping
@@ -63,11 +63,11 @@ public class MeetingController {
     }
 
     @GetMapping("/{meetingId}/participants")
-    public ResponseEntity<ParticipantsResponse> participants(
+    public ResponseEntity<ConnectedMembersResponse> participants(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long meetingId
     ) {
-        return ResponseEntity.ok(ParticipantsResponse.from(participantStatusService.list(meetingId, memberId)));
+        return ResponseEntity.ok(ConnectedMembersResponse.from(connectedMemberService.list(meetingId, memberId)));
     }
 
     @PatchMapping("/{meetingId}/participants/{participantId}/role")
