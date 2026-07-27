@@ -41,6 +41,9 @@ public class MeetingNotificationScheduler {
         Instant from = now.minus(STARTED_GRACE);
         Instant to = now.plus(Duration.ofMinutes(reminderLeadMinutes));
 
+        // TODO: notifyOnce 를 회의 단위로 격리할 것. 지금은 한 회의에서 예외가 나면 루프가 끝나
+        //       뒤쪽 회의의 알림이 전부 누락된다. 게다가 발송 기록(logRepository.save)이 남지 않아
+        //       1분 뒤 같은 회의에서 또 터진다 — 배치가 영구 정지한다.
         for (Meeting meeting : meetingRepository.findByStartAtBetween(from, to)) {
             if (!meeting.getStartAt().isAfter(now)) {
                 notifyOnce(meeting, MeetingNotificationType.STARTED, "회의가 시작되었습니다");
