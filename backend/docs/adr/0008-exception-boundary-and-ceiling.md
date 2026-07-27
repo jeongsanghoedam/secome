@@ -131,9 +131,22 @@ public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e, HttpSer
   한다. `BusinessException` 이 아닌 것이 핸들러에 도달했다는 건 경계 어딘가가 뚫렸다는 뜻이므로,
   `ERROR` 로 남겨 규칙을 관측 가능하게 만든다. 없으면 규칙은 문서에만 존재한다.
 
-- **`notification` 의 직렬화 실패를 삼키는 이유.** [0006](0006-notification-domain-dependency.md)
-  이 "발송 실패가 호출자 유스케이스를 롤백시키는 것"을 피해야 할 압력으로 명시했다. 알림은
-  best-effort 이므로 처분 3번이 맞다.
+- **`notification` 의 직렬화 실패는 삼키지 않고 던진다.** [0006](0006-notification-domain-dependency.md)
+  이 "발송 실패가 호출자를 롤백시키는 것"을 피할 압력으로 들었지만, 그것은 *네트워크 발송* 실패고
+  `WebPushSender` 가 이미 `PushSendResult.FAILED` 값으로 처리한다. 직렬화는 I/O 이전이고,
+  `Payload` 는 String 3개짜리 record 라 실패가 도달 불가능하다 — 도달했다면 버그다. 삼키면 "알림이
+  안 왔다"로 조용히 끝나므로 처분 1번(변환해서 올린다)이 맞다.
+
+- **로그는 상태 코드로 갈린다 — 5xx 는 `ERROR` + 스택트레이스, 4xx 는 `WARN` 한 줄.**
+  변환됐다는 것과 우리 잘못이 아니라는 것은 다른 얘기라서, `COMMON_500` 을 다는 예외
+  (`LiveKitCommunicationException`·`PushPayloadSerializationException`)가 로그 없이 500 만
+  내려주면 fallback 을 둔 의미가 없다. 반대로 4xx 는 정상 흐름이고 원인이 `code` 에 다 들어 있어
+  스택트레이스가 소음이다. 다만 이 프로젝트는 액세스 로그를 켜지 않아서, 한 줄도 안 남기면 4xx 가
+  어디에도 기록되지 않는다 — "프론트가 403 을 받았는데 `MEETING_004` 였나 `MEETING_005` 였나"를
+  확인할 수 없다. 그래서 4xx 는 `WARN` 한 줄을 남긴다.
+
+  상태 코드로 판단하므로 예외를 추가할 때 따로 챙길 것이 없다. 4xx 로그는 `build()` 한 곳에 있어
+  검증 실패(`COMMON_001`)와 카테고리 오타(`DOC_003`)까지 같이 커버된다.
 
 - **`JwtAuthenticationFilter` 의 `catch (Exception)` 을 좁히는 이유.** 지금은
   `NullPointerException` 같은 서버 버그도 401 로 나가 "토큰 만료"로 위장된다. 인증 실패와 버그는

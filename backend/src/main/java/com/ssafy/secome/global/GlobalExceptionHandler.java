@@ -15,12 +15,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class GlobalExceptionHandler {
 
     // 도메인 예외는 자기 ErrorCode 를 들고 온다. 타입별 매핑이 여기 있으면 안 된다.
-    // (docs/adr/0008-exception-boundary-and-ceiling.md)
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusiness(
             BusinessException e,
             HttpServletRequest request
     ) {
+        if (e.getErrorCode().getStatus().is5xxServerError()) {
+            log.error("서버 오류로 변환된 예외: {} {}", request.getMethod(), request.getRequestURI(), e);
+        }
         return build(e.getErrorCode(), request);
     }
 
@@ -68,6 +70,10 @@ public class GlobalExceptionHandler {
             ErrorCode errorCode,
             HttpServletRequest request
     ) {
+        if (!errorCode.getStatus().is5xxServerError()) {
+            log.warn("{} {} → {} {}", request.getMethod(), request.getRequestURI(),
+                    errorCode.getStatus().value(), errorCode.getCode());
+        }
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, request.getRequestURI()));
     }
