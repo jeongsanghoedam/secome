@@ -13,8 +13,8 @@ import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
+import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
-import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -51,15 +51,7 @@ class DocumentControllerTest {
     @Test
     @DisplayName("PUT 정상이면 200 과 수정된 문서를 반환한다")
     void 수정_200() throws Exception {
-        when(documentService.updateDocument(any(), any(), any(), any())).thenReturn(new DocumentUpdateResponse(
-                DOCUMENT_ID,
-                DocumentCategory.RETROSPECTIVE,
-                "7월 회고",
-                "회고 내용",
-                10L,
-                LocalDateTime.parse("2026-07-20T10:00:00"),
-                LocalDateTime.parse("2026-07-25T15:30:00")
-        ));
+        when(documentService.updateDocument(any(), any(), any(), any())).thenReturn(updatedDocument());
 
         mockMvc.perform(put(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -183,5 +175,19 @@ class DocumentControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    private DocumentResult updatedDocument() {
+        return new DocumentResult(
+                DOCUMENT_ID,
+                1L,
+                DocumentCategory.RETROSPECTIVE,
+                "7월 회고",
+                "회고 내용",
+                10L,
+                null,
+                LocalDateTime.parse("2026-07-20T10:00:00"),
+                LocalDateTime.parse("2026-07-25T15:30:00")
+        );
     }
 }
