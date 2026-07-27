@@ -12,6 +12,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+
+# 배포 경로(/dev 등)를 빌드 시점에 고정한다 — Next 의 basePath 는 런타임에 못 바꾼다.
+ARG NEXT_PUBLIC_BASE_PATH=
+ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 RUN pnpm run build
 
 EXPOSE 3000
