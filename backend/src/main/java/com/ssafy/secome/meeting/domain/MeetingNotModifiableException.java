@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.domain;
 
-public class MeetingNotModifiableException extends IllegalStateException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class MeetingNotModifiableException extends BusinessException {
 
     public MeetingNotModifiableException() {
-        super("예약 상태의 회의만 변경할 수 있습니다.");
+        super(ErrorCode.MEETING_010);
     }
 }

@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.application;
 
-public class MeetingNotOpenException extends RuntimeException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class MeetingNotOpenException extends BusinessException {
 
     public MeetingNotOpenException() {
-        super("아직 입장할 수 있는 시간이 아닙니다.");
+        super(ErrorCode.MEETING_011);
     }
 }
