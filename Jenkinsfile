@@ -1,6 +1,7 @@
 // secome CI/CD 파이프라인.
-// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서, 배포는 main 에서만 돈다.
-// 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
+// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서 돈다.
+// 배포는 main 은 prod 스택, develop 은 dev 스택(/dev 경로)으로 각각 분리해서 나간다.
+// 배포 상세는 docker-compose.prod.yml / docker-compose.dev.yml 과 infra/jenkins/README.md 참고.
 pipeline {
     agent any
 
@@ -105,6 +106,45 @@ pipeline {
             }
             post {
                 always { sh 'rm -f .env' }
+            }
+        }
+
+        stage('Deploy Dev') {
+            // develop 은 완전히 분리된 dev 스택(secome-dev)으로 배포한다 - project name,
+            // 컨테이너 이름, 포트가 prod 와 달라서 같은 EC2 안에서 서로 안 건드린다.
+            when { branch 'develop' }
+            steps {
+                withCredentials([file(credentialsId: 'secome-dev-env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp "$ENV_FILE" .env.dev
+                        docker compose -p secome-dev -f docker-compose.dev.yml --env-file .env.dev up -d --build --remove-orphans
+                    '''
+                }
+
+                sh '''
+                    for i in $(seq 1 30); do
+                        api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api-dev 2>/dev/null || echo none)
+                        web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web-dev 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                            echo "배포 성공"; exit 0
+                        fi
+                        if [ "$api_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-api-dev; exit 1
+                        fi
+                        if [ "$web_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-web-dev; exit 1
+                        fi
+                        sleep 5
+                    done
+                    echo "타임아웃 — 앱이 healthy 가 되지 않았다"
+                    docker logs --tail 80 secome-api-dev
+                    docker logs --tail 80 secome-web-dev
+                    exit 1
+                '''
+            }
+            post {
+                always { sh 'rm -f .env.dev' }
             }
         }
     }
