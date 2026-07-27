@@ -1,7 +1,24 @@
+export class ApiError extends Error {
+  timestamp?: string;
+  status?: number;
+  code?: string;
+  path?: string;
+
+  constructor(errorData: any, fallbackStatus?: number) {
+    super(errorData?.message || 'API request failed');
+    this.name = 'ApiError';
+    this.code = errorData?.code;
+    this.status = errorData?.status ?? fallbackStatus;
+    this.timestamp = errorData?.timestamp;
+    this.path = errorData?.path;
+  }
+}
+
 export const fetchApi = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-  const token = typeof document !== 'undefined'
-    ? document.cookie.split('accessToken=')[1]?.split(';')[0]
-    : null;
+  const token =
+    typeof document !== 'undefined'
+      ? document.cookie.split('accessToken=')[1]?.split(';')[0]
+      : null;
 
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type')) {
@@ -19,7 +36,7 @@ export const fetchApi = async <T>(url: string, options: RequestInit = {}): Promi
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || 'API request failed');
+    throw new ApiError(errorData || {}, response.status);
   }
 
   // Handle empty responses
@@ -33,8 +50,12 @@ export const fetchApi = async <T>(url: string, options: RequestInit = {}): Promi
 
 export const api = {
   get: <T>(url: string, options?: RequestInit) => fetchApi<T>(url, { ...options, method: 'GET' }),
-  post: <T>(url: string, body?: any, options?: RequestInit) => fetchApi<T>(url, { ...options, method: 'POST', body: JSON.stringify(body) }),
-  put: <T>(url: string, body?: any, options?: RequestInit) => fetchApi<T>(url, { ...options, method: 'PUT', body: JSON.stringify(body) }),
-  patch: <T>(url: string, body?: any, options?: RequestInit) => fetchApi<T>(url, { ...options, method: 'PATCH', body: JSON.stringify(body) }),
-  delete: <T>(url: string, options?: RequestInit) => fetchApi<T>(url, { ...options, method: 'DELETE' }),
+  post: <T>(url: string, body?: any, options?: RequestInit) =>
+    fetchApi<T>(url, { ...options, method: 'POST', body: JSON.stringify(body) }),
+  put: <T>(url: string, body?: any, options?: RequestInit) =>
+    fetchApi<T>(url, { ...options, method: 'PUT', body: JSON.stringify(body) }),
+  patch: <T>(url: string, body?: any, options?: RequestInit) =>
+    fetchApi<T>(url, { ...options, method: 'PATCH', body: JSON.stringify(body) }),
+  delete: <T>(url: string, options?: RequestInit) =>
+    fetchApi<T>(url, { ...options, method: 'DELETE' }),
 };
