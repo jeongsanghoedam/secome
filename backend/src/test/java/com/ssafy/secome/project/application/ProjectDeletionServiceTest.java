@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.project.domain.ProjectInterviewAnswerRepository;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -26,13 +27,16 @@ class ProjectDeletionServiceTest {
     private ProjectMemberRepository projectMemberRepository;
 
     @Mock
+    private ProjectInterviewAnswerRepository projectInterviewAnswerRepository;
+
+    @Mock
     private ProjectMemberService projectMemberService;
 
     @InjectMocks
     private ProjectDeletionService projectDeletionService;
 
     @Test
-    @DisplayName("리더가 삭제하면 멤버십과 프로젝트가 함께 삭제된다")
+    @DisplayName("리더가 삭제하면 멤버십, 인터뷰 답변, 프로젝트가 함께 삭제된다")
     void 프로젝트_삭제_성공() {
         given(projectRepository.existsById(1L)).willReturn(true);
 
@@ -40,6 +44,7 @@ class ProjectDeletionServiceTest {
 
         verify(projectMemberService).requireLeader(1L, 10L);
         verify(projectMemberRepository).deleteAllByProjectId(1L);
+        verify(projectInterviewAnswerRepository).deleteAllByProjectId(1L);
         verify(projectRepository).deleteById(1L);
     }
 
@@ -52,6 +57,7 @@ class ProjectDeletionServiceTest {
                 .isInstanceOf(NotFoundException.class);
 
         verify(projectMemberRepository, never()).deleteAllByProjectId(999L);
+        verify(projectInterviewAnswerRepository, never()).deleteAllByProjectId(999L);
         verify(projectRepository, never()).deleteById(999L);
     }
 
@@ -66,6 +72,7 @@ class ProjectDeletionServiceTest {
                 .isInstanceOf(NotProjectLeaderException.class);
 
         verify(projectMemberRepository, never()).deleteAllByProjectId(1L);
+        verify(projectInterviewAnswerRepository, never()).deleteAllByProjectId(1L);
         verify(projectRepository, never()).deleteById(1L);
     }
 }
