@@ -74,4 +74,4 @@
 | [0005](0005-meeting-end-consistency.md) | 회의 종료(`/end`)의 DB·LiveKit 정합성 처리 | Proposed |
 | [0006](0006-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
 | [0007](0007-flyway-schema-migration.md) | 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시 | Accepted |
-| [0008](0008-exception-boundary-and-ceiling.md) | 예외 전략: 경계에서 변환하고, 레이어마다 상한을 둔다 | Proposed |
+| [0010](0010-exception-boundary-and-ceiling.md) | 예외 전략: 경계에서 변환하고, 레이어마다 상한을 둔다 | Proposed |

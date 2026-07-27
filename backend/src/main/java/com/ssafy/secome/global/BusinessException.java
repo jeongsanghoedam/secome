@@ -7,7 +7,7 @@ import lombok.Getter;
  * {@link GlobalExceptionHandler} 는 타입을 알 필요가 없다.
  *
  * <p>이 타입이 아닌 예외가 핸들러에 도달했다면 경계 어딘가에서 변환이 빠진 것이다 — 버그다.
- * 자세한 규칙은 {@code docs/adr/0008-exception-boundary-and-ceiling.md} 참고.
+ * 자세한 규칙은 {@code docs/adr/0010-exception-boundary-and-ceiling.md} 참고.
  */
 @Getter
 public abstract class BusinessException extends RuntimeException {
