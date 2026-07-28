@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.document.domain.DocumentTreeNode;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentServiceTest {
@@ -163,10 +163,10 @@ class DocumentServiceTest {
         UUID otherRootId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
         given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
-        given(documentRepository.findByProjectIdOrderByCreatedAtAsc(PROJECT_ID)).willReturn(List.of(
-                document(rootId, "요구사항 명세서", null),
-                document(childId, "회원 기능 명세", rootId),
-                document(otherRootId, "API 명세서", null)
+        given(documentRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
+                new DocumentTreeNode(rootId, "요구사항 명세서", null),
+                new DocumentTreeNode(childId, "회원 기능 명세", rootId),
+                new DocumentTreeNode(otherRootId, "API 명세서", null)
         ));
 
         List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
@@ -183,27 +183,14 @@ class DocumentServiceTest {
         UUID orphanId = UUID.fromString("dddddddd-0000-0000-0000-000000000000");
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
         given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
-        given(documentRepository.findByProjectIdOrderByCreatedAtAsc(PROJECT_ID)).willReturn(List.of(
-                document(orphanId, "부모가 사라진 문서", DOCUMENT_ID)
+        given(documentRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
+                new DocumentTreeNode(orphanId, "부모가 사라진 문서", DOCUMENT_ID)
         ));
 
         List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
 
         assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(orphanId);
         assertThat(tree.get(0).parentId()).isEqualTo(DOCUMENT_ID);
-    }
-
-    private Document document(UUID id, String title, UUID parentId) {
-        Document document = Document.builder()
-                .projectId(PROJECT_ID)
-                .category(DocumentCategory.PLANNING)
-                .title(title)
-                .content("내용")
-                .authorId(AUTHOR_ID)
-                .parentId(parentId)
-                .build();
-        ReflectionTestUtils.setField(document, "id", id);
-        return document;
     }
 
     private Document document() {

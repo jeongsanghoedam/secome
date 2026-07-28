@@ -58,7 +58,7 @@ public class DocumentService {
         validateProjectExists(projectId);
         validateProjectMember(projectId, memberId);
 
-        return DocumentTreeResult.treeOf(documentRepository.findByProjectIdOrderByCreatedAtAsc(projectId));
+        return DocumentTreeResult.treeOf(documentRepository.findTreeNodesByProjectId(projectId));
     }
 
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
