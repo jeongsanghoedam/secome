@@ -30,7 +30,7 @@ import retrofit2.Call;
 import retrofit2.Response;
 
 @ExtendWith(MockitoExtension.class)
-class ParticipantStatusServiceTest {
+class ConnectedMemberServiceTest {
 
     @Mock
     private MeetingRepository meetingRepository;
@@ -44,11 +44,11 @@ class ParticipantStatusServiceTest {
     @Mock
     private RoomServiceClient roomServiceClient;
 
-    private ParticipantStatusService participantStatusService;
+    private ConnectedMemberService connectedMemberService;
 
     @BeforeEach
     void setUp() {
-        participantStatusService = new ParticipantStatusService(
+        connectedMemberService = new ConnectedMemberService(
                 meetingRepository, meetingParticipantRepository, projectMembershipReader, roomServiceClient);
     }
 
@@ -92,7 +92,7 @@ class ParticipantStatusServiceTest {
     void 회의_없음() {
         when(meetingRepository.findById(1L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> participantStatusService.list(1L, 1L))
+        assertThatThrownBy(() -> connectedMemberService.list(1L, 1L))
                 .isInstanceOf(MeetingNotFoundException.class);
     }
 
@@ -102,7 +102,7 @@ class ParticipantStatusServiceTest {
         when(meetingRepository.findById(1L)).thenReturn(Optional.of(meeting(1L, 10L)));
         when(projectMembershipReader.isMember(10L, 999L)).thenReturn(false);
 
-        assertThatThrownBy(() -> participantStatusService.list(1L, 999L))
+        assertThatThrownBy(() -> connectedMemberService.list(1L, 999L))
                 .isInstanceOf(NotProjectMemberException.class);
     }
 
@@ -113,7 +113,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).isEmpty();
     }
@@ -125,7 +125,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(notFound());
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).isEmpty();
     }
@@ -147,10 +147,10 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).hasSize(1);
-        ParticipantStatus status = result.get(0);
+        ConnectedMember status = result.get(0);
         assertThat(status.participantId()).isEqualTo(101L);
         assertThat(status.userId()).isEqualTo(5L);
         assertThat(status.role()).isEqualTo(ParticipantRole.HOST);
@@ -174,7 +174,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result.get(0).camEnabled()).isFalse();
     }
@@ -194,7 +194,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result.get(0).micEnabled()).isFalse();
     }
@@ -214,7 +214,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result.get(0).camEnabled()).isTrue();
     }
@@ -233,7 +233,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).role()).isEqualTo(ParticipantRole.PARTICIPANT);
@@ -251,7 +251,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).isEmpty();
     }
@@ -269,7 +269,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).isEmpty();
     }
@@ -290,7 +290,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).participantId()).isEqualTo(201L);
@@ -312,7 +312,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        List<ParticipantStatus> result = participantStatusService.list(1L, 1L);
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).participantId()).isEqualTo(201L);
@@ -325,7 +325,7 @@ class ParticipantStatusServiceTest {
         Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(serverError());
         when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        assertThatThrownBy(() -> participantStatusService.list(1L, 1L))
+        assertThatThrownBy(() -> connectedMemberService.list(1L, 1L))
                 .isInstanceOf(LiveKitCommunicationException.class);
     }
 }
