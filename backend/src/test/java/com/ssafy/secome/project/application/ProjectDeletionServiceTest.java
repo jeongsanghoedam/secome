@@ -6,7 +6,6 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.domain.ProjectInterviewAnswerRepository;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -49,12 +48,12 @@ class ProjectDeletionServiceTest {
     }
 
     @Test
-    @DisplayName("존재하지 않는 프로젝트면 NotFoundException")
+    @DisplayName("존재하지 않는 프로젝트면 ProjectNotFoundException")
     void 프로젝트_삭제_존재하지_않음() {
         given(projectRepository.existsById(999L)).willReturn(false);
 
         assertThatThrownBy(() -> projectDeletionService.deleteProject(999L, 10L))
-                .isInstanceOf(NotFoundException.class);
+                .isInstanceOf(ProjectNotFoundException.class);
 
         verify(projectMemberRepository, never()).deleteAllByProjectId(999L);
         verify(projectInterviewAnswerRepository, never()).deleteAllByProjectId(999L);

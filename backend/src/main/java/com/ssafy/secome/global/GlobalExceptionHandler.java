@@ -14,6 +14,7 @@ import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
+import com.ssafy.secome.project.application.ProjectNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -185,6 +186,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request
     ) {
         return build(ErrorCode.PROJECT_005, request);
+    }
+
+    @ExceptionHandler(ProjectNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleProjectNotFound(
+            ProjectNotFoundException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_006, request);
     }
 
     @ExceptionHandler(DocumentNotFoundException.class)
