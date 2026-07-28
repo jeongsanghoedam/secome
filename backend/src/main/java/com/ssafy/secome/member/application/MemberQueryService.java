@@ -6,6 +6,7 @@ import com.ssafy.secome.meeting.application.MemberReader;
 import com.ssafy.secome.member.domain.Member;
 import com.ssafy.secome.member.domain.MemberRepository;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,14 @@ public class MemberQueryService implements MemberReader {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new NotFoundException("존재하지 않는 멤버입니다: " + memberId));
         return MemberResult.from(member);
+    }
+
+    // 목록 화면처럼 여러 명의 프로필이 한 번에 필요할 때. 건건이 getMember 를 부르면 N 번 조회된다
+    @Transactional(readOnly = true)
+    public List<MemberResult> getMembers(Collection<Long> memberIds) {
+        return memberRepository.findAllById(memberIds).stream()
+                .map(MemberResult::from)
+                .toList();
     }
 
     @Override
