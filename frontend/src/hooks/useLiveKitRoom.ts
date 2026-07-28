@@ -1,33 +1,41 @@
 import { Room, RoomEvent, LocalParticipant, RemoteParticipant } from 'livekit-client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 
-import { API_BASE_PATH } from '@/lib/api';
+import { MeetingRole } from '@/hooks/useMeetings';
+import { api } from '@/lib/api';
 
-interface JoinInfo {
+export interface JoinInfo {
+  meetingId: number;
   livekitUrl: string;
   accessToken: string;
-  role: string;
+  role: MeetingRole;
 }
 
-export function useLiveKitRoom(meetingId: string) {
+interface UseLiveKitRoomOptions {
+  initialMic?: boolean;
+  initialCam?: boolean;
+  onDisconnected?: () => void;
+}
+
+export function useLiveKitRoom(
+  meetingId: string,
+  { initialMic = true, initialCam = false, onDisconnected }: UseLiveKitRoomOptions = {},
+) {
   const roomRef = useRef<Room | null>(null);
   const [joinInfo, setJoinInfo] = useState<JoinInfo | null>(null);
   const [participants, setParticipants] = useState<(LocalParticipant | RemoteParticipant)[]>([]);
-  const [isMicOn, setIsMicOn] = useState(true);
+  const [isMicOn, setIsMicOn] = useState(initialMic);
+  const [isCamOn, setIsCamOn] = useState(initialCam);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
 
-  // 입장 API 호출 → Room 연결
   useEffect(() => {
     let cancelled = false;
-    const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
 
-    fetch(`${API_BASE_PATH}/api/meetings/${meetingId}/join`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => r.json())
-      .then(async (info: JoinInfo) => {
+    api
+      .post<JoinInfo>(`/api/meetings/${meetingId}/join`)
+      .then(async (info) => {
         if (cancelled) return;
         setJoinInfo(info);
 
@@ -43,17 +51,34 @@ export function useLiveKitRoom(meetingId: string) {
           .on(RoomEvent.ParticipantDisconnected, updateParticipants)
           .on(RoomEvent.TrackSubscribed, updateParticipants)
           .on(RoomEvent.TrackUnsubscribed, updateParticipants)
+          .on(RoomEvent.LocalTrackPublished, updateParticipants)
+          .on(RoomEvent.LocalTrackUnpublished, updateParticipants)
           .on(RoomEvent.Connected, () => {
             setConnected(true);
             updateParticipants();
           })
-          .on(RoomEvent.Disconnected, () => setConnected(false));
+          .on(RoomEvent.Disconnected, () => {
+            setConnected(false);
+            if (!cancelled) onDisconnected?.();
+          });
 
         try {
           await room.connect(info.livekitUrl, info.accessToken);
-          await room.localParticipant.setMicrophoneEnabled(true);
-        } catch (e) {
+        } catch {
           setError('회의 연결에 실패했습니다.');
+          return;
+        }
+
+        // 장치 활성화 실패(권한 거부 등)는 회의 진행을 막지 않는다 — 상태만 실제와 맞춘다
+        try {
+          await room.localParticipant.setMicrophoneEnabled(initialMic);
+        } catch {
+          setIsMicOn(false);
+        }
+        try {
+          await room.localParticipant.setCameraEnabled(initialCam);
+        } catch {
+          setIsCamOn(false);
         }
       })
       .catch(() => setError('회의 입장 API 호출 실패'));
@@ -62,19 +87,71 @@ export function useLiveKitRoom(meetingId: string) {
       cancelled = true;
       roomRef.current?.disconnect();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meetingId]);
 
-  const toggleMic = () => {
+  const toggleMic = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
     const next = !isMicOn;
-    room.localParticipant.setMicrophoneEnabled(next);
-    setIsMicOn(next);
-  };
+    try {
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setIsMicOn(next);
+    } catch {
+      // 권한 거부 등으로 실패하면 상태를 바꾸지 않는다
+    }
+  }, [isMicOn]);
 
-  const leave = () => {
+  const toggleCamera = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    const next = !isCamOn;
+    try {
+      await room.localParticipant.setCameraEnabled(next);
+      setIsCamOn(next);
+    } catch {
+      // 권한 거부 등으로 실패하면 상태를 바꾸지 않는다
+    }
+  }, [isCamOn]);
+
+  const toggleScreenShare = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    if (isScreenSharing) {
+      await room.localParticipant.setScreenShareEnabled(false);
+      setIsScreenSharing(false);
+    } else {
+      try {
+        await room.localParticipant.setScreenShareEnabled(true);
+        setIsScreenSharing(true);
+      } catch {
+        setIsScreenSharing(false);
+      }
+    }
+  }, [isScreenSharing]);
+
+  const leave = useCallback(() => {
     roomRef.current?.disconnect();
-  };
+  }, []);
 
-  return { connected, participants, isMicOn, toggleMic, leave, error, joinInfo };
+  const endMeeting = useCallback(async () => {
+    await api.post(`/api/meetings/${meetingId}/end`);
+    roomRef.current?.disconnect();
+  }, [meetingId]);
+
+  return {
+    connected,
+    participants,
+    isMicOn,
+    isCamOn,
+    isScreenSharing,
+    toggleMic,
+    toggleCamera,
+    toggleScreenShare,
+    leave,
+    endMeeting,
+    error,
+    joinInfo,
+    role: joinInfo?.role ?? null,
+  };
 }

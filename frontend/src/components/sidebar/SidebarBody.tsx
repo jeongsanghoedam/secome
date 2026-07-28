@@ -1,41 +1,18 @@
 'use client';
 
-import { ChartPie, FileText, Megaphone, MessageCircle, Volume2 } from 'lucide-react';
+import { ChartPie, FileText, Megaphone, MessageCircle, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
 
-import { API_BASE_PATH } from '@/lib/api';
+import { useMeetings } from '@/hooks/useMeetings';
 
 import SidebarGroup from './SidebarGroup';
 import SidebarItem from './SidebarItem';
 
-interface Meeting {
-  id: number;
-  title: string;
-}
-
 export default function SidebarBody() {
   const pathname = usePathname();
   const projectId = pathname.match(/\/projects\/(\d+)/)?.[1];
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    const token = document.cookie.split('accessToken=')[1]?.split(';')[0];
-    
-    fetch(`${API_BASE_PATH}/api/projects/${projectId}/meetings`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setMeetings(data);
-        } else {
-          setMeetings([]);
-        }
-      })
-      .catch(() => setMeetings([]));
-  }, [projectId]);
+  const { data: meetings = [] } = useMeetings(projectId);
 
   return (
     <div className="flex-1 flex flex-col gap-2 overflow-y-auto px-2 py-3 custom-scrollbar">
@@ -57,10 +34,10 @@ export default function SidebarBody() {
           meetings.map((m) => (
             <SidebarItem
               key={m.id}
-              icon={Volume2}
+              icon={Video}
               label={m.title}
               isSubItem
-              href={`/meetings/${m.id}`}
+              href={projectId ? `/projects/${projectId}/meetings/${m.id}/entry` : undefined}
             />
           ))
         )}

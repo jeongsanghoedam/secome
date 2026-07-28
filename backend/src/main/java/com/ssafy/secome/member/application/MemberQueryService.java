@@ -1,6 +1,7 @@
 package com.ssafy.secome.member.application;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.meeting.application.MemberProfile;
 import com.ssafy.secome.meeting.application.MemberReader;
 import com.ssafy.secome.member.domain.Member;
 import com.ssafy.secome.member.domain.MemberRepository;
@@ -29,5 +30,13 @@ public class MemberQueryService implements MemberReader {
         return memberRepository.findAllById(memberIds).stream()
                 .filter(member -> member.getName() != null)
                 .collect(Collectors.toMap(Member::getId, Member::getName));
+    }
+
+    @Override
+    public Map<Long, MemberProfile> profilesOf(Collection<Long> memberIds) {
+        return memberRepository.findAllById(memberIds).stream()
+                .collect(Collectors.toMap(
+                        Member::getId,
+                        m -> new MemberProfile(m.getId(), m.getName(), m.getEmail(), m.getProfileImageUrl())));
     }
 }

@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -55,6 +56,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectUpdateService projectUpdateService;
+
+    @MockitoBean
+    private MemberQueryService memberQueryService;
 
     @Test
     @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
