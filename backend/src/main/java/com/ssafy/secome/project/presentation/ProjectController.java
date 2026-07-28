@@ -10,9 +10,11 @@ import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectMemberSummary;
 import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectRole;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,6 +40,7 @@ public class ProjectController {
     private final ProjectMemberService projectMemberService;
     private final ProjectMemberQueryService projectMemberQueryService;
     private final ProjectDeletionService projectDeletionService;
+    private final ProjectUpdateService projectUpdateService;
     private final MemberQueryService memberQueryService;
 
     @PostMapping
@@ -45,7 +49,7 @@ public class ProjectController {
             @Valid @RequestBody CreateProjectRequest request
     ) {
         Project project = projectCreationService.createProject(request.toCommand(memberId));
-        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectResponse.from(project));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectResponse.from(project, ProjectRole.LEADER));
     }
 
     // 내 프로젝트 목록 조회
@@ -62,6 +66,17 @@ public class ProjectController {
             @PathVariable Long projectId
     ) {
         return ResponseEntity.ok(projectQueryService.getProjectDetail(projectId));
+    }
+
+    // 프로젝트 정보 수정 (리더만 가능)
+    @PatchMapping("/{projectId}")
+    public ResponseEntity<ProjectResponse> updateProject(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @Valid @RequestBody UpdateProjectRequest request
+    ) {
+        Project project = projectUpdateService.updateProject(request.toCommand(projectId, requesterId));
+        return ResponseEntity.ok(ProjectResponse.from(project, ProjectRole.LEADER));
     }
 
     // 프로젝트원 추가 (리더만 가능, 최대 10명)
