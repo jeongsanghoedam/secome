@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
+
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -16,6 +18,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import livekit.LivekitModels;
 import okhttp3.MediaType;
 import okhttp3.ResponseBody;
@@ -44,12 +47,16 @@ class ConnectedMemberServiceTest {
     @Mock
     private RoomServiceClient roomServiceClient;
 
+    @Mock
+    private MemberReader memberReader;
+
     private ConnectedMemberService connectedMemberService;
 
     @BeforeEach
     void setUp() {
         connectedMemberService = new ConnectedMemberService(
-                meetingRepository, meetingParticipantRepository, projectMembershipReader, roomServiceClient);
+                meetingRepository, meetingParticipantRepository, projectMembershipReader, roomServiceClient,
+                memberReader);
     }
 
     private Meeting meeting(Long meetingId, Long projectId) {
@@ -152,11 +159,59 @@ class ConnectedMemberServiceTest {
         assertThat(result).hasSize(1);
         ConnectedMember status = result.get(0);
         assertThat(status.participantId()).isEqualTo(101L);
-        assertThat(status.userId()).isEqualTo(5L);
+        assertThat(status.memberId()).isEqualTo(5L);
         assertThat(status.role()).isEqualTo(ParticipantRole.HOST);
         assertThat(status.micEnabled()).isTrue();
         assertThat(status.camEnabled()).isFalse();
         assertThat(status.connectedAt()).isEqualTo(Instant.ofEpochMilli(1_753_000_000_000L));
+    }
+
+    @Test
+    @DisplayName("회원 프로필을 찾으면 name/email/profileImageUrl이 채워진다")
+    void 프로필_있으면_채워짐() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        MeetingParticipant invited = MeetingParticipant.host(1L, 5L);
+        ReflectionTestUtils.setField(invited, "id", 101L);
+        when(meetingParticipantRepository.findByMeetingId(1L)).thenReturn(List.of(invited));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+        when(memberReader.profilesOf(Set.of(5L)))
+                .thenReturn(Map.of(5L, new MemberProfile(5L, "재은", "jaeeun@example.com", "https://img/5.png")));
+
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        ConnectedMember status = result.get(0);
+        assertThat(status.name()).isEqualTo("재은");
+        assertThat(status.email()).isEqualTo("jaeeun@example.com");
+        assertThat(status.profileImageUrl()).isEqualTo("https://img/5.png");
+    }
+
+    @Test
+    @DisplayName("회원 프로필을 못 찾으면(탈퇴 등) name/email/profileImageUrl은 null이고 예외를 던지지 않는다")
+    void 프로필_없으면_null로_채워짐() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo p = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(p)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+        when(memberReader.profilesOf(Set.of(5L))).thenReturn(Map.of());
+
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        ConnectedMember status = result.get(0);
+        assertThat(status.name()).isNull();
+        assertThat(status.email()).isNull();
+        assertThat(status.profileImageUrl()).isNull();
     }
 
     @Test

@@ -7,15 +7,17 @@ import java.util.List;
 public record ConnectedMembersResponse(List<ConnectedMemberView> connectedMembers) {
 
     public record ConnectedMemberView(
-            Long participantId, Long userId, String role,
-            boolean micEnabled, boolean camEnabled, Instant connectedAt) {
+            Long participantId, Long memberId, String role,
+            boolean micEnabled, boolean camEnabled, Instant connectedAt,
+            String name, String email, String profileUrl) {
     }
 
     public static ConnectedMembersResponse from(List<ConnectedMember> results) {
         return new ConnectedMembersResponse(results.stream()
                 .map(r -> new ConnectedMemberView(
-                        r.participantId(), r.userId(), r.role().name(),
-                        r.micEnabled(), r.camEnabled(), r.connectedAt()))
+                        r.participantId(), r.memberId(), r.role().name(),
+                        r.micEnabled(), r.camEnabled(), r.connectedAt(),
+                        r.name(), r.email(), r.profileImageUrl()))
                 .toList());
     }
 }

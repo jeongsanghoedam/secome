@@ -1,6 +1,5 @@
 package com.ssafy.secome.project.application;
 
-import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.domain.ProjectInterviewAnswerRepository;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -21,7 +20,7 @@ public class ProjectDeletionService {
     @Transactional
     public void deleteProject(Long projectId, Long requesterId) {
         if (!projectRepository.existsById(projectId)) {
-            throw new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId);
+            throw new ProjectNotFoundException(projectId);
         }
         projectMemberService.requireLeader(projectId, requesterId);
 

@@ -1,5 +1,6 @@
 package com.ssafy.secome.meeting.presentation;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -14,6 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.HostTransferResult;
 import com.ssafy.secome.meeting.application.HostTransferService;
+import com.ssafy.secome.meeting.application.MeetingDetailResult;
+import com.ssafy.secome.meeting.application.MeetingDetailService;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingFullException;
@@ -22,6 +25,7 @@ import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
+import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
 import com.ssafy.secome.meeting.application.ConnectedMember;
@@ -60,6 +64,9 @@ class MeetingControllerTest {
 
     @MockitoBean
     private HostTransferService hostTransferService;
+
+    @MockitoBean
+    private MeetingDetailService meetingDetailService;
 
     @Test
     @DisplayName("정상 요청이면 201 과 회의 정보(호스트/참가자)를 반환한다")
@@ -213,17 +220,36 @@ class MeetingControllerTest {
     @DisplayName("정상 조회면 200과 참가자 목록을 반환한다")
     void 참가자_조회_200() throws Exception {
         ConnectedMember status = new ConnectedMember(
-                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"));
+                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"),
+                "재은", "jaeeun@example.com", "https://img/5.png");
         when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
 
         mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.connectedMembers[0].participantId").value(101))
-                .andExpect(jsonPath("$.connectedMembers[0].userId").value(5))
+                .andExpect(jsonPath("$.connectedMembers[0].memberId").value(5))
                 .andExpect(jsonPath("$.connectedMembers[0].role").value("HOST"))
                 .andExpect(jsonPath("$.connectedMembers[0].micEnabled").value(true))
                 .andExpect(jsonPath("$.connectedMembers[0].camEnabled").value(false))
-                .andExpect(jsonPath("$.connectedMembers[0].connectedAt").value("2026-07-19T14:00:00Z"));
+                .andExpect(jsonPath("$.connectedMembers[0].connectedAt").value("2026-07-19T14:00:00Z"))
+                .andExpect(jsonPath("$.connectedMembers[0].name").value("재은"))
+                .andExpect(jsonPath("$.connectedMembers[0].email").value("jaeeun@example.com"))
+                .andExpect(jsonPath("$.connectedMembers[0].profileUrl").value("https://img/5.png"));
+    }
+
+    @Test
+    @DisplayName("프로필을 못 찾은 접속자는 name/email/profileUrl이 null로 응답된다")
+    void 참가자_조회_프로필_없음_null() throws Exception {
+        ConnectedMember status = new ConnectedMember(
+                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"),
+                null, null, null);
+        when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
+
+        mockMvc.perform(get("/meetings/1/connected-members"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectedMembers[0].name").doesNotExist())
+                .andExpect(jsonPath("$.connectedMembers[0].email").doesNotExist())
+                .andExpect(jsonPath("$.connectedMembers[0].profileUrl").doesNotExist());
     }
 
     @Test
@@ -319,5 +345,51 @@ class MeetingControllerTest {
                         .content("{ \"role\": \"HOST\" }"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_001"));
+    }
+
+    @Test
+    @DisplayName("정상 조회면 200과 회의 상세 정보(상태/참가자)를 반환한다")
+    void 상세_조회_200() throws Exception {
+        MeetingDetailResult result = new MeetingDetailResult(
+                1L, 10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"), "SCHEDULED", null,
+                1L, "김균호",
+                List.of(new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST)));
+        when(meetingDetailService.getDetail(eq(1L), nullable(Long.class))).thenReturn(result);
+
+        mockMvc.perform(get("/meetings/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.projectId").value(10))
+                .andExpect(jsonPath("$.title").value("킥오프"))
+                .andExpect(jsonPath("$.startAt").value("2026-07-21T14:00:00Z"))
+                .andExpect(jsonPath("$.status").value("SCHEDULED"))
+                .andExpect(jsonPath("$.endedAt").value(nullValue()))
+                .andExpect(jsonPath("$.hostId").value(1))
+                .andExpect(jsonPath("$.hostName").value("김균호"))
+                .andExpect(jsonPath("$.participants[0].memberId").value(1))
+                .andExpect(jsonPath("$.participants[0].name").value("김균호"))
+                .andExpect(jsonPath("$.participants[0].role").value("HOST"));
+    }
+
+    @Test
+    @DisplayName("회의가 없으면 404 MEETING_001로 응답한다")
+    void 상세_조회_회의없음_404() throws Exception {
+        when(meetingDetailService.getDetail(eq(1L), nullable(Long.class)))
+                .thenThrow(new MeetingNotFoundException());
+
+        mockMvc.perform(get("/meetings/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEETING_001"));
+    }
+
+    @Test
+    @DisplayName("요청자가 참가자가 아니면 403 MEETING_005로 응답한다")
+    void 상세_조회_참가자아님_403() throws Exception {
+        when(meetingDetailService.getDetail(eq(1L), nullable(Long.class)))
+                .thenThrow(new NotMeetingParticipantException(999L));
+
+        mockMvc.perform(get("/meetings/1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEETING_005"));
     }
 }

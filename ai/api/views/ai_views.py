@@ -1,8 +1,10 @@
 from fastapi import APIRouter
 from schemas.ai_schemas import (
     ChatCompletionRequest, ChatCompletionResponse,
-    PreMeetingGenerateRequest, SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
+    SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
     SessionSummaryRequest, TemplateRecommendRequest, MeetingFinalizeRequest,
+    DocumentTemplateRecommendRequest, DocumentTemplateRecommendResponse,
+    DocumentGenerateRequest, DocumentGenerateResponse,
 )
 from services.ai_service import ai_service
 
@@ -25,12 +27,6 @@ async def generate_chat_completions(req: ChatCompletionRequest):
 # 회의 비서 엔드포인트
 #   - 즉시 요약(section-summary)은 gpt-4.1-nano, 나머지 요약/생성은 gpt-5
 # ---------------------------------------------------------
-
-@router.post("/ai/meetings/pre-generate")
-async def generate_pre_meeting_notes_endpoint(req: PreMeetingGenerateRequest):
-    """사전 회의록(Pre-meeting minutes) 생성 (gpt-5)"""
-    return await ai_service.generate_pre_meeting_notes(data=req)
-
 
 @router.post("/ai/meetings/section-summary")
 async def generate_section_summary_endpoint(req: SectionSummaryRequest):
@@ -70,3 +66,19 @@ async def recommend_meeting_template_endpoint(req: TemplateRecommendRequest):
 async def finalize_meeting_endpoint(req: MeetingFinalizeRequest):
     """회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 생성 후 반환 (저장은 백엔드가 담당, gpt-5)"""
     return await ai_service.finalize_meeting(req)
+
+
+# ---------------------------------------------------------
+# 프로젝트 서류 엔드포인트 (회의 정보 없이 프로젝트 정보만 받는다)
+# ---------------------------------------------------------
+
+@router.post("/ai/documents/template-recommend", response_model=DocumentTemplateRecommendResponse)
+async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRequest):
+    """프로젝트 생성 시: 이름/설명/유형/팀 규모 기반 맞춤형 문서 템플릿 추천 (gpt-5)"""
+    return await ai_service.recommend_document_templates(req)
+
+
+@router.post("/ai/documents/generate", response_model=DocumentGenerateResponse)
+async def generate_document_endpoint(req: DocumentGenerateRequest):
+    """서류 한 건 생성 (gpt-5). 여러 건은 백엔드가 이 API 를 병렬로 호출한다."""
+    return await ai_service.generate_document(data=req)
