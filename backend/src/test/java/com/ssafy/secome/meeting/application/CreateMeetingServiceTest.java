@@ -71,7 +71,7 @@ class CreateMeetingServiceTest {
         when(projectMembershipReader.isMember(1L, 1L)).thenReturn(true);
 
         assertThatThrownBy(() -> createMeetingService.create(command(1L, 1L, Set.of(1L))))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(ParticipantRequiredException.class);
     }
 
     @Test

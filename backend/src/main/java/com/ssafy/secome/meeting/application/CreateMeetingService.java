@@ -48,7 +48,7 @@ public class CreateMeetingService {
         participantIds.remove(hostId);
 
         if (participantIds.isEmpty()) {
-            throw new IllegalArgumentException("호스트 외 참가자가 최소 1명 필요합니다.");
+            throw new ParticipantRequiredException();
         }
         participantIds.forEach(participantId -> requireProjectMember(projectId, participantId));
 

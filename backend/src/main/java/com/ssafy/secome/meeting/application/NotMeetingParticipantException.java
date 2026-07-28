@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.application;
 
-public class NotMeetingParticipantException extends RuntimeException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class NotMeetingParticipantException extends BusinessException {
 
     public NotMeetingParticipantException(Long memberId) {
-        super("회원 " + memberId + " 는 해당 회의의 참가자가 아닙니다.");
+        super(ErrorCode.MEETING_005, "회원 " + memberId + " 는 해당 회의의 참가자가 아닙니다.");
     }
 }

@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.domain;
 
-public class MeetingStartTimeInPastException extends IllegalArgumentException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class MeetingStartTimeInPastException extends BusinessException {
 
     public MeetingStartTimeInPastException() {
-        super("회의 시작 시각은 과거일 수 없습니다.");
+        super(ErrorCode.MEETING_009);
     }
 }
