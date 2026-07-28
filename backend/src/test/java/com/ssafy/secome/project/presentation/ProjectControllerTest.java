@@ -17,7 +17,9 @@ import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
+import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectMemberSummary;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectRole;
@@ -47,6 +49,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectMemberService projectMemberService;
+
+    @MockitoBean
+    private ProjectMemberQueryService projectMemberQueryService;
 
     @MockitoBean
     private ProjectDeletionService projectDeletionService;
@@ -139,6 +144,37 @@ class ProjectControllerTest {
                 .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
 
         mockMvc.perform(get("/projects/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 200 과 역할·프로필이 포함된 멤버 목록을 반환한다")
+    void 멤버_목록_조회_200() throws Exception {
+        when(projectMemberQueryService.getMembers(1L)).thenReturn(List.of(
+                new ProjectMemberSummary(1L, "ssafy@ssafy.com", "secome",
+                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER),
+                new ProjectMemberSummary(2L, "team_member@ssafy.com", "ssecome",
+                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER)
+        ));
+
+        mockMvc.perform(get("/projects/1/members"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].memberId").value(1))
+                .andExpect(jsonPath("$[0].email").value("ssafy@ssafy.com"))
+                .andExpect(jsonPath("$[0].name").value("secome"))
+                .andExpect(jsonPath("$[0].profileImageUrl").value("https://example.com/profiles/1.jpg"))
+                .andExpect(jsonPath("$[0].role").value("LEADER"))
+                .andExpect(jsonPath("$[1].role").value("MEMBER"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    void 멤버_목록_조회_프로젝트_없음_404() throws Exception {
+        when(projectMemberQueryService.getMembers(999L))
+                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+
+        mockMvc.perform(get("/projects/999/members"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
     }

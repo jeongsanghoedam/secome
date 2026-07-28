@@ -4,7 +4,9 @@ import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectMemberSummary;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
 import com.ssafy.secome.project.domain.Project;
@@ -31,6 +33,7 @@ public class ProjectController {
     private final ProjectCreationService projectCreationService;
     private final ProjectQueryService projectQueryService;
     private final ProjectMemberService projectMemberService;
+    private final ProjectMemberQueryService projectMemberQueryService;
     private final ProjectDeletionService projectDeletionService;
 
     @PostMapping
@@ -67,6 +70,15 @@ public class ProjectController {
     ) {
         ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
         return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
+    }
+
+    // 프로젝트 멤버 목록 조회 (역할·프로필 포함)
+    @GetMapping("/{projectId}/members")
+    public ResponseEntity<List<ProjectMemberListResponse>> getMembers(
+            @PathVariable Long projectId
+    ) {
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(projectId);
+        return ResponseEntity.ok(members.stream().map(ProjectMemberListResponse::from).toList());
     }
 
     // 프로젝트원 제거 (리더는 남을 내보내기, 본인은 탈퇴만 가능. 리더 자신은 대상 불가)
