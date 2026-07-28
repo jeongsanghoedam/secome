@@ -132,7 +132,7 @@ class CancelMeetingServiceTest {
     }
 
     @Test
-    @DisplayName("저장이 낙관적 락 충돌인데 재조회해도 취소돼 있지 않으면 원래 예외를 그대로 던진다")
+    @DisplayName("저장이 낙관적 락 충돌인데 재조회해도 취소돼 있지 않으면 MeetingCancelConflictException")
     void 저장_충돌_취소_안됨() {
         Long meetingId = 1L;
         Meeting meeting = meeting(meetingId, Instant.now());
@@ -145,6 +145,6 @@ class CancelMeetingServiceTest {
                 MeetingParticipant.host(meetingId, 1L)));
 
         assertThatThrownBy(() -> cancelMeetingService.cancel(meetingId, 1L))
-                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+                .isInstanceOf(MeetingCancelConflictException.class);
     }
 }

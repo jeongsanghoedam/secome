@@ -44,15 +44,15 @@ public class CancelMeetingService {
         try {
             meeting = meetingRepository.save(meeting);
         } catch (ObjectOptimisticLockingFailureException e) {
-            return resolveSaveConflict(meetingId, e);
+            return resolveSaveConflict(meetingId);
         }
         return new MeetingCancelResult(meetingId, meeting.getCanceledAt());
     }
 
-    private MeetingCancelResult resolveSaveConflict(Long meetingId, ObjectOptimisticLockingFailureException e) {
+    private MeetingCancelResult resolveSaveConflict(Long meetingId) {
         Meeting confirmed = findMeeting(meetingId);
         if (!confirmed.isCanceled()) {
-            throw e;
+            throw new MeetingCancelConflictException(meetingId);
         }
         return new MeetingCancelResult(meetingId, confirmed.getCanceledAt());
     }
