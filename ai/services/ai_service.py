@@ -1,3 +1,4 @@
+import asyncio
 import httpx
 import json
 import logging
@@ -81,6 +82,148 @@ AVAILABLE_TOOLS = {
 }
 
 
+# 맞춤형 템플릿 추천이 고를 수 있는 문서 목록.
+# 이름을 LLM 자유 생성에 맡기면 프로젝트마다 표현이 달라져("기획서" vs "제품 요건 정의(PRD)")
+# 실제 문서 템플릿에 매핑할 수 없다. 그래서 후보를 여기에 고정하고, 맞춤화는 설명 쪽에서만 한다.
+DOCUMENT_TEMPLATE_CATALOG = [
+    "프로젝트 기획서",
+    "요구사항 명세서",
+    "기능 명세서",
+    "사용자 스토리 정의서",
+    "UX/UI 설계서",
+    "시스템 아키텍처 설계서",
+    "API 명세서",
+    "데이터베이스 설계서(ERD)",
+    "테스트 계획서",
+    "개발 일정 및 역할 분담표",
+    "코딩 컨벤션 문서",
+    "배포 및 운영 가이드",
+    "보안·개인정보 처리 계획서",
+    "위험 관리 계획서",
+]
+
+
+def _normalize_title(title: str) -> str:
+    """LLM이 띄어쓰기나 중점을 다르게 써도 같은 문서로 인식되게 한다."""
+    return title.replace(" ", "").replace("·", "").replace("・", "").lower()
+
+
+_TEMPLATE_CATALOG_BY_KEY = {_normalize_title(t): t for t in DOCUMENT_TEMPLATE_CATALOG}
+
+# 사전 회의록은 백엔드가 항상 포함시키는 필수 서류라 추천 카탈로그에는 넣지 않는다.
+PRE_MEETING_MINUTES_TITLE = "사전 회의록"
+
+# 서류별로 채워야 할 뼈대. 한 프롬프트로 전부 처리하면 "알아서 잘 써줘" 이상을
+# 지시할 수 없어서, 문서 종류마다 목차를 따로 준다.
+DOCUMENT_OUTLINES = {
+    # 사전 회의록은 회의 정보를 받지 않는다. 아직 회의가 잡히기 전에 만드는 서류라
+    # 회의 목적·식순까지 프로젝트 정보를 보고 '제안'하게 한다.
+    PRE_MEETING_MINUTES_TITLE: "이 회의에서 정해야 할 목적과 의결 목표 제안 / 다룰 안건과 논점 / 시간 배분을 포함한 식순 제안 / 참석자가 미리 준비할 것 / 회의에서 결정이 필요한 사항",
+    "프로젝트 기획서": "배경과 해결하려는 문제 / 목표와 성공 지표 / 타깃 사용자 / 핵심 가치 / MVP 범위와 제외 범위 / 일정 개요 / 주요 리스크",
+    "요구사항 명세서": "기능 요구사항(ID·설명·우선순위·수용 기준을 표로) / 비기능 요구사항(성능·보안·가용성) / 제약 조건 / 전제와 가정",
+    "기능 명세서": "기능별 입력·처리·출력 / 연결되는 화면과 API / 예외와 에러 처리 / 상태 전이 규칙",
+    "사용자 스토리 정의서": "페르소나 정의 / '~로서 ~하고 싶다, ~하기 위해' 형식의 스토리 목록 / 스토리별 수용 기준(Given-When-Then) / 우선순위",
+    "UX/UI 설계서": "정보 구조(IA) / 주요 화면 목록과 역할 / 화면 전환 흐름 / 화면별 와이어프레임 설명 / 공통 컴포넌트와 디자인 원칙 / 반응형·접근성 고려사항",
+    "시스템 아키텍처 설계서": "전체 구성도(텍스트 다이어그램) / 컴포넌트별 책임 / 데이터 흐름 / 기술 스택과 선택 근거 / 배포 토폴로지 / 확장성과 장애 대응",
+    "API 명세서": "공통 규약(인증 방식·에러 응답 포맷) / 엔드포인트 표(메서드·경로·설명·권한) / 주요 요청·응답 예시 JSON / 상태 코드 정의",
+    "데이터베이스 설계서(ERD)": "엔터티 목록 / 테이블별 컬럼·타입·제약(표로) / 테이블 간 관계와 카디널리티 / 인덱스 전략 / 텍스트로 표현한 ERD",
+    "테스트 계획서": "테스트 범위와 전략(단위·통합·E2E) / 테스트 환경 / 주요 시나리오와 기대 결과(표로) / 통과 기준 / 일정과 담당",
+    "개발 일정 및 역할 분담표": "마일스톤 / 스프린트 단위 일정표 / 역할별 담당자와 업무 / 작업 간 의존성 / 리스크와 버퍼",
+    "코딩 컨벤션 문서": "네이밍 규칙 / 디렉터리 구조 / 포맷팅과 린트 설정 / Git 브랜치·커밋 규칙 / 코드 리뷰 규칙과 PR 체크리스트",
+    "배포 및 운영 가이드": "환경 구성(로컬·개발·운영) / 빌드와 배포 절차 / 환경 변수 목록 / 모니터링과 로그 / 장애 대응 런북 / 롤백 절차",
+    "보안·개인정보 처리 계획서": "수집 항목과 목적 / 보관 기간과 파기 절차 / 접근 통제와 권한 설계 / 전송·저장 암호화 / 로그 마스킹 / 법규 준수 체크리스트",
+    "위험 관리 계획서": "위험 식별 표(위험·영향도·발생확률·대응 방안) / 기술 리스크 / 일정 리스크 / 외부 의존 리스크 / 완화 계획과 비상 계획 / 모니터링 지표",
+}
+
+# 서류 생성은 백엔드가 서류 수만큼 동시에 부른다. GMS 로 나가는 동시 호출을 제한하려면
+# 요청마다가 아니라 프로세스 전체에서 하나를 공유해야 한다.
+# (Python 3.10+ 의 Semaphore 는 생성 시점에 이벤트 루프를 잡지 않아 모듈 레벨 생성이 안전하다)
+DOCUMENT_GENERATE_CONCURRENCY = 5
+_document_generate_semaphore = asyncio.Semaphore(DOCUMENT_GENERATE_CONCURRENCY)
+
+DOCUMENT_DEVELOPER_PROMPT = (
+    "You are a helpful AI assistant for the 'Secome' project management tool. "
+    "Answer in Korean. Please provide the output in markdown format."
+)
+
+# 카탈로그에 서류를 추가하고 목차를 빠뜨리면 에러 없이 일반 프롬프트로 폴백해 버린다.
+# 품질만 조용히 떨어져서 알아채기 어려우므로 기동 시점에 막는다.
+assert not set(DOCUMENT_TEMPLATE_CATALOG) - set(DOCUMENT_OUTLINES), (
+    "DOCUMENT_OUTLINES 에 목차가 없는 카탈로그 항목이 있다: "
+    f"{sorted(set(DOCUMENT_TEMPLATE_CATALOG) - set(DOCUMENT_OUTLINES))}"
+)
+
+
+def _resolve_document_title(title: str) -> str:
+    """
+    서류 제목을 표준 표기로 바꾼다.
+
+    아는 문서(사전 회의록 + 카탈로그 14종)는 카탈로그 표기로 통일해 전용 목차를 쓰고,
+    모르는 제목은 유저가 적은 그대로 둔다. 유저가 문서 이름을 직접 입력할 수 있어서
+    목록에 없다고 거절하지 않는다 — 목차 없이 LLM 이 스스로 구성해 만든다.
+    """
+    stripped = (title or "").strip()
+    key = _normalize_title(stripped)
+    if key == _normalize_title(PRE_MEETING_MINUTES_TITLE):
+        return PRE_MEETING_MINUTES_TITLE
+    return _TEMPLATE_CATALOG_BY_KEY.get(key, stripped)
+
+
+def _resolve_sibling_titles(titles, self_title: str) -> list:
+    """함께 만들어지는 서류 제목을 표준 표기로 맞추고, 자기 자신과 중복·빈 값을 뺀다."""
+    self_key = _normalize_title(self_title)
+    peers = {}
+    for raw in titles or []:
+        resolved = _resolve_document_title(raw)
+        key = _normalize_title(resolved)
+        if resolved and key != self_key:
+            peers[key] = resolved
+    return list(peers.values())
+
+
+def _parse_json_object(raw: str) -> dict:
+    """LLM 응답에서 JSON 객체를 꺼낸다. json_object 모드가 아니면 ```json 펜스가 붙어 올 수 있다."""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        # ```json ... ``` 형태에서 가운데 블록만 남긴다.
+        text = text.split("```")[1] if text.count("```") >= 2 else text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+
+    parsed = json.loads(text)
+    if not isinstance(parsed, dict):
+        raise ValueError("JSON 객체가 아님")
+    return parsed
+
+
+def _clean_template_list(items) -> list:
+    """
+    LLM이 준 템플릿 배열을 정리한다.
+    카탈로그에 없는 제목은 버리고, 있는 제목은 카탈로그의 표기로 통일한다.
+    """
+    if not isinstance(items, list):
+        return []
+
+    cleaned = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        key = _normalize_title(str(item.get("title") or ""))
+        canonical = _TEMPLATE_CATALOG_BY_KEY.get(key)
+        if canonical is None:
+            logger.warning("카탈로그에 없는 템플릿 제목이라 제외: %r", item.get("title"))
+            continue
+        if canonical in seen:
+            continue
+
+        seen.add(canonical)
+        cleaned.append({"title": canonical, "description": str(item.get("description") or "").strip()})
+    return cleaned
+
+
 class AIService:
     _instance = None
 
@@ -103,10 +246,12 @@ class AIService:
     # 저수준 LLM 호출 헬퍼
     # ---------------------------------------------------------
 
-    async def _call_summary_model(self, developer_prompt: str, user_prompt: str) -> str:
+    async def _call_summary_model(self, developer_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
         """
         회의 후 요약/문서 생성용 Heavy 모델(gpt-5) 호출.
         gpt-5는 'developer' 역할을 쓰고 max_tokens/temperature를 받지 않는다.
+
+        json_mode=True면 응답을 JSON 객체로 강제한다. (프롬프트에도 형식을 명시해야 한다)
         """
         payload = {
             "model": SUMMARY_MODEL,
@@ -115,6 +260,8 @@ class AIService:
                 {"role": "user", "content": user_prompt},
             ],
         }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
         # gpt-5 추론은 지연이 길 수 있어 타임아웃을 넉넉히 둔다.
         async with httpx.AsyncClient(timeout=180.0) as client:
             try:
@@ -148,31 +295,83 @@ class AIService:
         return {"summary": result.get("summary")}
 
     # ---------------------------------------------------------
-    # 회의 비서 (Heavy: gpt-5)
-    #   - 사전 회의록, 최종 회의록, 요약 사후 교정
+    # 서류 생성 / 회의 요약 (Heavy: gpt-5)
     # ---------------------------------------------------------
 
-    async def generate_pre_meeting_notes(self, data: 'PreMeetingGenerateRequest') -> dict:
-        print(f"📝 [사전 회의록 생성(gpt-5) 시작] 회의 제목: {data.meetingTitle}")
+    async def generate_document(self, data: 'DocumentGenerateRequest') -> dict:
+        """
+        서류 한 건을 만든다.
 
-        prompt = "다음 정보를 바탕으로 참석자들이 읽기 좋은 '사전 회의록(가이드)'을 마크다운 형식으로 작성해 줘.\n\n"
-        prompt += f"- 회의 제목: {data.meetingTitle}\n"
-        if data.purpose:
-            prompt += f"- 회의 목적: {data.purpose}\n"
-        if data.decisionGoal:
-            prompt += f"- 의결 목표: {data.decisionGoal}\n"
-        if data.sections:
-            prompt += "- 식순:\n"
-            for s in data.sections:
-                prompt += f"  * {s.title} ({s.expectedDurationMin}분 예상)\n"
-        if data.referenceDocuments:
-            prompt += "\n- 참고 문서 내용:\n"
-            for doc in data.referenceDocuments:
-                prompt += f"  {doc}\n"
+        여러 건이 필요하면 백엔드가 이 API 를 병렬로 여러 번 부른다. 한 요청에 여러 서류를
+        담지 않는 이유는 두 가지다 — 모델이 한 응답 안에서 분량을 배분해 뒤쪽 서류가
+        목차만 남은 껍데기가 되고, 요청 하나가 수 분씩 걸려 타임아웃에 걸린다.
+        """
+        title = _resolve_document_title(data.title)
+        if not title:
+            raise HTTPException(status_code=422, detail="서류 제목이 비어 있습니다.")
 
-        developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in markdown format."
-        result = await self._call_summary_model(developer, prompt)
-        return {"preMeetingMinutes": result}
+        print(f"📝 [서류 생성(gpt-5) 시작] {title}")
+
+        # 백엔드가 동시에 몇 건을 쏘든 GMS 로 나가는 동시 호출은 여기서 묶어 제한한다.
+        async with _document_generate_semaphore:
+            content = await self._call_summary_model(
+                DOCUMENT_DEVELOPER_PROMPT,
+                self._build_document_prompt(data, title),
+            )
+
+        if not content.strip():
+            logger.error("서류 생성 결과가 비어 있음: %s", title)
+            raise HTTPException(status_code=502, detail="AI 가 서류 내용을 생성하지 못했습니다.")
+
+        print(f"✅ [서류 생성 완료] {title} ({len(content)}자)")
+        return {"title": title, "content": content}
+
+    def _build_document_prompt(self, data: 'DocumentGenerateRequest', title: str) -> str:
+        """서류 한 건의 프롬프트를 만든다. 아는 서류면 전용 목차를, 아니면 목차부터 세우게 한다."""
+        prompt = "[프로젝트 정보]\n"
+        prompt += f"- 이름: {data.projectName}\n"
+        if data.projectDescription:
+            prompt += f"- 설명: {data.projectDescription}\n"
+        if data.projectType:
+            prompt += f"- 유형: {data.projectType}\n"
+        if data.teamSize is not None:
+            prompt += f"- 팀 규모: {data.teamSize}명\n"
+
+        if title == PRE_MEETING_MINUTES_TITLE:
+            intro = "참석자들이 첫 회의 전에 읽고 준비할 수 있는 '사전 회의록(가이드)'"
+        else:
+            intro = f"'{title}'"
+
+        prompt += f"\n위 정보를 바탕으로 {intro} 문서를 마크다운으로 작성해 줘.\n"
+        if data.description:
+            prompt += f"이 문서에 담기로 한 내용: {data.description}\n"
+
+        # 아는 서류면 큐레이션된 목차를 주고, 유저가 직접 적은 제목이면 목차를 스스로 세우게 한다.
+        outline = DOCUMENT_OUTLINES.get(title)
+        if outline:
+            prompt += f"\n[포함할 항목]\n{outline}\n"
+        else:
+            prompt += (
+                f"\n[목차]\n'{title}' 라는 이름의 문서라면 일반적으로 어떤 항목이 들어가는지 "
+                "먼저 스스로 정한 뒤 그 목차대로 작성할 것. "
+                "이 프로젝트에서 그 문서가 실제로 쓰이려면 무엇이 적혀 있어야 하는지를 기준으로 판단할 것.\n"
+            )
+
+        peers = _resolve_sibling_titles(data.siblingTitles, title)
+        if peers:
+            prompt += (
+                f"\n[함께 만들어지는 다른 서류]\n{', '.join(peers)}\n"
+                "위 서류들이 맡을 내용까지 끌어와 쓰지 말고, 이 문서의 범위에만 집중할 것. "
+                "다만 프로젝트 이름·기능 명칭·용어는 다른 서류와 어긋나지 않게 프로젝트 설명 그대로 쓸 것.\n"
+            )
+
+        prompt += (
+            "\n규칙:\n"
+            "- 이 프로젝트에 맞는 구체적인 내용으로 채울 것. 'TBD'나 '(내용 입력)' 같은 빈칸을 남기지 말 것.\n"
+            "- 표로 정리하는 게 나은 항목은 마크다운 표를 쓸 것.\n"
+            f"- 문서 최상단에 '# {title}' 제목을 넣을 것.\n"
+        )
+        return prompt
 
     async def revise_section_summary(self, data: 'SectionRevisionRequest') -> dict:
         print(f"🔄 [식순 요약 교정(gpt-5) 시작] 식순 제목: {data.sectionTitle}")
@@ -298,6 +497,67 @@ class AIService:
                 {"title": c["title"], "category": c["category"]} for c in chunks
             ],
         }
+
+    # ---------------------------------------------------------
+    # 맞춤형 템플릿 추천 (Heavy: gpt-5, RAG 미사용)
+    #   프로젝트 생성 시점 기능이라 참고할 기존 문서가 아직 없다.
+    # ---------------------------------------------------------
+
+    async def recommend_document_templates(self, data: 'DocumentTemplateRecommendRequest') -> dict:
+        """프로젝트 개요(이름/설명/유형/팀 규모)만 보고 필요한 문서 템플릿을 추천한다."""
+        print(f"📑 [맞춤형 템플릿 추천(gpt-5) 시작] 프로젝트: {data.projectName}")
+
+        prompt = "다음 프로젝트를 이제 막 시작하는 팀이 어떤 문서를 만들어야 할지 추천해 줘.\n\n"
+        prompt += f"- 프로젝트 이름: {data.projectName}\n"
+        if data.projectDescription:
+            prompt += f"- 프로젝트 설명: {data.projectDescription}\n"
+        if data.projectType:
+            prompt += f"- 프로젝트 유형: {data.projectType}\n"
+        if data.teamSize is not None:
+            prompt += f"- 팀 규모: {data.teamSize}명\n"
+        catalog = "\n".join(f"- {name}" for name in DOCUMENT_TEMPLATE_CATALOG)
+        prompt += (
+            f"\n고를 수 있는 문서는 아래 목록뿐이다.\n{catalog}\n\n"
+            "이 중에서 두 그룹으로 나눠 고를 것.\n"
+            "1) recommendedTemplates: 이 프로젝트라면 반드시 만들어야 하는 핵심 문서 3~5개.\n"
+            "2) additionalTemplates: 필수는 아니지만 추가하면 좋은 문서 3~5개.\n\n"
+            "규칙:\n"
+            "- title은 위 목록의 이름을 한 글자도 바꾸지 말고 그대로 쓸 것. "
+            "목록에 없는 문서는 절대 만들어내지 말 것.\n"
+            "- 같은 문서를 두 그룹에 중복해서 넣지 말 것.\n"
+            "- description은 '이 프로젝트에서 이 문서에 무엇을 적어야 하는지'를 "
+            "프로젝트 설명·유형·팀 규모에 맞춰 구체적으로 쓰되, "
+            "반드시 한 문장, 공백 포함 60자 이내로 끊을 것. 일반론을 쓰지 말 것.\n"
+            "- 어떤 문서를 고를지는 프로젝트에 맞게 판단할 것. "
+            "(팀이 작으면 문서를 줄이고, 크거나 복잡하면 협업용 문서를 더할 것)\n\n"
+            "아래 JSON 형식으로만 답할 것:\n"
+            '{"recommendedTemplates": [{"title": "...", "description": "..."}], '
+            '"additionalTemplates": [{"title": "...", "description": "..."}]}\n'
+        )
+
+        developer = (
+            "You are a helpful AI assistant for the 'Secome' project management tool. "
+            "Answer in Korean. Respond with a single JSON object and nothing else."
+        )
+        raw = await self._call_summary_model(developer, prompt, json_mode=True)
+
+        try:
+            parsed = _parse_json_object(raw)
+        except (json.JSONDecodeError, TypeError, ValueError, IndexError):
+            logger.error("템플릿 추천 JSON 파싱 실패: %r", (raw or "")[:500])
+            raise HTTPException(status_code=502, detail="AI 템플릿 추천 결과를 해석하지 못했습니다.")
+
+        recommended = _clean_template_list(parsed.get("recommendedTemplates"))
+        # 모델이 양쪽에 같은 문서를 넣는 경우가 있어 추가 목록에서 걷어낸다.
+        # 제목은 이미 카탈로그 표기로 통일돼 있어 그대로 비교하면 된다.
+        seen = {t["title"] for t in recommended}
+        additional = [
+            t for t in _clean_template_list(parsed.get("additionalTemplates"))
+            if t["title"] not in seen
+        ]
+
+        print(f"✅ [맞춤형 템플릿 추천 완료] 추천 {len(recommended)}개 / 추가 {len(additional)}개")
+        return {"recommendedTemplates": recommended, "additionalTemplates": additional}
 
     # ---------------------------------------------------------
     # 에이전트 루프 로직 (실시간 챗봇, Function Calling 연동 - Light: gpt-4.1-nano)

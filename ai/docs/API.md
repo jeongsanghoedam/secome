@@ -10,7 +10,7 @@
 | [1](#1-연결-정보) | 연결 정보 · 인증 규약 · **임베딩 동기화(테이블 소유권)** |
 | [2](#2-엔드포인트-요약) | 엔드포인트 요약표 |
 | [3](#3-공통-타입) | 공통 타입 (`TranscriptInput` 등) |
-| [4](#4-엔드포인트-상세) | 엔드포인트 8개 상세 |
+| [4](#4-엔드포인트-상세) | 엔드포인트 9개 상세 |
 | [5](#5-회의-라이프사이클--언제-무엇을-부르나) | 회의 라이프사이클 · 백엔드 데이터 출처 매핑 |
 | [6](#6-요청-방법) | 요청 방법 (curl · Spring · Next.js) |
 | [7](#7-오류-응답) | 오류 응답 |
@@ -89,13 +89,14 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | 경로 (`POST`) | 모델 | RAG | `memberId`/`projectId` | 용도 |
 | --- | --- | --- | --- | --- |
 | `/ai/chat/completions` | gpt-4.1-nano | 키워드 검색 | **필수** | 실시간 챗봇 Q&A |
-| `/ai/meetings/pre-generate` | gpt-5 | 없음 | 불필요 | 사전 회의록 생성 |
 | `/ai/meetings/section-summary` | gpt-4.1-nano | 없음 | 불필요 | 식순 종료 즉시 요약 |
 | `/ai/meetings/section-revision` | gpt-5 | 없음 | 불필요 | 식순 요약 사후 교정 |
 | `/ai/meetings/final-summary` | gpt-5 | 없음 | 불필요 | 최종 회의록 생성 |
 | `/ai/meetings/session-summary` | gpt-5 | **벡터** | **필수** | 세션 요약 회의록 |
 | `/ai/meetings/template-recommend` | gpt-5 | **벡터** | **필수** | 회의 템플릿 추천 |
 | `/ai/meetings/finalize` | gpt-5 | **벡터** | **필수** | 최종 회의록 + 문서 갱신안 |
+| `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
+| `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 
 > **응답 시간 감각** — `gpt-4.1-nano` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
 
@@ -120,17 +121,6 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `speaker` | string | O | 화자 이름 (ID 아님, 사람이 읽는 이름) |
 | `content` | string | O | 발화 내용 |
 | `spokenAt` | string | O | **자유 형식 문자열.** 서버가 파싱하지 않고 프롬프트에 그대로 넣는다. `"10:05"` 도 ISO-8601 도 된다. 팀에서 하나로 통일할 것 |
-
-```json
-{ "title": "로그인 방식 논의", "expectedDurationMin": 15 }
-```
-
-**`SectionInput`** — 식순 1건. (`pre-generate` 전용)
-
-| 필드 | 타입 | 필수 | 비고 |
-| --- | --- | --- | --- |
-| `title` | string | O | 백엔드 `Session.topic` 에 대응 |
-| `expectedDurationMin` | int | O | 백엔드 `Session.durationMinutes` 에 대응 — **이름이 다르니 매핑 주의** |
 
 ```json
 { "title": "로그인 방식 논의", "summary": "구글 소셜 로그인으로 단일화하기로 결정." }
@@ -199,51 +189,7 @@ POST /ai/chat/completions
 
 ---
 
-### 4.2 사전 회의록 생성
-
-```
-POST /ai/meetings/pre-generate
-```
-
-회의 시작 전, 참석자가 읽을 가이드 문서를 만든다.
-
-**요청**
-
-```json
-{
-  "meetingTitle": "API 규격 확정 회의",
-  "purpose": "로그인 방식 확정",
-  "decisionGoal": "소셜 로그인 단일화 여부 의결",
-  "sections": [
-    { "title": "현황 공유", "expectedDurationMin": 10 },
-    { "title": "로그인 방식 논의", "expectedDurationMin": 20 }
-  ],
-  "referenceDocuments": [
-    "# 요구사항 정의서\n로그인은 ...",
-    "# API 명세\nPOST /auth/login ..."
-  ]
-}
-```
-
-| 필드 | 타입 | 필수 | 기본값 |
-| --- | --- | --- | --- |
-| `meetingTitle` | string | O | — |
-| `purpose` | string | X | `""` |
-| `decisionGoal` | string | X | `""` |
-| `sections` | `SectionInput[]` | X | `[]` |
-| `referenceDocuments` | `string[]` | X | `[]` |
-
-**`referenceDocuments` 는 문서 ID가 아니라 본문 텍스트 배열이다.** 백엔드가 문서를 조회해 본문을 넣어야 한다.
-
-**응답 `200`**
-
-```json
-{ "preMeetingMinutes": "# 사전 회의록\n## 회의 목적\n..." }
-```
-
----
-
-### 4.3 식순 즉시 요약
+### 4.2 식순 즉시 요약
 
 ```
 POST /ai/meetings/section-summary
@@ -278,7 +224,7 @@ POST /ai/meetings/section-summary
 
 ---
 
-### 4.4 식순 요약 사후 교정
+### 4.3 식순 요약 사후 교정
 
 ```
 POST /ai/meetings/section-revision
@@ -310,13 +256,13 @@ POST /ai/meetings/section-revision
 
 ---
 
-### 4.5 최종 회의록 생성
+### 4.4 최종 회의록 생성
 
 ```
 POST /ai/meetings/final-summary
 ```
 
-전체 대화 기록을 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 넣어야 한다. RAG까지 원하면 [4.8 finalize](#48-회의-종료-처리-최종-회의록--문서-갱신안) 를 쓸 것.
+전체 대화 기록을 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 넣어야 한다. RAG까지 원하면 [4.7 finalize](#47-회의-종료-처리-최종-회의록--문서-갱신안) 를 쓸 것.
 
 **요청**
 
@@ -352,7 +298,7 @@ POST /ai/meetings/final-summary
 
 ---
 
-### 4.6 세션 요약 회의록 (RAG)
+### 4.5 세션 요약 회의록 (RAG)
 
 ```
 POST /ai/meetings/session-summary
@@ -394,7 +340,7 @@ POST /ai/meetings/session-summary
 
 ---
 
-### 4.7 회의 템플릿 추천 (RAG)
+### 4.6 회의 템플릿 추천 (RAG)
 
 ```
 POST /ai/meetings/template-recommend
@@ -426,7 +372,7 @@ POST /ai/meetings/template-recommend
 
 ---
 
-### 4.8 회의 종료 처리 (최종 회의록 + 문서 갱신안)
+### 4.7 회의 종료 처리 (최종 회의록 + 문서 갱신안)
 
 ```
 POST /ai/meetings/finalize
@@ -481,13 +427,204 @@ POST /ai/meetings/finalize
 
 ---
 
+### 4.8 맞춤형 문서 템플릿 추천
+
+```
+POST /ai/documents/template-recommend
+```
+
+프로젝트 개요만 보고 어떤 서류를 만들면 좋을지 추천한다. **프로젝트 생성 시점 기능이라 RAG 를 쓰지 않는다** — 아직 참조할 기존 문서가 없기 때문에 `memberId` / `projectId` 도 받지 않는다.
+
+**요청**
+
+```json
+{
+  "projectName": "세컴 회의 비서",
+  "projectDescription": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+  "projectType": "웹 서비스",
+  "teamSize": 6
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 비고 |
+| --- | --- | --- | --- | --- |
+| `projectName` | string | O | — | |
+| `projectDescription` | string | X | `""` | |
+| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
+| `teamSize` | integer | X | `null` | |
+
+**응답 `200`**
+
+```json
+{
+  "recommendedTemplates": [
+    { "title": "요구사항 명세서", "description": "STT 정확도·지연, 화자분리, 식순 요약, RAG 범위 요구정의." }
+  ],
+  "additionalTemplates": [
+    { "title": "API 명세서", "description": "업로드, STT결과, 요약, RAG검색, 갱신안, 인증 API 정의." }
+  ]
+}
+```
+
+| 필드 | 타입 | 비고 |
+| --- | --- | --- |
+| `recommendedTemplates` | object[] | 꼭 필요한 서류. 비면 `[]` |
+| `additionalTemplates` | object[] | 필수는 아니지만 추가하면 좋은 서류. 비면 `[]` |
+
+원소는 `title` / `description` 두 키뿐이다.
+
+- **`title` 은 아래 14종 중 하나로 보장된다.** 프롬프트로 목록을 고정하고, 서버가 목록 밖 제목을 걸러낸다. 그대로 `documents/generate` 의 `title` 로 넘기면 된다. (`generate` 는 목록 밖 제목도 받지만, **추천은 큐레이션된 14종에서만 한다.**)
+- **개수는 고정이 아니다.** 각 3~5개를 요청하지만 LLM 판단이라 달라질 수 있다. 실측 `5+5`, `5+4`.
+- `description` 은 한 문장 60자 이내(실측 평균 31자, 최대 38자). 프롬프트 제약이라 100% 보장은 아니다.
+
+**카탈로그 14종** (`ai/services/ai_service.py` 의 `DOCUMENT_TEMPLATE_CATALOG`)
+
+> 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
+
+여기에 `사전 회의록` 을 더한 15종이 [4.9 서류 생성](#49-서류-생성) 에서 **전용 목차를 갖는** 서류다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
+
+**오류**
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `projectName` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
+| `502` | 응답이 JSON 으로 읽히지 않음 | `AI 템플릿 추천 결과를 해석하지 못했습니다.` |
+
+**소요 시간** — 실측 36~51초.
+
+---
+
+### 4.9 서류 생성
+
+```
+POST /ai/documents/generate
+```
+
+서류 **한 건**을 생성한다. 여러 건이 필요하면 백엔드가 이 API 를 병렬로 여러 번 호출한다.
+
+> **왜 한 건씩인가** — 한 요청에 여러 서류를 담으면 모델이 한 응답 안에서 분량을 배분해
+> 뒤쪽 서류가 목차만 남은 껍데기가 되고, 요청 하나가 수 분씩 걸려 타임아웃에 걸린다.
+
+**요청**
+
+```json
+{
+  "projectName": "세컴 회의 비서",
+  "projectDescription": "회의 음성을 STT로 받아 식순별 요약과 최종 회의록을 자동 생성하는 협업 툴",
+  "projectType": "웹 서비스",
+  "teamSize": 6,
+  "title": "요구사항 명세서",
+  "description": "STT·요약·RAG 기능/비기능 요구사항",
+  "siblingTitles": ["사전 회의록", "프로젝트 기획서", "API 명세서"]
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `projectName` | string | O | — | |
+| `projectDescription` | string | X | `""` | 프로젝트 설명 |
+| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
+| `teamSize` | integer | X | `null` | |
+| `title` | string | O | — | 만들 서류 이름. **자유 문자열** |
+| `description` | string | X | `""` | 이 서류에 담을 내용 한 줄 |
+| `siblingTitles` | string[] | X | `[]` | 이번에 함께 만드는 다른 서류 제목 |
+
+프로젝트 정보 네 개는 [4.8 문서 템플릿 추천](#48-맞춤형-문서-템플릿-추천) 과 필드 이름이 같다. 같은 DTO 를 재사용하면 된다.
+
+#### `siblingTitles` 를 꼭 채울 것
+
+각 호출이 독립이라 **이걸 안 넘기면 서류끼리 내용이 겹친다.** 기획서와 요구사항 명세서가 같은
+얘기를 반복하거나, 서류마다 기능 이름을 다르게 쓴다.
+
+이번에 만드는 전체 목록을 그대로 넣으면 된다. **자기 자신이 포함돼 있어도 서버가 제외**하므로
+호출마다 배열을 다시 만들 필요가 없다.
+
+#### `title` 처리 방식
+
+제목을 제한하지 않는다. 다만 **아는 서류인지에 따라 생성 방식이 다르다.**
+
+| | 아는 서류 (아래 15종) | 그 외 |
+| --- | --- | --- |
+| 목차 | 서류별 **큐레이션된 전용 목차** 사용 | LLM 이 제목을 보고 스스로 구성 |
+| 응답 `title` | **표준 표기로 정규화**되어 돌아옴 | 요청한 제목 그대로 |
+| 품질 | 일정함 | 제목이 명확할수록 좋아짐 |
+
+> **아는 서류 15종** — 사전 회의록 · 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
+>
+> 목차 정의는 `ai/services/ai_service.py` 의 `DOCUMENT_OUTLINES` 에 있다. 카탈로그에 서류를
+> 추가하고 목차를 빠뜨리면 서버가 기동을 거부한다(import 시 assert).
+
+정규화는 공백과 중점을 무시한다. `"프로젝트기획서"` → `"프로젝트 기획서"`.
+**요청한 문자열과 응답 `title` 이 다를 수 있으니 저장할 때는 응답 값을 쓸 것.**
+
+> **오타가 그대로 문서가 된다.** 목록 밖 제목을 거절하지 않으므로 `"요구사항 명세써"` 를 보내면
+> 조용히 생성된다. 프론트에서 **추천 목록으로 고른 제목은 편집 못 하게 막는 편이 안전하다.**
+
+**응답 `200`**
+
+```json
+{ "title": "요구사항 명세서", "content": "# 요구사항 명세서\n## 1. 기능 요구사항\n..." }
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `title` | string | 정규화된 제목 (목록 밖이면 요청값 그대로) |
+| `content` | string | 마크다운 본문. `# {title}` 로 시작한다 |
+
+**오류**
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `title` 이 비었거나 공백뿐 | `서류 제목이 비어 있습니다.` |
+| `422` | `projectName`/`title` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
+| `502` | 생성 결과가 비어 있음 | `AI 가 서류 내용을 생성하지 못했습니다.` |
+
+실패는 그 서류 하나에만 국한된다. 재시도는 같은 요청을 다시 보내면 된다.
+
+#### 성능과 동시 호출 — 중요
+
+| 항목 | 값 |
+| --- | --- |
+| 1건 소요 | **58~125초** (실측: 3건 병렬 시 58 / 64 / 69초) |
+| 서버 동시 호출 상한 | **5건 (프로세스 전역)** |
+| 서버 내부 타임아웃 | 180초 |
+
+**백엔드도 동시 호출을 5건으로 맞춰야 한다.**
+
+AI 서버는 전역 세마포어로 GMS 동시 호출을 5로 묶는다. 백엔드가 10건을 한꺼번에 쏘면
+**뒤 5건은 앞 5건이 끝날 때까지 HTTP 요청 안에서 대기**한다. 그러면 그 요청들의 응답 시간이
+140~250초가 되어 180초 타임아웃에 걸린다.
+
+```java
+// Java 21 가상 스레드 + 동시 5건 제한
+var gate = new Semaphore(5);
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    var futures = documents.stream()
+        .map(d -> executor.submit(() -> {
+            gate.acquire();
+            try { return aiClient.generate(project, d, siblingTitles); }
+            finally { gate.release(); }
+        }))
+        .toList();
+    // 완료되는 대로 저장
+}
+```
+
+- **호출당 타임아웃**: 180초 이상
+- **전체 소요**: `ceil(N / 5) × 약 70~125초` — 10건이면 2배치, 3~4분
+- **완료되는 대로 DB 에 저장**하면 새로고침 시 완성된 것부터 보인다.
+
+---
+
 ## 5. 회의 라이프사이클 — 언제 무엇을 부르나
 
 실제 호출 순서. 괄호 안은 그 단계에서 쓰는 백엔드 API.
 
 **1단계 · 회의 준비** — 사용자가 회의 주제를 입력하면 `template-recommend` 로 식순 초안을 받는다. 사용자가 확정하면 `PUT /meetings/{meetingId}/sessions` 로 저장.
 
-**2단계 · 회의 시작 전** — 확정된 식순(`GET /meetings/{meetingId}/sessions`)과 참고 문서 본문을 모아 `pre-generate` 호출. 결과를 사전 회의록으로 보여준다.
+**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르고(직접 입력도 가능), 사전 회의록을 앞에 붙인다. 그다음 **서류마다 `documents/generate` 를 호출한다** — 동시 5건까지, 완료되는 대로 `documents` 에 저장. 회의·식순 정보는 필요 없다.
 
 **3단계 · 세션 종료** — 둘 중 하나를 고른다.
 - 회의 중 실시간 표시용 → `section-summary` (nano, 수 초)
@@ -507,11 +644,11 @@ AI 요청 필드를 어디서 가져오는지.
 | --- | --- |
 | `memberId` | `@AuthenticationPrincipal Long memberId` |
 | `projectId` | 경로 변수 / 회의의 `Meeting.projectId` |
-| `meetingTitle` | `Meeting.title` |
-| `sections[].title` | `Session.topic` |
-| `sections[].expectedDurationMin` | `Session.durationMinutes` |
+| `projectName` / `projectDescription` | `Project.projectName` / `Project.description` |
+| `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
+| `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` / `finalize` 전용 |
 | `sessionTitle` | `Session.topic` |
-| `referenceDocuments[]` | `MeetingReferenceDocument.documentId` → `Document.content` **(조회 API 없음, 8절 참고)** |
+| `referenceDocuments[]` | `MeetingReferenceDocument.documentId` → `Document.content` — `final-summary` 전용 **(조회 API 없음, 8절 참고)** |
 | `transcripts[]` | **소스 없음 (8절 참고)** |
 | `sectionSummaries[]` | 3단계에서 받은 요약을 백엔드가 저장해 둔 것 **(저장소 없음, 8절 참고)** |
 
@@ -746,7 +883,11 @@ FastAPI 기본 형식이다.
 
 ### 8.2 문서 본문 조회 API가 없다
 
-`DocumentController` 에 `POST` 만 있다. `referenceDocuments` 는 **본문 텍스트** 배열이라, 백엔드가 문서 본문을 읽어올 수단이 필요하다. `GET /projects/{projectId}/documents/{documentId}` 가 있어야 한다. (`GET /meetings/{meetingId}/documents` 는 `documentId` 만 준다)
+`DocumentController` 에 `POST` · `GET`(목록) · `PUT` 이 있지만 **본문을 주는 조회가 없다.** `GET /projects/{projectId}/documents` 의 `DocumentListResponse` 는 `id, category, title, authorId, createdAt` 뿐이고 단건 조회는 아예 없다.
+
+`final-summary` 의 `referenceDocuments` 는 **본문 텍스트** 배열이라 백엔드가 본문을 읽어올 수단이 필요하다. `GET /projects/{projectId}/documents/{documentId}` 가 있어야 한다.
+
+`documents/generate` 는 이 필드를 **받지 않는다.** 채울 방법이 없는 필드였고, 애초에 아직 문서가 없는 시점에 부르는 API 라서 뺐다.
 
 ### 8.3 식순 요약을 저장할 곳이 없다
 

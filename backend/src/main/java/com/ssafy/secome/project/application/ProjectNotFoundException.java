@@ -7,6 +7,6 @@ import com.ssafy.secome.global.ErrorCode;
 public class ProjectNotFoundException extends BusinessException {
 
     public ProjectNotFoundException(Long projectId) {
-        super(ErrorCode.PROJECT_006, "존재하지 않는 프로젝트입니다: " + projectId);
+        super(ErrorCode.PROJECT_007, "존재하지 않는 프로젝트입니다: " + projectId);
     }
 }
