@@ -81,6 +81,78 @@ AVAILABLE_TOOLS = {
 }
 
 
+# 맞춤형 템플릿 추천이 고를 수 있는 문서 목록.
+# 이름을 LLM 자유 생성에 맡기면 프로젝트마다 표현이 달라져("기획서" vs "제품 요건 정의(PRD)")
+# 실제 문서 템플릿에 매핑할 수 없다. 그래서 후보를 여기에 고정하고, 맞춤화는 설명 쪽에서만 한다.
+DOCUMENT_TEMPLATE_CATALOG = [
+    "프로젝트 기획서",
+    "요구사항 명세서",
+    "기능 명세서",
+    "사용자 스토리 정의서",
+    "UX/UI 설계서",
+    "시스템 아키텍처 설계서",
+    "API 명세서",
+    "데이터베이스 설계서(ERD)",
+    "테스트 계획서",
+    "개발 일정 및 역할 분담표",
+    "코딩 컨벤션 문서",
+    "배포 및 운영 가이드",
+    "보안·개인정보 처리 계획서",
+    "위험 관리 계획서",
+]
+
+
+def _normalize_title(title: str) -> str:
+    """LLM이 띄어쓰기나 중점을 다르게 써도 같은 문서로 인식되게 한다."""
+    return title.replace(" ", "").replace("·", "").replace("・", "").lower()
+
+
+_TEMPLATE_CATALOG_BY_KEY = {_normalize_title(t): t for t in DOCUMENT_TEMPLATE_CATALOG}
+
+
+def _parse_json_object(raw: str) -> dict:
+    """LLM 응답에서 JSON 객체를 꺼낸다. json_object 모드가 아니면 ```json 펜스가 붙어 올 수 있다."""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        # ```json ... ``` 형태에서 가운데 블록만 남긴다.
+        text = text.split("```")[1] if text.count("```") >= 2 else text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+
+    parsed = json.loads(text)
+    if not isinstance(parsed, dict):
+        raise ValueError("JSON 객체가 아님")
+    return parsed
+
+
+def _clean_template_list(items) -> list:
+    """
+    LLM이 준 템플릿 배열을 정리한다.
+    카탈로그에 없는 제목은 버리고, 있는 제목은 카탈로그의 표기로 통일한다.
+    """
+    if not isinstance(items, list):
+        return []
+
+    cleaned = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+
+        key = _normalize_title(str(item.get("title") or ""))
+        canonical = _TEMPLATE_CATALOG_BY_KEY.get(key)
+        if canonical is None:
+            logger.warning("카탈로그에 없는 템플릿 제목이라 제외: %r", item.get("title"))
+            continue
+        if canonical in seen:
+            continue
+
+        seen.add(canonical)
+        cleaned.append({"title": canonical, "description": str(item.get("description") or "").strip()})
+    return cleaned
+
+
 class AIService:
     _instance = None
 
@@ -103,10 +175,12 @@ class AIService:
     # 저수준 LLM 호출 헬퍼
     # ---------------------------------------------------------
 
-    async def _call_summary_model(self, developer_prompt: str, user_prompt: str) -> str:
+    async def _call_summary_model(self, developer_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
         """
         회의 후 요약/문서 생성용 Heavy 모델(gpt-5) 호출.
         gpt-5는 'developer' 역할을 쓰고 max_tokens/temperature를 받지 않는다.
+
+        json_mode=True면 응답을 JSON 객체로 강제한다. (프롬프트에도 형식을 명시해야 한다)
         """
         payload = {
             "model": SUMMARY_MODEL,
@@ -115,6 +189,8 @@ class AIService:
                 {"role": "user", "content": user_prompt},
             ],
         }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
         # gpt-5 추론은 지연이 길 수 있어 타임아웃을 넉넉히 둔다.
         async with httpx.AsyncClient(timeout=180.0) as client:
             try:
@@ -298,6 +374,67 @@ class AIService:
                 {"title": c["title"], "category": c["category"]} for c in chunks
             ],
         }
+
+    # ---------------------------------------------------------
+    # 맞춤형 템플릿 추천 (Heavy: gpt-5, RAG 미사용)
+    #   프로젝트 생성 시점 기능이라 참고할 기존 문서가 아직 없다.
+    # ---------------------------------------------------------
+
+    async def recommend_document_templates(self, data: 'DocumentTemplateRecommendRequest') -> dict:
+        """프로젝트 개요(이름/설명/유형/팀 규모)만 보고 필요한 문서 템플릿을 추천한다."""
+        print(f"📑 [맞춤형 템플릿 추천(gpt-5) 시작] 프로젝트: {data.projectName}")
+
+        prompt = "다음 프로젝트를 이제 막 시작하는 팀이 어떤 문서를 만들어야 할지 추천해 줘.\n\n"
+        prompt += f"- 프로젝트 이름: {data.projectName}\n"
+        if data.description:
+            prompt += f"- 프로젝트 설명: {data.description}\n"
+        if data.projectType:
+            prompt += f"- 프로젝트 유형: {data.projectType}\n"
+        if data.teamSize is not None:
+            prompt += f"- 팀 규모: {data.teamSize}명\n"
+        catalog = "\n".join(f"- {name}" for name in DOCUMENT_TEMPLATE_CATALOG)
+        prompt += (
+            f"\n고를 수 있는 문서는 아래 목록뿐이다.\n{catalog}\n\n"
+            "이 중에서 두 그룹으로 나눠 고를 것.\n"
+            "1) recommendedTemplates: 이 프로젝트라면 반드시 만들어야 하는 핵심 문서 3~5개.\n"
+            "2) additionalTemplates: 필수는 아니지만 추가하면 좋은 문서 3~5개.\n\n"
+            "규칙:\n"
+            "- title은 위 목록의 이름을 한 글자도 바꾸지 말고 그대로 쓸 것. "
+            "목록에 없는 문서는 절대 만들어내지 말 것.\n"
+            "- 같은 문서를 두 그룹에 중복해서 넣지 말 것.\n"
+            "- description은 '이 프로젝트에서 이 문서에 무엇을 적어야 하는지'를 "
+            "프로젝트 설명·유형·팀 규모에 맞춰 구체적으로 쓰되, "
+            "반드시 한 문장, 공백 포함 60자 이내로 끊을 것. 일반론을 쓰지 말 것.\n"
+            "- 어떤 문서를 고를지는 프로젝트에 맞게 판단할 것. "
+            "(팀이 작으면 문서를 줄이고, 크거나 복잡하면 협업용 문서를 더할 것)\n\n"
+            "아래 JSON 형식으로만 답할 것:\n"
+            '{"recommendedTemplates": [{"title": "...", "description": "..."}], '
+            '"additionalTemplates": [{"title": "...", "description": "..."}]}\n'
+        )
+
+        developer = (
+            "You are a helpful AI assistant for the 'Secome' project management tool. "
+            "Answer in Korean. Respond with a single JSON object and nothing else."
+        )
+        raw = await self._call_summary_model(developer, prompt, json_mode=True)
+
+        try:
+            parsed = _parse_json_object(raw)
+        except (json.JSONDecodeError, TypeError, ValueError, IndexError):
+            logger.error("템플릿 추천 JSON 파싱 실패: %r", (raw or "")[:500])
+            raise HTTPException(status_code=502, detail="AI 템플릿 추천 결과를 해석하지 못했습니다.")
+
+        recommended = _clean_template_list(parsed.get("recommendedTemplates"))
+        # 모델이 양쪽에 같은 문서를 넣는 경우가 있어 추가 목록에서 걷어낸다.
+        # 제목은 이미 카탈로그 표기로 통일돼 있어 그대로 비교하면 된다.
+        seen = {t["title"] for t in recommended}
+        additional = [
+            t for t in _clean_template_list(parsed.get("additionalTemplates"))
+            if t["title"] not in seen
+        ]
+
+        print(f"✅ [맞춤형 템플릿 추천 완료] 추천 {len(recommended)}개 / 추가 {len(additional)}개")
+        return {"recommendedTemplates": recommended, "additionalTemplates": additional}
 
     # ---------------------------------------------------------
     # 에이전트 루프 로직 (실시간 챗봇, Function Calling 연동 - Light: gpt-4.1-nano)

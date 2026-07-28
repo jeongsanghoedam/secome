@@ -78,3 +78,24 @@ class MeetingFinalizeRequest(BaseModel):
     meetingTitle: str
     sectionSummaries: List[SectionSummaryData] = []
     transcripts: List[TranscriptInput] = []
+
+# ---------------------------------------------------------
+# 맞춤형 템플릿 추천 DTO
+#   프로젝트 생성 시점에 호출되므로 아직 projectId도 문서도 없다. → RAG 미사용
+# ---------------------------------------------------------
+
+class DocumentTemplateRecommendRequest(BaseModel):
+    projectName: str
+    description: Optional[str] = ""
+    projectType: Optional[str] = ""
+    teamSize: Optional[int] = None
+
+class TemplateSuggestion(BaseModel):
+    title: str
+    description: str
+
+class DocumentTemplateRecommendResponse(BaseModel):
+    # 이 프로젝트에 꼭 필요한 문서
+    recommendedTemplates: List[TemplateSuggestion] = []
+    # 필수는 아니지만 추가하면 좋은 문서
+    additionalTemplates: List[TemplateSuggestion] = []

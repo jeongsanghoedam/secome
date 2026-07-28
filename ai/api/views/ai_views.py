@@ -3,6 +3,7 @@ from schemas.ai_schemas import (
     ChatCompletionRequest, ChatCompletionResponse,
     PreMeetingGenerateRequest, SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
     SessionSummaryRequest, TemplateRecommendRequest, MeetingFinalizeRequest,
+    DocumentTemplateRecommendRequest, DocumentTemplateRecommendResponse,
 )
 from services.ai_service import ai_service
 
@@ -70,3 +71,13 @@ async def recommend_meeting_template_endpoint(req: TemplateRecommendRequest):
 async def finalize_meeting_endpoint(req: MeetingFinalizeRequest):
     """회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 생성 후 반환 (저장은 백엔드가 담당, gpt-5)"""
     return await ai_service.finalize_meeting(req)
+
+
+# ---------------------------------------------------------
+# 맞춤형 템플릿 추천
+# ---------------------------------------------------------
+
+@router.post("/ai/documents/template-recommend", response_model=DocumentTemplateRecommendResponse)
+async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRequest):
+    """프로젝트 생성 시: 이름/설명/유형/팀 규모 기반 맞춤형 문서 템플릿 추천 (gpt-5)"""
+    return await ai_service.recommend_document_templates(req)
