@@ -1,14 +1,15 @@
 package com.ssafy.secome.meeting.presentation;
 
+import com.ssafy.secome.meeting.application.CancelMeetingService;
 import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.HostTransferResult;
 import com.ssafy.secome.meeting.application.HostTransferService;
+import com.ssafy.secome.meeting.application.MeetingCancelResult;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.application.ParticipantStatusService;
-import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class MeetingController {
     private final MeetingEndService meetingEndService;
     private final ParticipantStatusService participantStatusService;
     private final HostTransferService hostTransferService;
+    private final CancelMeetingService cancelMeetingService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -79,5 +81,14 @@ public class MeetingController {
     ) {
         HostTransferResult result = hostTransferService.transfer(meetingId, memberId, participantId);
         return ResponseEntity.ok(HostTransferResponse.from(result));
+    }
+
+    @PostMapping("/{meetingId}/cancel")
+    public ResponseEntity<MeetingCancelResponse> cancel(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long meetingId
+    ) {
+        MeetingCancelResult result = cancelMeetingService.cancel(meetingId, memberId);
+        return ResponseEntity.ok(MeetingCancelResponse.from(result));
     }
 }
