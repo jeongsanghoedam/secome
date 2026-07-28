@@ -103,6 +103,18 @@ class ProjectControllerTest {
     }
 
     @Test
+    @DisplayName("POST /projects 는 projectName 이 150자를 넘으면 400 COMMON_001")
+    void 생성_이름_길이초과_400() throws Exception {
+        String tooLong = "a".repeat(151);
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectName\":\"" + tooLong + "\",\"description\":\"설명\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
     void 목록_조회_200() throws Exception {
         when(projectQueryService.findMyProjects(any())).thenReturn(List.of(
@@ -176,6 +188,18 @@ class ProjectControllerTest {
                         .content("""
                                 {"description":"새 설명"}
                                 """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 projectName 이 150자를 넘으면 400 COMMON_001")
+    void 수정_이름_길이초과_400() throws Exception {
+        String tooLong = "a".repeat(151);
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectName\":\"" + tooLong + "\",\"description\":\"새 설명\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_001"));
     }
