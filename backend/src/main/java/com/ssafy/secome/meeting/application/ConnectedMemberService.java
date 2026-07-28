@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import livekit.LivekitModels;
@@ -27,6 +28,7 @@ public class ConnectedMemberService {
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final ProjectMembershipReader projectMembershipReader;
     private final RoomServiceClient roomServiceClient;
+    private final MemberReader memberReader;
 
     public List<ConnectedMember> list(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
@@ -40,18 +42,25 @@ public class ConnectedMemberService {
                 .collect(Collectors.toMap(
                         MeetingParticipant::getMemberId, Function.identity(), this::selectLowerId));
 
-        return listLiveParticipants(meetingId.toString()).stream()
+        List<ConnectedMember> connectedMembers = listLiveParticipants(meetingId.toString()).stream()
                 .map(p -> toStatus(p, invited))
                 .filter(Objects::nonNull) // identity 파싱 실패 또는 초대 명단에 없는 경우(데이터 불일치) 방어적으로 제외
+                .toList();
+
+        Set<Long> connectedMemberIds = connectedMembers.stream().map(ConnectedMember::memberId).collect(Collectors.toSet());
+        Map<Long, MemberProfile> profiles = memberReader.profilesOf(connectedMemberIds);
+
+        return connectedMembers.stream()
+                .map(cm -> withProfile(cm, profiles.get(cm.memberId())))
                 .toList();
     }
 
     private ConnectedMember toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
-        Long userId = parseUserId(p.getIdentity());
-        if (userId == null) {
+        Long memberId = parseMemberId(p.getIdentity());
+        if (memberId == null) {
             return null;
         }
-        MeetingParticipant participant = invited.get(userId);
+        MeetingParticipant participant = invited.get(memberId);
         if (participant == null) {
             log.warn("LiveKit 참가자(identity={})가 초대 명단에 없어 결과에서 제외", p.getIdentity());
             return null;
@@ -60,7 +69,17 @@ public class ConnectedMemberService {
         boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.CAMERA);
         Instant connectedAt = Instant.ofEpochMilli(p.getJoinedAtMs());
         return new ConnectedMember(
-                participant.getId(), userId, participant.getRole(), micEnabled, camEnabled, connectedAt);
+                participant.getId(), memberId, participant.getRole(), micEnabled, camEnabled, connectedAt,
+                null, null, null);
+    }
+
+    private ConnectedMember withProfile(ConnectedMember cm, MemberProfile profile) {
+        // 탈퇴 등으로 프로필을 못 찾으면 null로 채운다 — 예외를 던지지 않는다(§6-4/§6-9와 동일한 방어 원칙)
+        return new ConnectedMember(
+                cm.participantId(), cm.memberId(), cm.role(), cm.micEnabled(), cm.camEnabled(), cm.connectedAt(),
+                profile != null ? profile.name() : null,
+                profile != null ? profile.email() : null,
+                profile != null ? profile.profileImageUrl() : null);
     }
 
     private MeetingParticipant selectLowerId(MeetingParticipant a, MeetingParticipant b) {
@@ -72,7 +91,7 @@ public class ConnectedMemberService {
         return selected;
     }
 
-    private Long parseUserId(String identity) {
+    private Long parseMemberId(String identity) {
         try {
             return Long.valueOf(identity);
         } catch (NumberFormatException e) {

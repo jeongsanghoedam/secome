@@ -14,6 +14,9 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
     // 프로젝트 상세 조회의 memberCount 용
     long countByProjectId(Long projectId);
 
+    // 멤버 목록 조회. 리더가 프로젝트 생성 시 먼저 합류하므로 가입순이면 리더가 맨 앞에 온다
+    List<ProjectMember> findByProjectIdOrderByJoinedAtAsc(Long projectId);
+
     // 요청자가 이 프로젝트에서 어떤 역할인지 확인용 (멤버 추가 권한 검증)
     Optional<ProjectMember> findByProjectIdAndMemberId(Long projectId, Long memberId);
 

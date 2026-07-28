@@ -1,5 +1,6 @@
 package com.ssafy.secome.project.application;
 
+import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
@@ -14,11 +15,13 @@ public class ProjectMemberService {
     private static final int MAX_MEMBER_COUNT = 10;
 
     private final ProjectMemberRepository projectMemberRepository;
+    private final MemberQueryService memberQueryService;
 
-    // 리더가 새 멤버를 추가한다. 리더 권한 → 중복 → 정원 순으로 검증
+    // 리더가 새 멤버를 추가한다. 리더 권한 → 대상 회원 존재 → 중복 → 정원 순으로 검증
     @Transactional
     public ProjectMember addMember(AddProjectMemberCommand command) {
         requireLeader(command.projectId(), command.requesterId());
+        memberQueryService.getMember(command.newMemberId());
 
         if (projectMemberRepository.existsByProjectIdAndMemberId(command.projectId(), command.newMemberId())) {
             throw new DuplicateProjectMemberException(command.newMemberId());

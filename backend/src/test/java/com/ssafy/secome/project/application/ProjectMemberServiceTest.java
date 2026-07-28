@@ -8,6 +8,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
@@ -25,6 +27,9 @@ class ProjectMemberServiceTest {
 
     @Mock
     private ProjectMemberRepository projectMemberRepository;
+
+    @Mock
+    private MemberQueryService memberQueryService;
 
     @InjectMocks
     private ProjectMemberService projectMemberService;
@@ -81,6 +86,19 @@ class ProjectMemberServiceTest {
 
         assertThatThrownBy(() -> projectMemberService.addMember(new AddProjectMemberCommand(1L, 10L, 15L)))
                 .isInstanceOf(ProjectMemberLimitExceededException.class);
+
+        verify(projectMemberRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 회원(유령 ID)을 추가하려 하면 NotFoundException")
+    void 멤버_추가_존재하지_않는_회원() {
+        ProjectMember leader = ProjectMember.leader(1L, 10L);
+        given(projectMemberRepository.findByProjectIdAndMemberId(1L, 10L)).willReturn(Optional.of(leader));
+        given(memberQueryService.getMember(99999L)).willThrow(new NotFoundException("존재하지 않는 멤버입니다: 99999"));
+
+        assertThatThrownBy(() -> projectMemberService.addMember(new AddProjectMemberCommand(1L, 10L, 99999L)))
+                .isInstanceOf(NotFoundException.class);
 
         verify(projectMemberRepository, never()).save(any());
     }

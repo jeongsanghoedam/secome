@@ -1,10 +1,14 @@
 package com.ssafy.secome.project.presentation;
 
+import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectMemberSummary;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
 import com.ssafy.secome.project.domain.Project;
@@ -31,7 +35,9 @@ public class ProjectController {
     private final ProjectCreationService projectCreationService;
     private final ProjectQueryService projectQueryService;
     private final ProjectMemberService projectMemberService;
+    private final ProjectMemberQueryService projectMemberQueryService;
     private final ProjectDeletionService projectDeletionService;
+    private final MemberQueryService memberQueryService;
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
@@ -66,7 +72,18 @@ public class ProjectController {
             @Valid @RequestBody AddProjectMemberRequest request
     ) {
         ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
-        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
+        MemberResult profile = memberQueryService.getMember(member.getMemberId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member, profile));
+    }
+
+    // 프로젝트 멤버 목록 조회 (역할·프로필 포함). 요청자도 이 프로젝트의 멤버여야 한다
+    @GetMapping("/{projectId}/members")
+    public ResponseEntity<List<ProjectMemberListResponse>> getMembers(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(projectId, requesterId);
+        return ResponseEntity.ok(members.stream().map(ProjectMemberListResponse::from).toList());
     }
 
     // 프로젝트원 제거 (리더는 남을 내보내기, 본인은 탈퇴만 가능. 리더 자신은 대상 불가)

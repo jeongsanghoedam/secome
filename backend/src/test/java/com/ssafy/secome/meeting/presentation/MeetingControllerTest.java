@@ -213,17 +213,36 @@ class MeetingControllerTest {
     @DisplayName("정상 조회면 200과 참가자 목록을 반환한다")
     void 참가자_조회_200() throws Exception {
         ConnectedMember status = new ConnectedMember(
-                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"));
+                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"),
+                "재은", "jaeeun@example.com", "https://img/5.png");
         when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
 
         mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.connectedMembers[0].participantId").value(101))
-                .andExpect(jsonPath("$.connectedMembers[0].userId").value(5))
+                .andExpect(jsonPath("$.connectedMembers[0].memberId").value(5))
                 .andExpect(jsonPath("$.connectedMembers[0].role").value("HOST"))
                 .andExpect(jsonPath("$.connectedMembers[0].micEnabled").value(true))
                 .andExpect(jsonPath("$.connectedMembers[0].camEnabled").value(false))
-                .andExpect(jsonPath("$.connectedMembers[0].connectedAt").value("2026-07-19T14:00:00Z"));
+                .andExpect(jsonPath("$.connectedMembers[0].connectedAt").value("2026-07-19T14:00:00Z"))
+                .andExpect(jsonPath("$.connectedMembers[0].name").value("재은"))
+                .andExpect(jsonPath("$.connectedMembers[0].email").value("jaeeun@example.com"))
+                .andExpect(jsonPath("$.connectedMembers[0].profileUrl").value("https://img/5.png"));
+    }
+
+    @Test
+    @DisplayName("프로필을 못 찾은 접속자는 name/email/profileUrl이 null로 응답된다")
+    void 참가자_조회_프로필_없음_null() throws Exception {
+        ConnectedMember status = new ConnectedMember(
+                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"),
+                null, null, null);
+        when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
+
+        mockMvc.perform(get("/meetings/1/connected-members"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectedMembers[0].name").doesNotExist())
+                .andExpect(jsonPath("$.connectedMembers[0].email").doesNotExist())
+                .andExpect(jsonPath("$.connectedMembers[0].profileUrl").doesNotExist());
     }
 
     @Test
