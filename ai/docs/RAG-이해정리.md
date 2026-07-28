@@ -4,7 +4,7 @@
 
 ---
 
-## 1. `rag_service.py` — "관련 서류를 찾아주는" 담당
+## 1. `rag/retrieval.py` — "관련 서류를 찾아주는" 담당
 
 AI가 관련 문서를 찾아 LLM이 답변하는 흐름에서, **앞의 '문서 찾기'** 를 담당하는 파일. 함수 3개로 구성.
 
@@ -23,7 +23,7 @@ AI가 관련 문서를 찾아 LLM이 답변하는 흐름에서, **앞의 '문서
 찾은 문서들을 `[문서 i] (카테고리) 제목 + 본문` 형태의 문자열로 합침(문서당 2000자 제한).
 
 ### 누가 쓰나
-`ai_service.py`의 gpt-5 기능들이 사용:
+`meetings/service.py` 의 세션 요약이 사용:
 ```python
 chunks = await rag_service.retrieve_context(질문, projectId, memberId)  # 서류 찾기
 rag_context = rag_service.format_context(chunks)                        # 프롬프트용 포장
@@ -114,7 +114,7 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 
 ## 5. API Response 양식
 
-확인 방법: **Swagger UI** `http://127.0.0.1:7777/docs` / 요청형식 `schemas/ai_schemas.py` / 응답형식 `services/ai_service.py`의 return.
+확인 방법: **Swagger UI** `http://127.0.0.1:7777/docs` / 요청형식은 각 기능 폴더의 `schemas.py` / 응답형식은 `service.py` 의 return.
 
 | 엔드포인트 | Response JSON |
 |---|---|

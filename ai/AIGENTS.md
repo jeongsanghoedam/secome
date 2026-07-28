@@ -41,26 +41,46 @@
 
 ## 4. 코드 구조
 
+**기능(도메인)이 먼저, 레이어가 나중이다.** `api/`, `schemas/`, `services/` 처럼 레이어를 최상위로
+두지 않는다. 그렇게 나누면 "서류 생성" 하나가 세 폴더에 흩어져서 기능 단위로 읽거나 떼어낼 수
+없다. (`backend/AGENTS.md` 의 패키지 규칙과 같은 원칙)
+
 ```text
 ai/
-  ├ main.py                  # FastAPI 진입점 (lifespan에서 DB 풀/pgvector 스키마 준비)
+  ├ main.py                  # FastAPI 진입점. 기능별 router 를 여기서 등록한다
   ├ requirements.txt
-  ├ api/
-  │   ├ urls.py              # 라우터 등록 (테스트 UI는 ENABLE_TEST_UI일 때만)
-  │   └ views/
-  │       ├ ai_views.py      # AI 엔드포인트
-  │       └ home_views.py    # 테스트용 브라우저 UI (개발용)
-  ├ core/
+  ├ core/                    # 설정·DB (기능에 속하지 않는 것)
   │   ├ config.py            # 환경변수/모델/URL 설정
   │   └ database.py          # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
-  ├ schemas/
-  │   └ ai_schemas.py        # Pydantic DTO
-  └ services/
-      ├ ai_service.py        # 프롬프트 조립 + GMS(LLM) 호출 (nano/gpt-5)
-      ├ db_queries.py        # DB 조회/인가 + 임베딩 SQL
-      ├ embedding_service.py # GMS 임베딩 호출 + pgvector 직렬화
-      └ rag_service.py       # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  ├ llm/                     # GMS(외부 LLM) 호출 공용 계층
+  │   └ client.py            # gpt-5 호출 + JSON 파싱, GMS 헤더/URL/타임아웃
+  ├ rag/                     # 검색 공용 계층 (session-summary 만 사용)
+  │   ├ embedding.py         # GMS 임베딩 호출 + pgvector 직렬화
+  │   ├ retrieval.py         # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  │   └ queries.py           # DB 조회/인가 + 임베딩 SQL
+  ├ chat/                    # POST /ai/chat/completions
+  │   ├ router.py  schemas.py
+  │   ├ service.py           # 도구 호출 루프 (nano)
+  │   └ tools.py             # Function Calling 도구 정의·실행
+  ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
+  │   └ router.py  schemas.py  service.py
+  ├ documents/               # POST /ai/documents/{template-recommend,generate}
+  │   ├ router.py  schemas.py  service.py
+  │   └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
+  └ dev/
+      └ tester.py            # 테스트용 브라우저 UI (ENABLE_TEST_UI 일 때만 등록)
 ```
+
+### 규칙
+
+1. **새 엔드포인트는 해당 기능 폴더에 넣는다.** 맞는 기능이 없으면 새 폴더를 만든다.
+   폴더 안은 `router.py`(HTTP) / `schemas.py`(DTO) / `service.py`(프롬프트 조립·호출)로 나눈다.
+2. **의존은 안쪽으로만 흐른다.** `기능 → llm/rag/core`. `llm`, `rag`, `core` 는 기능 폴더를
+   import 하지 않는다.
+3. **기능끼리는 되도록 참조하지 않는다.** 현재 예외는 하나뿐이다 —
+   `meetings/service.py` 가 식순 즉시 요약에 nano 경로를 재사용하려고 `chat.service` 를 쓴다.
+4. **프롬프트는 `service.py` 안에서만 조립한다.** `llm/client.py` 는 프롬프트를 모른다.
+5. **응답 모델(`response_model`)을 붙인다.** 붙이지 않으면 Swagger 에 필드가 뜨지 않는다.
 
 ## 5. 인가(Authorization) 규칙 — 반드시 준수
 
@@ -80,4 +100,4 @@ ai/
 | `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
 | `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 
-세부 요청/응답 필드는 `schemas/ai_schemas.py`를 기준으로 한다.
+세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

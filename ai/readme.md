@@ -59,31 +59,41 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 RAG는 PostgreSQL `pgvector`로 프로젝트 문서를 의미 검색하며, `pgvector`가 없으면 키워드(ILIKE) 검색으로 폴백합니다.
 
-## 3. 전체 폴더 및 파일 구조 (Layered Architecture)
+## 3. 전체 폴더 및 파일 구조 (기능별 패키지)
+
+기능이 먼저, 레이어가 나중입니다. 엔드포인트 하나를 보려면 그 기능 폴더만 열면 됩니다.
 
 ```text
 ai/
-  ├ main.py                     # FastAPI 진입점 (DB 풀 + pgvector 스키마 준비)
+  ├ main.py                     # FastAPI 진입점. 기능별 router 등록
   ├ requirements.txt
   │
-  ├ api/
-  │   ├ urls.py                 # 라우터 등록
-  │   └ views/
-  │       ├ ai_views.py         # AI 엔드포인트
-  │       └ home_views.py       # 테스트용 브라우저 UI (ENABLE_TEST_UI일 때만)
-  │
-  ├ core/
+  ├ core/                       # 설정·DB (기능에 속하지 않는 것)
   │   ├ config.py               # 환경변수/모델/URL 설정
   │   └ database.py             # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
   │
-  ├ schemas/
-  │   └ ai_schemas.py           # Pydantic DTO
+  ├ llm/                        # GMS(외부 LLM) 호출 공용
+  │   └ client.py               # gpt-5 호출 + JSON 파싱, 헤더/URL/타임아웃
   │
-  └ services/
-      ├ ai_service.py           # 프롬프트 조립 + GMS(LLM) 호출 (nano/gpt-5)
-      ├ db_queries.py           # DB 조회/인가 + 임베딩 SQL
-      ├ embedding_service.py    # GMS 임베딩 호출 + pgvector 직렬화
-      └ rag_service.py          # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  ├ rag/                        # 검색 공용 (session-summary 만 사용)
+  │   ├ embedding.py            # GMS 임베딩 호출 + pgvector 직렬화
+  │   ├ retrieval.py            # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  │   └ queries.py              # DB 조회/인가 + 임베딩 SQL
+  │
+  ├ chat/                       # /ai/chat/completions
+  │   ├ router.py  schemas.py
+  │   ├ service.py              # 도구 호출 루프 (nano)
+  │   └ tools.py                # Function Calling 도구 정의·실행
+  │
+  ├ meetings/                   # /ai/meetings/{section,session,final}-summary
+  │   └ router.py  schemas.py  service.py
+  │
+  ├ documents/                  # /ai/documents/{template-recommend,generate}
+  │   ├ router.py  schemas.py  service.py
+  │   └ catalog.py              # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
+  │
+  └ dev/
+      └ tester.py               # 테스트용 브라우저 UI (ENABLE_TEST_UI일 때만)
 ```
 
 ## 4. RAG(pgvector) 동작 방식
@@ -140,7 +150,7 @@ curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
 # → {"finalSummary": "# 최종 회의록 ..."}
 ```
 
-각 엔드포인트의 요청/응답 필드는 `schemas/ai_schemas.py` 와 Swagger `/docs` 를 참고하세요.
+각 엔드포인트의 요청/응답 필드는 해당 기능 폴더의 `schemas.py` 와 Swagger `/docs` 를 참고하세요.
 
 ## 6. 배포 (Docker)
 

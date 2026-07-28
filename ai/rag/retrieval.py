@@ -2,9 +2,9 @@ import logging
 
 from core import database
 from core.config import RAG_TOP_K
-from services import db_queries, embedding_service
+from rag import queries, embedding
 
-logger = logging.getLogger("rag_service")
+logger = logging.getLogger("rag.retrieval")
 
 # 임베딩 대상 본문의 최대 길이(문자). 지나치게 긴 문서는 앞부분만 임베딩한다.
 _MAX_EMBED_CHARS = 8000
@@ -19,16 +19,16 @@ async def sync_project_embeddings(conn, project_id: int) -> int:
     if not database.VECTOR_READY:
         return 0
 
-    stale = await db_queries.fetch_stale_documents(conn, project_id)
+    stale = await queries.fetch_stale_documents(conn, project_id)
     if not stale:
         return 0
 
     texts = [f"[{d['category']}] {d['title']}\n{(d['content'] or '')[:_MAX_EMBED_CHARS]}" for d in stale]
-    vectors = await embedding_service.embed_texts(texts)
+    vectors = await embedding.embed_texts(texts)
 
     for d, vec in zip(stale, vectors):
-        literal = embedding_service.to_pgvector(vec)
-        await db_queries.upsert_document_embedding(conn, d["id"], project_id, d["updated_at"], literal)
+        literal = embedding.to_pgvector(vec)
+        await queries.upsert_document_embedding(conn, d["id"], project_id, d["updated_at"], literal)
 
     logger.info("프로젝트 %s 임베딩 동기화: %d건", project_id, len(stale))
     return len(stale)
@@ -48,8 +48,8 @@ async def retrieve_context(
     - 반환: [{"title", "category", "content"}]
     """
     async with database.get_db_connection() as conn:
-        if not await db_queries.is_project_member(conn, requester_id, project_id):
-            raise db_queries.AuthorizationError(
+        if not await queries.is_project_member(conn, requester_id, project_id):
+            raise queries.AuthorizationError(
                 f"요청자(member {requester_id})는 프로젝트 {project_id}에 접근할 권한이 없습니다."
             )
 
@@ -57,9 +57,9 @@ async def retrieve_context(
         if database.VECTOR_READY:
             try:
                 await sync_project_embeddings(conn, project_id)
-                query_vec = await embedding_service.embed_text(query)
-                literal = embedding_service.to_pgvector(query_vec)
-                rows = await db_queries.vector_search_documents(conn, project_id, literal, top_k)
+                query_vec = await embedding.embed_text(query)
+                literal = embedding.to_pgvector(query_vec)
+                rows = await queries.vector_search_documents(conn, project_id, literal, top_k)
                 return [
                     {"title": r["title"], "category": r["category"], "content": r["content"]}
                     for r in rows
@@ -70,7 +70,7 @@ async def retrieve_context(
 
         # 키워드 폴백: 질의에서 뽑은 단어들로 문서를 훑는다.
         keyword = query.strip()[:100]
-        pattern = f"%{db_queries._escape_like(keyword)}%"
+        pattern = f"%{queries._escape_like(keyword)}%"
         rows = await conn.fetch(
             r"""
             SELECT category, title, content
