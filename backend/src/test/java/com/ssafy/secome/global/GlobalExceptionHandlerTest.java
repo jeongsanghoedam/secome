@@ -17,10 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 
 class GlobalExceptionHandlerTest {
@@ -71,6 +74,40 @@ class GlobalExceptionHandlerTest {
     }
 
     @Nested
+    @DisplayName("Spring MVC 프로토콜 예외는 상태 코드로 매핑된다")
+    class MVC_프로토콜_예외 {
+
+        @Test
+        @DisplayName("매핑된 상태 코드는 기존 ErrorCode 로 응답한다")
+        void 매핑된_상태코드() {
+            MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/meetings");
+            ServletWebRequest webRequest = new ServletWebRequest(request);
+
+            ResponseEntity<Object> response = handler.handleExceptionInternal(
+                    new HttpRequestMethodNotSupportedException("PUT"),
+                    null, new HttpHeaders(), HttpStatus.METHOD_NOT_ALLOWED, webRequest);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+            Assertions.assertInstanceOf(ErrorResponse.class, response.getBody());
+            assertThat(((ErrorResponse) response.getBody()).code()).isEqualTo("COMMON_005");
+        }
+
+        @Test
+        @DisplayName("매핑되지 않은 상태 코드(406 등)는 Spring 기본 처리로 위임한다")
+        void 매핑되지_않은_상태코드는_위임한다() {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/meetings");
+            ServletWebRequest webRequest = new ServletWebRequest(request);
+
+            ResponseEntity<Object> response = handler.handleExceptionInternal(
+                    new HttpMediaTypeNotAcceptableException("지원하지 않는 Accept"),
+                    null, new HttpHeaders(), HttpStatus.NOT_ACCEPTABLE, webRequest);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_ACCEPTABLE);
+            assertThat(response.getBody()).isNotInstanceOf(ErrorResponse.class);
+        }
+    }
+
+    @Nested
     @DisplayName("Spring 이 어느 핸들러를 고르는가")
     class 핸들러_선택 {
 
@@ -91,12 +128,13 @@ class GlobalExceptionHandlerTest {
                     .isEqualTo("handleUnexpected");
         }
 
-        // fallback 이 Exception 을 잡으면 405 가 500 으로 나간다. 여기 걸리지 않아야 한다.
+        // RuntimeException fallback 이 잡으면 405 가 500 으로 나간다. 상속받은
+        // ResponseEntityExceptionHandler.handleException 이 먼저 잡아야 한다.
         @Test
-        @DisplayName("Spring MVC 프로토콜 예외는 우리 핸들러가 잡지 않는다")
-        void 프로토콜_예외는_Spring_에_맡긴다() {
-            assertThat(resolver.resolveMethod(new HttpRequestMethodNotSupportedException("PUT")))
-                    .isNull();
+        @DisplayName("Spring MVC 프로토콜 예외는 상속받은 핸들러가 잡는다")
+        void 프로토콜_예외는_상속받은_핸들러가_잡는다() {
+            assertThat(resolver.resolveMethod(new HttpRequestMethodNotSupportedException("PUT")).getName())
+                    .isEqualTo("handleException");
         }
     }
 }
