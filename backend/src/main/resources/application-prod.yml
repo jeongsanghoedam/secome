@@ -30,6 +30,9 @@ livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
 
+ai:
+  base-url: ${AI_BASE_URL}
+
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}
   failure-url: ${FRONTEND_FAILURE_URL}

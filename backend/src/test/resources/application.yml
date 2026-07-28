@@ -49,6 +49,10 @@ livekit:
   api-key: test-api-key
   api-secret: test-api-secret
 
+# 실제로 AI 서버를 호출하진 않지만, AiServerClient 빈이 뜨려면 값이 있어야 한다.
+ai:
+  base-url: http://ai-test.local
+
 # 실제로 push 를 쏘진 않지만, WebPushConfig(PushService) 빈이 뜨려면 유효한 VAPID 키가 있어야 한다.
 webpush:
   vapid:
