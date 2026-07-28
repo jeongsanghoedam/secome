@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.application;
 
-public class MeetingFullException extends RuntimeException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class MeetingFullException extends BusinessException {
 
     public MeetingFullException() {
-        super("회의 정원이 초과되었습니다.");
+        super(ErrorCode.MEETING_006);
     }
 }
