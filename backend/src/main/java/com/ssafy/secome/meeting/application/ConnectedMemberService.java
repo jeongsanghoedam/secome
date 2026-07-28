@@ -47,11 +47,11 @@ public class ConnectedMemberService {
     }
 
     private ConnectedMember toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
-        Long userId = parseUserId(p.getIdentity());
-        if (userId == null) {
+        Long memberId = parseMemberId(p.getIdentity());
+        if (memberId == null) {
             return null;
         }
-        MeetingParticipant participant = invited.get(userId);
+        MeetingParticipant participant = invited.get(memberId);
         if (participant == null) {
             log.warn("LiveKit 참가자(identity={})가 초대 명단에 없어 결과에서 제외", p.getIdentity());
             return null;
@@ -60,7 +60,7 @@ public class ConnectedMemberService {
         boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.CAMERA);
         Instant connectedAt = Instant.ofEpochMilli(p.getJoinedAtMs());
         return new ConnectedMember(
-                participant.getId(), userId, participant.getRole(), micEnabled, camEnabled, connectedAt);
+                participant.getId(), memberId, participant.getRole(), micEnabled, camEnabled, connectedAt);
     }
 
     private MeetingParticipant selectLowerId(MeetingParticipant a, MeetingParticipant b) {
@@ -72,7 +72,7 @@ public class ConnectedMemberService {
         return selected;
     }
 
-    private Long parseUserId(String identity) {
+    private Long parseMemberId(String identity) {
         try {
             return Long.valueOf(identity);
         } catch (NumberFormatException e) {

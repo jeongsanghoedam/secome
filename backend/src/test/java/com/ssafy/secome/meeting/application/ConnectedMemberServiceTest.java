@@ -152,7 +152,7 @@ class ConnectedMemberServiceTest {
         assertThat(result).hasSize(1);
         ConnectedMember status = result.get(0);
         assertThat(status.participantId()).isEqualTo(101L);
-        assertThat(status.userId()).isEqualTo(5L);
+        assertThat(status.memberId()).isEqualTo(5L);
         assertThat(status.role()).isEqualTo(ParticipantRole.HOST);
         assertThat(status.micEnabled()).isTrue();
         assertThat(status.camEnabled()).isFalse();

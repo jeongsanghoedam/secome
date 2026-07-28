@@ -5,7 +5,7 @@ import java.time.Instant;
 
 public record ConnectedMember(
         Long participantId,
-        Long userId,
+        Long memberId,
         ParticipantRole role,
         boolean micEnabled,
         boolean camEnabled,

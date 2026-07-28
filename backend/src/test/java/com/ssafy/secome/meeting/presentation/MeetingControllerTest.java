@@ -219,7 +219,7 @@ class MeetingControllerTest {
         mockMvc.perform(get("/meetings/1/connected-members"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.connectedMembers[0].participantId").value(101))
-                .andExpect(jsonPath("$.connectedMembers[0].userId").value(5))
+                .andExpect(jsonPath("$.connectedMembers[0].memberId").value(5))
                 .andExpect(jsonPath("$.connectedMembers[0].role").value("HOST"))
                 .andExpect(jsonPath("$.connectedMembers[0].micEnabled").value(true))
                 .andExpect(jsonPath("$.connectedMembers[0].camEnabled").value(false))
