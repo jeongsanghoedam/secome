@@ -119,7 +119,7 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 | 엔드포인트 | Response JSON |
 |---|---|
 | `POST /ai/chat/completions` | `{ "summary": "..." }` |
-| `POST /ai/documents/pre-generate` | `{ "documents": [{ "index": 0, "title": "...", "content": "..." }], "failedIndexes": [] }` |
+| `POST /ai/documents/generate` | `{ "title": "...", "content": "..." }` |
 | `POST /ai/meetings/section-summary` | `{ "summary": "..." }` |
 | `POST /ai/meetings/section-revision` | `{ "revisedSummary": "..." }` |
 | `POST /ai/meetings/final-summary` | `{ "finalSummary": "..." }` |

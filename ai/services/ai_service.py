@@ -135,8 +135,23 @@ DOCUMENT_OUTLINES = {
     "위험 관리 계획서": "위험 식별 표(위험·영향도·발생확률·대응 방안) / 기술 리스크 / 일정 리스크 / 외부 의존 리스크 / 완화 계획과 비상 계획 / 모니터링 지표",
 }
 
-# gpt-5 동시 호출 상한. 서류를 많이 고르면 GMS 쪽에 한꺼번에 몰린다.
-PRE_GENERATE_CONCURRENCY = 5
+# 서류 생성은 백엔드가 서류 수만큼 동시에 부른다. GMS 로 나가는 동시 호출을 제한하려면
+# 요청마다가 아니라 프로세스 전체에서 하나를 공유해야 한다.
+# (Python 3.10+ 의 Semaphore 는 생성 시점에 이벤트 루프를 잡지 않아 모듈 레벨 생성이 안전하다)
+DOCUMENT_GENERATE_CONCURRENCY = 5
+_document_generate_semaphore = asyncio.Semaphore(DOCUMENT_GENERATE_CONCURRENCY)
+
+DOCUMENT_DEVELOPER_PROMPT = (
+    "You are a helpful AI assistant for the 'Secome' project management tool. "
+    "Answer in Korean. Please provide the output in markdown format."
+)
+
+# 카탈로그에 서류를 추가하고 목차를 빠뜨리면 에러 없이 일반 프롬프트로 폴백해 버린다.
+# 품질만 조용히 떨어져서 알아채기 어려우므로 기동 시점에 막는다.
+assert not set(DOCUMENT_TEMPLATE_CATALOG) - set(DOCUMENT_OUTLINES), (
+    "DOCUMENT_OUTLINES 에 목차가 없는 카탈로그 항목이 있다: "
+    f"{sorted(set(DOCUMENT_TEMPLATE_CATALOG) - set(DOCUMENT_OUTLINES))}"
+)
 
 
 def _resolve_document_title(title: str) -> str:
@@ -152,6 +167,18 @@ def _resolve_document_title(title: str) -> str:
     if key == _normalize_title(PRE_MEETING_MINUTES_TITLE):
         return PRE_MEETING_MINUTES_TITLE
     return _TEMPLATE_CATALOG_BY_KEY.get(key, stripped)
+
+
+def _resolve_sibling_titles(titles, self_title: str) -> list:
+    """함께 만들어지는 서류 제목을 표준 표기로 맞추고, 자기 자신과 중복·빈 값을 뺀다."""
+    self_key = _normalize_title(self_title)
+    peers = {}
+    for raw in titles or []:
+        resolved = _resolve_document_title(raw)
+        key = _normalize_title(resolved)
+        if resolved and key != self_key:
+            peers[key] = resolved
+    return list(peers.values())
 
 
 def _parse_json_object(raw: str) -> dict:
@@ -268,127 +295,83 @@ class AIService:
         return {"summary": result.get("summary")}
 
     # ---------------------------------------------------------
-    # 회의 비서 (Heavy: gpt-5)
-    #   - 사전 회의록, 최종 회의록, 요약 사후 교정
+    # 서류 생성 / 회의 요약 (Heavy: gpt-5)
     # ---------------------------------------------------------
 
-    async def generate_pre_meeting_documents(self, data: 'PreMeetingGenerateRequest') -> dict:
+    async def generate_document(self, data: 'DocumentGenerateRequest') -> dict:
         """
-        회의 전에 준비할 서류들을 한 번에 만든다.
+        서류 한 건을 만든다.
 
-        서류 한 건당 LLM 을 따로 호출한다. 한 응답에 여러 서류를 몰아 넣으면 모델이
-        출력 분량을 스스로 배분해 뒤쪽 서류가 목차만 남은 껍데기가 되기 때문이다.
-        호출은 병렬이라 전체 소요 시간은 가장 느린 한 건에 수렴한다.
+        여러 건이 필요하면 백엔드가 이 API 를 병렬로 여러 번 부른다. 한 요청에 여러 서류를
+        담지 않는 이유는 두 가지다 — 모델이 한 응답 안에서 분량을 배분해 뒤쪽 서류가
+        목차만 남은 껍데기가 되고, 요청 하나가 수 분씩 걸려 타임아웃에 걸린다.
         """
-        if not data.documents:
-            raise HTTPException(status_code=422, detail="생성할 서류가 없습니다.")
+        title = _resolve_document_title(data.title)
+        if not title:
+            raise HTTPException(status_code=422, detail="서류 제목이 비어 있습니다.")
 
-        resolved = [
-            (index, doc, _resolve_document_title(doc.title))
-            for index, doc in enumerate(data.documents)
-        ]
-        blank = [str(index) for index, _, canonical in resolved if not canonical]
-        if blank:
-            raise HTTPException(
-                status_code=422,
-                detail=f"서류 제목이 비어 있습니다: index {', '.join(blank)}",
+        print(f"📝 [서류 생성(gpt-5) 시작] {title}")
+
+        # 백엔드가 동시에 몇 건을 쏘든 GMS 로 나가는 동시 호출은 여기서 묶어 제한한다.
+        async with _document_generate_semaphore:
+            content = await self._call_summary_model(
+                DOCUMENT_DEVELOPER_PROMPT,
+                self._build_document_prompt(data, title),
             )
 
-        titles = [canonical for _, _, canonical in resolved]
-        # 표기가 달라도("UX/UI 설계서" vs "UX / UI 설계서") 정규화하면 같은 서류다.
-        # 카탈로그 밖 제목은 표준 표기로 통일되지 않으므로 정규화 키로 비교해야 한다.
-        keys = [_normalize_title(t) for t in titles]
-        duplicates = [titles[i] for i, key in enumerate(keys) if key in keys[:i]]
-        if duplicates:
-            raise HTTPException(
-                status_code=422,
-                detail=f"같은 서류가 여러 번 요청됐습니다: {', '.join(dict.fromkeys(duplicates))}",
-            )
+        if not content.strip():
+            logger.error("서류 생성 결과가 비어 있음: %s", title)
+            raise HTTPException(status_code=502, detail="AI 가 서류 내용을 생성하지 못했습니다.")
 
-        print(f"📝 [사전 서류 생성(gpt-5) 시작] {len(titles)}건: {', '.join(titles)}")
+        print(f"✅ [서류 생성 완료] {title} ({len(content)}자)")
+        return {"title": title, "content": content}
 
-        semaphore = asyncio.Semaphore(PRE_GENERATE_CONCURRENCY)
-
-        async def generate(doc, canonical: str) -> str:
-            async with semaphore:
-                return await self._generate_one_document(doc, canonical, data, titles)
-
-        results = await asyncio.gather(
-            *(generate(doc, canonical) for _, doc, canonical in resolved),
-            return_exceptions=True,
-        )
-
-        documents = []
-        failed_indexes = []
-        for (index, _, canonical), result in zip(resolved, results):
-            if isinstance(result, BaseException) or not str(result or "").strip():
-                logger.error("서류 생성 실패 (index=%d, %s): %s", index, canonical, result)
-                failed_indexes.append(index)
-                continue
-            documents.append({
-                "index": index,
-                "title": canonical,
-                "content": result,
-            })
-
-        print(f"✅ [사전 서류 생성 완료] 성공 {len(documents)}건 / 실패 {len(failed_indexes)}건")
-        return {"documents": documents, "failedIndexes": failed_indexes}
-
-    async def _generate_one_document(
-        self,
-        doc: 'PreMeetingDocumentInput',
-        canonical: str,
-        data: 'PreMeetingGenerateRequest',
-        all_titles: list,
-    ) -> str:
-        """서류 한 건을 생성한다. 사전 회의록만 회의 정보를 쓰고, 나머지는 프로젝트 정보만 쓴다."""
+    def _build_document_prompt(self, data: 'DocumentGenerateRequest', title: str) -> str:
+        """서류 한 건의 프롬프트를 만든다. 아는 서류면 전용 목차를, 아니면 목차부터 세우게 한다."""
         prompt = "[프로젝트 정보]\n"
         prompt += f"- 이름: {data.projectName}\n"
-        if data.description:
-            prompt += f"- 설명: {data.description}\n"
+        if data.projectDescription:
+            prompt += f"- 설명: {data.projectDescription}\n"
         if data.projectType:
             prompt += f"- 유형: {data.projectType}\n"
         if data.teamSize is not None:
             prompt += f"- 팀 규모: {data.teamSize}명\n"
 
-        # 아는 서류면 큐레이션된 목차를 주고, 유저가 직접 적은 제목이면 목차를 스스로 세우게 한다.
-        outline = DOCUMENT_OUTLINES.get(canonical)
-        if canonical == PRE_MEETING_MINUTES_TITLE:
+        if title == PRE_MEETING_MINUTES_TITLE:
             intro = "참석자들이 첫 회의 전에 읽고 준비할 수 있는 '사전 회의록(가이드)'"
         else:
-            intro = f"'{canonical}'"
-
-        peers = [t for t in all_titles if t != canonical]
+            intro = f"'{title}'"
 
         prompt += f"\n위 정보를 바탕으로 {intro} 문서를 마크다운으로 작성해 줘.\n"
-        if doc.description:
-            prompt += f"이 문서에 담기로 한 내용: {doc.description}\n"
+        if data.description:
+            prompt += f"이 문서에 담기로 한 내용: {data.description}\n"
+
+        # 아는 서류면 큐레이션된 목차를 주고, 유저가 직접 적은 제목이면 목차를 스스로 세우게 한다.
+        outline = DOCUMENT_OUTLINES.get(title)
         if outline:
             prompt += f"\n[포함할 항목]\n{outline}\n"
         else:
             prompt += (
-                f"\n[목차]\n'{canonical}' 라는 이름의 문서라면 일반적으로 어떤 항목이 들어가는지 "
+                f"\n[목차]\n'{title}' 라는 이름의 문서라면 일반적으로 어떤 항목이 들어가는지 "
                 "먼저 스스로 정한 뒤 그 목차대로 작성할 것. "
                 "이 프로젝트에서 그 문서가 실제로 쓰이려면 무엇이 적혀 있어야 하는지를 기준으로 판단할 것.\n"
             )
+
+        peers = _resolve_sibling_titles(data.siblingTitles, title)
         if peers:
             prompt += (
                 f"\n[함께 만들어지는 다른 서류]\n{', '.join(peers)}\n"
                 "위 서류들이 맡을 내용까지 끌어와 쓰지 말고, 이 문서의 범위에만 집중할 것. "
                 "다만 프로젝트 이름·기능 명칭·용어는 다른 서류와 어긋나지 않게 프로젝트 설명 그대로 쓸 것.\n"
             )
+
         prompt += (
             "\n규칙:\n"
             "- 이 프로젝트에 맞는 구체적인 내용으로 채울 것. 'TBD'나 '(내용 입력)' 같은 빈칸을 남기지 말 것.\n"
             "- 표로 정리하는 게 나은 항목은 마크다운 표를 쓸 것.\n"
-            f"- 문서 최상단에 '# {canonical}' 제목을 넣을 것.\n"
+            f"- 문서 최상단에 '# {title}' 제목을 넣을 것.\n"
         )
-
-        developer = (
-            "You are a helpful AI assistant for the 'Secome' project management tool. "
-            "Answer in Korean. Please provide the output in markdown format."
-        )
-        return await self._call_summary_model(developer, prompt)
+        return prompt
 
     async def revise_section_summary(self, data: 'SectionRevisionRequest') -> dict:
         print(f"🔄 [식순 요약 교정(gpt-5) 시작] 식순 제목: {data.sectionTitle}")
@@ -526,8 +509,8 @@ class AIService:
 
         prompt = "다음 프로젝트를 이제 막 시작하는 팀이 어떤 문서를 만들어야 할지 추천해 줘.\n\n"
         prompt += f"- 프로젝트 이름: {data.projectName}\n"
-        if data.description:
-            prompt += f"- 프로젝트 설명: {data.description}\n"
+        if data.projectDescription:
+            prompt += f"- 프로젝트 설명: {data.projectDescription}\n"
         if data.projectType:
             prompt += f"- 프로젝트 유형: {data.projectType}\n"
         if data.teamSize is not None:

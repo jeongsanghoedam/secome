@@ -74,7 +74,7 @@ ai/
 | 메서드/경로 | 모델 | 설명 |
 | --- | --- | --- |
 | `POST /ai/chat/completions` | nano | 실시간 RAG 챗봇 Q&A |
-| `POST /ai/documents/pre-generate` | gpt-5 | 사전 서류 일괄 생성 (서류당 1콜, 병렬) |
+| `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | nano | 식순 즉시 중간 요약 |
 | `POST /ai/meetings/section-revision` | gpt-5 | 식순 요약 사후 교정 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |

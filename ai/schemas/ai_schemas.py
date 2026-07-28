@@ -14,7 +14,7 @@ class ChatCompletionResponse(BaseModel):
     summary: str
 
 # ---------------------------------------------------------
-# 회의 비서 특화 DTO (사전 회의록, 식순 요약, 최종 요약)
+# 회의 비서 특화 DTO (식순 요약, 최종 요약)
 # ---------------------------------------------------------
 
 class TranscriptInput(BaseModel):
@@ -25,31 +25,6 @@ class TranscriptInput(BaseModel):
 class SectionSummaryData(BaseModel):
     title: str
     summary: str
-
-class PreMeetingDocumentInput(BaseModel):
-    """생성할 서류 한 건. 결과는 이 배열에서의 위치(index)로 되돌려준다."""
-    title: str
-    description: Optional[str] = ""
-
-class PreMeetingGenerateRequest(BaseModel):
-    # 프로젝트 정보 — 모든 서류 생성에 공통으로 들어간다.
-    projectName: str
-    description: Optional[str] = ""
-    projectType: Optional[str] = ""
-    teamSize: Optional[int] = None
-    # 생성할 서류 목록. 백엔드가 '사전 회의록' 을 포함해서 전부 채워 보낸다.
-    documents: List[PreMeetingDocumentInput] = []
-
-class GeneratedDocument(BaseModel):
-    # 요청 documents 배열에서의 위치. 부분 실패로 응답 개수가 줄어도 이걸로 짝을 맞춘다.
-    index: int
-    title: str
-    content: str
-
-class PreMeetingGenerateResponse(BaseModel):
-    documents: List[GeneratedDocument] = []
-    # 생성에 실패한 서류의 요청 인덱스. 나머지는 정상 반환되므로 이것만 재요청하면 된다.
-    failedIndexes: List[int] = []
 
 class SectionSummaryRequest(BaseModel):
     sectionTitle: str
@@ -100,7 +75,7 @@ class MeetingFinalizeRequest(BaseModel):
 
 class DocumentTemplateRecommendRequest(BaseModel):
     projectName: str
-    description: Optional[str] = ""
+    projectDescription: Optional[str] = ""
     projectType: Optional[str] = ""
     teamSize: Optional[int] = None
 
@@ -113,3 +88,27 @@ class DocumentTemplateRecommendResponse(BaseModel):
     recommendedTemplates: List[TemplateSuggestion] = []
     # 필수는 아니지만 추가하면 좋은 문서
     additionalTemplates: List[TemplateSuggestion] = []
+
+# ---------------------------------------------------------
+# 서류 생성 DTO
+#   서류 한 건당 요청 한 건. 여러 건을 만들 때는 백엔드가 병렬로 호출한다.
+#   한 요청에 여러 서류를 담으면 응답이 길어져 뒤쪽 서류가 껍데기가 되고,
+#   요청 하나가 수 분씩 걸려 타임아웃에 걸린다.
+# ---------------------------------------------------------
+
+class DocumentGenerateRequest(BaseModel):
+    # 프로젝트 정보
+    projectName: str
+    projectDescription: Optional[str] = ""
+    projectType: Optional[str] = ""
+    teamSize: Optional[int] = None
+    # 만들 서류
+    title: str
+    description: Optional[str] = ""
+    # 이번에 함께 만드는 다른 서류 제목. 내용이 겹치지 않게 하는 데 쓴다.
+    siblingTitles: List[str] = []
+
+class DocumentGenerateResponse(BaseModel):
+    # 아는 서류면 표준 표기로 정규화된 제목, 그 외는 요청한 제목 그대로
+    title: str
+    content: str

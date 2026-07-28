@@ -96,7 +96,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `/ai/meetings/template-recommend` | gpt-5 | **벡터** | **필수** | 회의 템플릿 추천 |
 | `/ai/meetings/finalize` | gpt-5 | **벡터** | **필수** | 최종 회의록 + 문서 갱신안 |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
-| `/ai/documents/pre-generate` | gpt-5 | 없음 | 불필요 | 사전 서류 일괄 생성 (서류당 1콜, 병렬) |
+| `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 
 > **응답 시간 감각** — `gpt-4.1-nano` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
 
@@ -440,7 +440,7 @@ POST /ai/documents/template-recommend
 ```json
 {
   "projectName": "세컴 회의 비서",
-  "description": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+  "projectDescription": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
   "projectType": "웹 서비스",
   "teamSize": 6
 }
@@ -449,7 +449,7 @@ POST /ai/documents/template-recommend
 | 필드 | 타입 | 필수 | 기본값 | 비고 |
 | --- | --- | --- | --- | --- |
 | `projectName` | string | O | — | |
-| `description` | string | X | `""` | |
+| `projectDescription` | string | X | `""` | |
 | `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
 | `teamSize` | integer | X | `null` | |
 
@@ -473,7 +473,7 @@ POST /ai/documents/template-recommend
 
 원소는 `title` / `description` 두 키뿐이다.
 
-- **`title` 은 아래 14종 중 하나로 보장된다.** 프롬프트로 목록을 고정하고, 서버가 목록 밖 제목을 걸러낸다. 그대로 `pre-generate` 의 `documents[].title` 로 넘기면 된다. (`pre-generate` 는 목록 밖 제목도 받지만, **추천은 큐레이션된 14종에서만 한다.**)
+- **`title` 은 아래 14종 중 하나로 보장된다.** 프롬프트로 목록을 고정하고, 서버가 목록 밖 제목을 걸러낸다. 그대로 `documents/generate` 의 `title` 로 넘기면 된다. (`generate` 는 목록 밖 제목도 받지만, **추천은 큐레이션된 14종에서만 한다.**)
 - **개수는 고정이 아니다.** 각 3~5개를 요청하지만 LLM 판단이라 달라질 수 있다. 실측 `5+5`, `5+4`.
 - `description` 은 한 문장 60자 이내(실측 평균 31자, 최대 38자). 프롬프트 제약이라 100% 보장은 아니다.
 
@@ -481,58 +481,64 @@ POST /ai/documents/template-recommend
 
 > 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
 
-여기에 `사전 회의록` 을 더한 15종이 `pre-generate` 에서 **전용 목차를 갖는** 서류다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
+여기에 `사전 회의록` 을 더한 15종이 [4.9 서류 생성](#49-서류-생성) 에서 **전용 목차를 갖는** 서류다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
+
+**오류**
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `projectName` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
+| `502` | 응답이 JSON 으로 읽히지 않음 | `AI 템플릿 추천 결과를 해석하지 못했습니다.` |
+
+**소요 시간** — 실측 36~51초.
 
 ---
 
-### 4.9 사전 서류 일괄 생성
+### 4.9 서류 생성
 
 ```
-POST /ai/documents/pre-generate
+POST /ai/documents/generate
 ```
 
-프로젝트 정보와 만들 서류 목록을 받아 서류를 전부 생성한다. 인증 없음, RAG 미사용.
+서류 **한 건**을 생성한다. 여러 건이 필요하면 백엔드가 이 API 를 병렬로 여러 번 호출한다.
 
-**서류 한 건당 gpt-5 를 따로 호출한다.** 한 응답에 여러 서류를 몰아 넣으면 모델이 출력 분량을
-스스로 배분해 뒤쪽 서류가 목차만 남은 껍데기가 되기 때문이다. 호출은 병렬(동시 5건)이라
-전체 소요 시간은 가장 느린 한 건에 수렴한다.
+> **왜 한 건씩인가** — 한 요청에 여러 서류를 담으면 모델이 한 응답 안에서 분량을 배분해
+> 뒤쪽 서류가 목차만 남은 껍데기가 되고, 요청 하나가 수 분씩 걸려 타임아웃에 걸린다.
 
 **요청**
 
 ```json
 {
   "projectName": "세컴 회의 비서",
-  "description": "회의 음성을 STT로 받아 식순별 요약과 최종 회의록을 자동 생성하는 협업 툴",
+  "projectDescription": "회의 음성을 STT로 받아 식순별 요약과 최종 회의록을 자동 생성하는 협업 툴",
   "projectType": "웹 서비스",
   "teamSize": 6,
-  "documents": [
-    { "title": "사전 회의록", "description": "첫 회의 준비 가이드" },
-    { "title": "요구사항 명세서", "description": "STT·요약·RAG 기능/비기능 요구사항" },
-    { "title": "외부 STT API 조사 보고서", "description": "후보 벤더 비교와 선정 근거" }
-  ]
+  "title": "요구사항 명세서",
+  "description": "STT·요약·RAG 기능/비기능 요구사항",
+  "siblingTitles": ["사전 회의록", "프로젝트 기획서", "API 명세서"]
 }
 ```
 
-| 필드 | 타입 | 필수 | 기본값 |
-| --- | --- | --- | --- |
-| `projectName` | string | O | — |
-| `description` | string | X | `""` |
-| `projectType` | string | X | `""` |
-| `teamSize` | integer | X | `null` |
-| `documents` | `PreMeetingDocumentInput[]` | O | `[]` (비면 422) |
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `projectName` | string | O | — | |
+| `projectDescription` | string | X | `""` | 프로젝트 설명 |
+| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
+| `teamSize` | integer | X | `null` | |
+| `title` | string | O | — | 만들 서류 이름. **자유 문자열** |
+| `description` | string | X | `""` | 이 서류에 담을 내용 한 줄 |
+| `siblingTitles` | string[] | X | `[]` | 이번에 함께 만드는 다른 서류 제목 |
 
-프로젝트 정보 네 개는 **모든 서류**에 공통으로 들어간다. 값이 있는 것만 프롬프트에 붙으므로
-`projectName` 만 보내도 동작하지만, 채울수록 결과가 프로젝트에 맞게 나온다.
+프로젝트 정보 네 개는 [4.8 문서 템플릿 추천](#48-맞춤형-문서-템플릿-추천) 과 필드 이름이 같다. 같은 DTO 를 재사용하면 된다.
 
-**`PreMeetingDocumentInput`** — 생성할 서류 1건.
+#### `siblingTitles` 를 꼭 채울 것
 
-| 필드 | 타입 | 필수 | 설명 |
-| --- | --- | --- | --- |
-| `title` | string | O | **자유 문자열.** 유저가 직접 입력한 서류명도 그대로 받는다 |
-| `description` | string | X | 이 문서에 담을 내용 한 줄. 프롬프트에 반영된다 |
+각 호출이 독립이라 **이걸 안 넘기면 서류끼리 내용이 겹친다.** 기획서와 요구사항 명세서가 같은
+얘기를 반복하거나, 서류마다 기능 이름을 다르게 쓴다.
 
-**AI 서버는 문서 ID 를 받지 않는다.** 결과는 요청 `documents` 배열에서의 위치(`index`)로 돌려준다.
-백엔드는 **생성에 성공한 것만 INSERT** 하면 된다. 빈 content 로 row 를 미리 만들 필요가 없다.
+이번에 만드는 전체 목록을 그대로 넣으면 된다. **자기 자신이 포함돼 있어도 서버가 제외**하므로
+호출마다 배열을 다시 만들 필요가 없다.
 
 #### `title` 처리 방식
 
@@ -541,94 +547,74 @@ POST /ai/documents/pre-generate
 | | 아는 서류 (아래 15종) | 그 외 |
 | --- | --- | --- |
 | 목차 | 서류별 **큐레이션된 전용 목차** 사용 | LLM 이 제목을 보고 스스로 구성 |
-| 응답 `title` | **표준 표기로 정규화**되어 돌아옴 | 유저가 적은 그대로 |
+| 응답 `title` | **표준 표기로 정규화**되어 돌아옴 | 요청한 제목 그대로 |
 | 품질 | 일정함 | 제목이 명확할수록 좋아짐 |
 
 > **아는 서류 15종** — 사전 회의록 · 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
 >
-> 목차 정의는 `ai/services/ai_service.py` 의 `DOCUMENT_OUTLINES` 에 있다.
+> 목차 정의는 `ai/services/ai_service.py` 의 `DOCUMENT_OUTLINES` 에 있다. 카탈로그에 서류를
+> 추가하고 목차를 빠뜨리면 서버가 기동을 거부한다(import 시 assert).
 
-`사전 회의록` 을 뺀 14종이 [4.8 문서 템플릿 추천](#48-맞춤형-문서-템플릿-추천) 의 결과와 같다.
-추천에서 고른 것과 유저가 직접 적은 것을 섞어 보내도 된다.
-
-정규화는 공백과 중점을 무시한다. `"프로젝트기획서"`, `"UX / UI 설계서"`, `"보안 · 개인정보 처리 계획서"`
-는 전부 15종으로 인식되어 표준 표기로 돌아온다. **요청에 보낸 문자열과 응답 `title` 이 다를 수 있다.**
+정규화는 공백과 중점을 무시한다. `"프로젝트기획서"` → `"프로젝트 기획서"`.
+**요청한 문자열과 응답 `title` 이 다를 수 있으니 저장할 때는 응답 값을 쓸 것.**
 
 > **오타가 그대로 문서가 된다.** 목록 밖 제목을 거절하지 않으므로 `"요구사항 명세써"` 를 보내면
-> 조용히 생성된다(100초 + 비용). 프론트에서 **추천 목록으로 고른 제목은 편집 못 하게 막는 편이 안전하다.**
-> 직접 입력 칸은 유저가 자기 글자를 보므로 괜찮다.
+> 조용히 생성된다. 프론트에서 **추천 목록으로 고른 제목은 편집 못 하게 막는 편이 안전하다.**
 
 **응답 `200`**
 
 ```json
-{
-  "documents": [
-    { "index": 0, "title": "사전 회의록", "content": "# 사전 회의록
-## 1) 이 회의에서 정해야 할 목적과 의결 목표 제안
-..." },
-    { "index": 1, "title": "요구사항 명세서", "content": "# 요구사항 명세서
-..." },
-    { "index": 2, "title": "외부 STT API 조사 보고서", "content": "# 외부 STT API 조사 보고서
-## 1. 문서 개요
-..." }
-  ],
-  "failedIndexes": []
-}
+{ "title": "요구사항 명세서", "content": "# 요구사항 명세서\n## 1. 기능 요구사항\n..." }
 ```
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `documents[].index` | int | **요청 `documents` 배열에서의 위치(0-based)** |
-| `documents[].title` | string | 아는 서류는 표준 표기, 그 외는 요청한 제목 그대로 |
-| `documents[].content` | string | 마크다운 본문. `# {title}` 로 시작한다 |
-| `failedIndexes` | int[] | 생성에 실패한 서류의 요청 인덱스 |
+| `title` | string | 정규화된 제목 (목록 밖이면 요청값 그대로) |
+| `content` | string | 마크다운 본문. `# {title}` 로 시작한다 |
 
-**응답 순서에 기대지 말고 `index` 로 짝을 맞출 것.** 부분 실패하면 응답 배열이 요청보다 짧아진다.
-5건 중 2·3번이 실패하면 이렇게 온다.
+**오류**
 
-```json
-{
-  "documents": [
-    { "index": 0, "title": "사전 회의록", "content": "..." },
-    { "index": 1, "title": "프로젝트 기획서", "content": "..." },
-    { "index": 4, "title": "API 명세서", "content": "..." }
-  ],
-  "failedIndexes": [2, 3]
-}
-```
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `title` 이 비었거나 공백뿐 | `서류 제목이 비어 있습니다.` |
+| `422` | `projectName`/`title` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
+| `502` | 생성 결과가 비어 있음 | `AI 가 서류 내용을 생성하지 못했습니다.` |
 
-마지막 원소는 세 번째로 왔지만 `index: 4` 다. 순서로 짐작하면 엉뚱한 서류에 붙는다.
+실패는 그 서류 하나에만 국한된다. 재시도는 같은 요청을 다시 보내면 된다.
 
-**개별 서류의 LLM 실패는 502 가 아니라 200 이다.** GMS 호출이 죽어도 그 서류만 `failedIndexes` 로
-빠지고 나머지는 정상 반환된다. 전부 실패하면 `documents: []` 에 모든 인덱스가 담긴 200 이 온다.
-백엔드는 **`failedIndexes` 가 비었는지 반드시 확인**해야 한다.
-
-재시도는 실패한 인덱스의 요청 항목만 다시 담아 같은 API 를 호출한다.
-(인덱스는 새 요청 기준으로 0부터 다시 매겨진다)
-
-**`422`**
-
-| 상황 | `detail` |
-| --- | --- |
-| `documents` 가 빈 배열 | `생성할 서류가 없습니다.` |
-| `title` 이 비었거나 공백뿐 | `서류 제목이 비어 있습니다: index 0` |
-| 같은 서류 중복 | `같은 서류가 여러 번 요청됐습니다: 회의운영규칙` |
-
-검증 순서는 Pydantic → 빈 배열 → 빈 제목 → 중복.
-
-중복은 **정규화 키로 판정**한다. `"회의 운영 규칙"` 과 `"회의운영규칙"` 처럼 카탈로그 밖 제목끼리도
-표기만 다르면 같은 서류로 보고 막는다.
-
-**성능**
+#### 성능과 동시 호출 — 중요
 
 | 항목 | 값 |
 | --- | --- |
-| 동시 호출 | 5건 (`PRE_GENERATE_CONCURRENCY`) |
-| 실측 | 2건 79초 / 3건 105초 · 123초 |
-| 서류당 분량 | 3,500~15,000자 |
+| 1건 소요 | **58~125초** (실측: 3건 병렬 시 58 / 64 / 69초) |
+| 서버 동시 호출 상한 | **5건 (프로세스 전역)** |
+| 서버 내부 타임아웃 | 180초 |
 
-**백엔드 HTTP 타임아웃은 최소 180초, 여유 있게 240초.** 서류를 10개 고르면 5+5 로 나눠 돌아
-200초대가 된다.
+**백엔드도 동시 호출을 5건으로 맞춰야 한다.**
+
+AI 서버는 전역 세마포어로 GMS 동시 호출을 5로 묶는다. 백엔드가 10건을 한꺼번에 쏘면
+**뒤 5건은 앞 5건이 끝날 때까지 HTTP 요청 안에서 대기**한다. 그러면 그 요청들의 응답 시간이
+140~250초가 되어 180초 타임아웃에 걸린다.
+
+```java
+// Java 21 가상 스레드 + 동시 5건 제한
+var gate = new Semaphore(5);
+try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+    var futures = documents.stream()
+        .map(d -> executor.submit(() -> {
+            gate.acquire();
+            try { return aiClient.generate(project, d, siblingTitles); }
+            finally { gate.release(); }
+        }))
+        .toList();
+    // 완료되는 대로 저장
+}
+```
+
+- **호출당 타임아웃**: 180초 이상
+- **전체 소요**: `ceil(N / 5) × 약 70~125초` — 10건이면 2배치, 3~4분
+- **완료되는 대로 DB 에 저장**하면 새로고침 시 완성된 것부터 보인다.
 
 ---
 
@@ -638,7 +624,7 @@ POST /ai/documents/pre-generate
 
 **1단계 · 회의 준비** — 사용자가 회의 주제를 입력하면 `template-recommend` 로 식순 초안을 받는다. 사용자가 확정하면 `PUT /meetings/{meetingId}/sessions` 로 저장.
 
-**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르고(직접 입력도 가능), 사전 회의록을 앞에 붙여 `pre-generate` 를 호출한다. **응답의 `index` 로 요청과 짝을 맞춰 성공한 서류만 `documents` 에 저장한다.** `pre-generate` 는 프로젝트 정보만 받으므로 회의·식순 정보를 모을 필요가 없다.
+**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르고(직접 입력도 가능), 사전 회의록을 앞에 붙인다. 그다음 **서류마다 `documents/generate` 를 호출한다** — 동시 5건까지, 완료되는 대로 `documents` 에 저장. 회의·식순 정보는 필요 없다.
 
 **3단계 · 세션 종료** — 둘 중 하나를 고른다.
 - 회의 중 실시간 표시용 → `section-summary` (nano, 수 초)
@@ -658,7 +644,7 @@ AI 요청 필드를 어디서 가져오는지.
 | --- | --- |
 | `memberId` | `@AuthenticationPrincipal Long memberId` |
 | `projectId` | 경로 변수 / 회의의 `Meeting.projectId` |
-| `projectName` / `description` | `Project.projectName` / `Project.description` |
+| `projectName` / `projectDescription` | `Project.projectName` / `Project.description` |
 | `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
 | `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` / `finalize` 전용 |
 | `sessionTitle` | `Session.topic` |
@@ -901,7 +887,7 @@ FastAPI 기본 형식이다.
 
 `final-summary` 의 `referenceDocuments` 는 **본문 텍스트** 배열이라 백엔드가 본문을 읽어올 수단이 필요하다. `GET /projects/{projectId}/documents/{documentId}` 가 있어야 한다.
 
-`pre-generate` 는 이 필드를 **더 이상 받지 않는다.** 채울 방법이 없는 필드였고, 애초에 아직 문서가 없는 시점에 부르는 API 라서 뺐다.
+`documents/generate` 는 이 필드를 **받지 않는다.** 채울 방법이 없는 필드였고, 애초에 아직 문서가 없는 시점에 부르는 API 라서 뺐다.
 
 ### 8.3 식순 요약을 저장할 곳이 없다
 

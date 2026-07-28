@@ -140,14 +140,14 @@ def get_all_test_page():
         
         <label>테스트할 API 엔드포인트 선택:</label>
         <div class="header-buttons">
-            <button class="nav-btn" onclick="setEndpoint('/ai/documents/pre-generate')">1. 사전 서류 생성</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/documents/generate')">1. 서류 생성</button>
             <button class="nav-btn" onclick="setEndpoint('/ai/meetings/section-summary')">2. 식순 요약</button>
             <button class="nav-btn" onclick="setEndpoint('/ai/meetings/final-summary')">3. 최종 회의록</button>
             <button class="nav-btn" onclick="setEndpoint('/ai/meetings/section-revision')">4. 요약 사후 교정</button>
             <button class="nav-btn" onclick="setEndpoint('/ai/chat/completions')">5. 실시간 Q&A</button>
         </div>
         <select id="endpoint" onchange="updateTemplate()" style="display: none;">
-            <option value="/ai/documents/pre-generate">1. 사전 서류 생성</option>
+            <option value="/ai/documents/generate">1. 서류 생성</option>
             <option value="/ai/meetings/section-summary">2. 식순 요약</option>
             <option value="/ai/meetings/final-summary">3. 최종 회의록</option>
             <option value="/ai/meetings/section-revision">4. 요약 사후 교정</option>
@@ -162,15 +162,14 @@ def get_all_test_page():
         
         <script>
             const templates = {
-                "/ai/documents/pre-generate": JSON.stringify({
+                "/ai/documents/generate": JSON.stringify({
                     "projectName": "세컴 회의 비서",
-                    "description": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+                    "projectDescription": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
                     "projectType": "웹 서비스",
                     "teamSize": 6,
-                    "documents": [
-                        {"title": "사전 회의록", "description": "7월 기획 회의 준비 가이드"},
-                        {"title": "프로젝트 기획서", "description": "목표와 MVP 범위 정리"}
-                    ]
+                    "title": "사전 회의록",
+                    "description": "첫 회의 준비 가이드",
+                    "siblingTitles": ["프로젝트 기획서", "요구사항 명세서"]
                 }, null, 2),
                 
                 "/ai/meetings/section-summary": JSON.stringify({

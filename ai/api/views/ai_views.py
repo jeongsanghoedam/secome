@@ -1,10 +1,10 @@
 from fastapi import APIRouter
 from schemas.ai_schemas import (
     ChatCompletionRequest, ChatCompletionResponse,
-    PreMeetingGenerateRequest, PreMeetingGenerateResponse,
     SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
     SessionSummaryRequest, TemplateRecommendRequest, MeetingFinalizeRequest,
     DocumentTemplateRecommendRequest, DocumentTemplateRecommendResponse,
+    DocumentGenerateRequest, DocumentGenerateResponse,
 )
 from services.ai_service import ai_service
 
@@ -78,7 +78,7 @@ async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRe
     return await ai_service.recommend_document_templates(req)
 
 
-@router.post("/ai/documents/pre-generate", response_model=PreMeetingGenerateResponse)
-async def generate_pre_meeting_documents_endpoint(req: PreMeetingGenerateRequest):
-    """회의 전 준비 서류 일괄 생성. 서류마다 gpt-5를 따로 병렬 호출한다."""
-    return await ai_service.generate_pre_meeting_documents(data=req)
+@router.post("/ai/documents/generate", response_model=DocumentGenerateResponse)
+async def generate_document_endpoint(req: DocumentGenerateRequest):
+    """서류 한 건 생성 (gpt-5). 여러 건은 백엔드가 이 API 를 병렬로 호출한다."""
+    return await ai_service.generate_document(data=req)
