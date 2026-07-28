@@ -45,6 +45,18 @@ export const handlers = [
       { status: 201 }
     );
   }),
+  // 프로젝트 수정 Mock API
+  http.patch('/api/projects/:projectId', async ({ request, params }) => {
+    const { projectId } = params;
+    const body = (await request.json()) as { projectName: string; description?: string };
+    return HttpResponse.json({
+      projectId: Number(projectId),
+      projectName: body.projectName,
+      description: body.description || '',
+      role: 'LEADER',
+      createdAt: '2026-07-28T01:00:00Z',
+    });
+  }),
   // 회의 목록 조회
   http.get('/api/projects/:projectId/meetings', () => {
     return HttpResponse.json([
@@ -97,5 +109,38 @@ export const handlers = [
       },
       { status: 201 }
     );
+  }),
+  // 프로젝트 멤버 조회
+  http.get('/api/projects/:projectId/members', () => {
+    return HttpResponse.json([
+      {
+        memberId: 1,
+        email: 'user@ssafy.com',
+        name: 'secome',
+        nickname: '세콤',
+        profileImageUrl: '',
+        role: 'LEADER',
+      },
+      {
+        memberId: 2,
+        email: 'member@ssafy.com',
+        name: 'team_member',
+        nickname: '팀원1',
+        profileImageUrl: '',
+        role: 'MEMBER',
+      },
+    ]);
+  }),
+  // 유저 정보 조회
+  http.get('/api/members/:memberId', ({ params }) => {
+    const { memberId } = params;
+    return HttpResponse.json({
+      memberId: Number(memberId),
+      email: 'user@ssafy.com',
+      name: 'secome',
+      nickname: '세콤',
+      profileImageUrl: '',
+      createdAt: '2026-07-27T10:33:00Z',
+    });
   }),
 ];
