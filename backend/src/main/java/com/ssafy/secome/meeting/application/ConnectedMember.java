@@ -9,5 +9,8 @@ public record ConnectedMember(
         ParticipantRole role,
         boolean micEnabled,
         boolean camEnabled,
-        Instant connectedAt) {
+        Instant connectedAt,
+        String name,
+        String email,
+        String profileImageUrl) {
 }

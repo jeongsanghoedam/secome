@@ -213,7 +213,8 @@ class MeetingControllerTest {
     @DisplayName("정상 조회면 200과 참가자 목록을 반환한다")
     void 참가자_조회_200() throws Exception {
         ConnectedMember status = new ConnectedMember(
-                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"));
+                101L, 5L, ParticipantRole.HOST, true, false, Instant.parse("2026-07-19T14:00:00Z"),
+                "재은", "jaeeun@example.com", "https://img/5.png");
         when(connectedMemberService.list(eq(1L), nullable(Long.class))).thenReturn(List.of(status));
 
         mockMvc.perform(get("/meetings/1/connected-members"))
