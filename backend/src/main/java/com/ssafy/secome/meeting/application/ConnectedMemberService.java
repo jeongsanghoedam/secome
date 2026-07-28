@@ -21,14 +21,14 @@ import retrofit2.Response;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ParticipantStatusService {
+public class ConnectedMemberService {
 
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final ProjectMembershipReader projectMembershipReader;
     private final RoomServiceClient roomServiceClient;
 
-    public List<ParticipantStatus> list(Long meetingId, Long memberId) {
+    public List<ConnectedMember> list(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(MeetingNotFoundException::new);
 
@@ -46,7 +46,7 @@ public class ParticipantStatusService {
                 .toList();
     }
 
-    private ParticipantStatus toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
+    private ConnectedMember toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
         Long userId = parseUserId(p.getIdentity());
         if (userId == null) {
             return null;
@@ -59,7 +59,7 @@ public class ParticipantStatusService {
         boolean micEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.MICROPHONE);
         boolean camEnabled = hasUnmutedTrack(p, LivekitModels.TrackSource.CAMERA);
         Instant connectedAt = Instant.ofEpochMilli(p.getJoinedAtMs());
-        return new ParticipantStatus(
+        return new ConnectedMember(
                 participant.getId(), userId, participant.getRole(), micEnabled, camEnabled, connectedAt);
     }
 

@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.application;
 
-public class ParticipantNotFoundException extends RuntimeException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class ParticipantNotFoundException extends BusinessException {
 
     public ParticipantNotFoundException() {
-        super("대상 참가자를 찾을 수 없습니다.");
+        super(ErrorCode.MEETING_007);
     }
 }

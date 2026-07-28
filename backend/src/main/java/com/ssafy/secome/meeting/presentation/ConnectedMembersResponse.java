@@ -1,19 +1,19 @@
 package com.ssafy.secome.meeting.presentation;
 
-import com.ssafy.secome.meeting.application.ParticipantStatus;
+import com.ssafy.secome.meeting.application.ConnectedMember;
 import java.time.Instant;
 import java.util.List;
 
-public record ParticipantsResponse(List<ParticipantView> participants) {
+public record ConnectedMembersResponse(List<ConnectedMemberView> connectedMembers) {
 
-    public record ParticipantView(
+    public record ConnectedMemberView(
             Long participantId, Long userId, String role,
             boolean micEnabled, boolean camEnabled, Instant connectedAt) {
     }
 
-    public static ParticipantsResponse from(List<ParticipantStatus> results) {
-        return new ParticipantsResponse(results.stream()
-                .map(r -> new ParticipantView(
+    public static ConnectedMembersResponse from(List<ConnectedMember> results) {
+        return new ConnectedMembersResponse(results.stream()
+                .map(r -> new ConnectedMemberView(
                         r.participantId(), r.userId(), r.role().name(),
                         r.micEnabled(), r.camEnabled(), r.connectedAt()))
                 .toList());

@@ -7,7 +7,7 @@ import java.time.Instant;
 public record MemberResponse(
         Long memberId,
         String email,
-        String nickname,
+        String name,
         String profileImageUrl,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'", timezone = "UTC")
         Instant createdAt
