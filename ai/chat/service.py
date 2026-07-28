@@ -8,6 +8,7 @@ import logging
 import httpx
 from fastapi import HTTPException
 
+from chat.prompts import system as system_prompt
 from chat.tools import TOOLS_SCHEMA, execute_tool
 from core.config import CHAT_MODEL, CHAT_MAX_TOKENS, CHAT_TEMPERATURE
 from llm.client import CHAT_TIMEOUT_SECONDS, CHAT_URL, GMS_HEADERS
@@ -37,16 +38,13 @@ async def run_agentic_chat(
     # 인증된 요청 컨텍스트가 있을 때만 도구(DB 접근)를 활성화한다.
     tools_enabled = member_id is not None and project_id is not None
 
-    system_content = f"You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in {output_format} format."
-    if tools_enabled:
-        system_content += (
-            f"\n\n[요청자 컨텍스트] 현재 요청자의 member_id={member_id}, "
-            f"현재 프로젝트 project_id={project_id} 입니다. "
-            "프로젝트/문서 관련 도구를 호출할 때는 반드시 이 project_id를 사용하세요. "
-            "요청자가 접근 권한이 없는 데이터는 조회할 수 없습니다."
-        )
-    if context:
-        system_content += f"\n\n[백엔드에서 넘겨준 참조 문서(Context)]\n{context}"
+    system_content = system_prompt.build(
+        output_format=output_format,
+        context=context,
+        member_id=member_id,
+        project_id=project_id,
+        tools_enabled=tools_enabled,
+    )
 
     messages = [
         {"role": "system", "content": system_content},
