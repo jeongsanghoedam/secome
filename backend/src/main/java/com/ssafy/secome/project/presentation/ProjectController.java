@@ -1,5 +1,7 @@
 package com.ssafy.secome.project.presentation;
 
+import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
@@ -32,6 +34,7 @@ public class ProjectController {
     private final ProjectQueryService projectQueryService;
     private final ProjectMemberService projectMemberService;
     private final ProjectDeletionService projectDeletionService;
+    private final MemberQueryService memberQueryService;
 
     @PostMapping
     public ResponseEntity<ProjectResponse> createProject(
@@ -66,7 +69,8 @@ public class ProjectController {
             @Valid @RequestBody AddProjectMemberRequest request
     ) {
         ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
-        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
+        MemberResult profile = memberQueryService.getMember(member.getMemberId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member, profile));
     }
 
     // 프로젝트원 제거 (리더는 남을 내보내기, 본인은 탈퇴만 가능. 리더 자신은 대상 불가)

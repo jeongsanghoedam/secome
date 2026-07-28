@@ -1,239 +1,99 @@
 package com.ssafy.secome.global;
 
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
-import com.ssafy.secome.document.application.DocumentNotFoundException;
-import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.domain.DocumentCategory;
-import com.ssafy.secome.meeting.application.*;
-import com.ssafy.secome.minutes.application.MeetingMinutesConflictException;
-import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
-import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
-import com.ssafy.secome.meeting.domain.MeetingStartTimeInPastException;
-import com.ssafy.secome.project.application.CannotRemoveLeaderException;
-import com.ssafy.secome.project.application.DuplicateProjectMemberException;
-import com.ssafy.secome.project.application.NotProjectLeaderException;
-import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
-import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+@Slf4j
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(
-            MethodArgumentNotValidException e,
+    // 도메인 예외는 자기 ErrorCode 를 들고 온다. 타입별 매핑이 여기 있으면 안 된다.
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusiness(
+            BusinessException e,
             HttpServletRequest request
     ) {
-        return build(ErrorCode.COMMON_001, request);
-    }
-
-    // 본문 JSON 자체를 못 읽는 경우(타입 불일치, 잘못된 enum 값, 깨진 JSON).
-    // 없으면 Spring 기본 400 이 나가서 공통 형식의 code 가 빠진다.
-    // 카테고리 오타는 DOC_003 으로 구분해준다 — 프론트가 "필수값 누락"과 섞이면 안내를 못 한다.
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> handleUnreadableBody(
-            HttpMessageNotReadableException e,
-            HttpServletRequest request
-    ) {
-        if (isInvalidCategory(e)) {
-            return build(ErrorCode.DOC_003, request);
+        if (e.getErrorCode().getStatus().is5xxServerError()) {
+            log.error("서버 오류로 변환된 예외: {} {}", request.getMethod(), request.getRequestURI(), e);
         }
-        return build(ErrorCode.COMMON_001, request);
+        return build(e.getErrorCode(), request);
     }
 
-    private boolean isInvalidCategory(HttpMessageNotReadableException e) {
-        return e.getCause() instanceof InvalidFormatException cause
-                && cause.getTargetType() == DocumentCategory.class;
-    }
-
-    @ExceptionHandler(NotProjectMemberException.class)
-    public ResponseEntity<ErrorResponse> handleNotProjectMember(
-            NotProjectMemberException e,
+    // Spring MVC 의 프로토콜 Exception 외의 예상치 못한 예외를 다룸
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ErrorResponse> handleUnexpected(
+            RuntimeException e,
             HttpServletRequest request
     ) {
-        return build(ErrorCode.MEETING_004, request);
-    }
-
-    @ExceptionHandler(MeetingNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingNotFound(
-            MeetingNotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_001, request);
-    }
-
-    @ExceptionHandler(NotHostException.class)
-    public ResponseEntity<ErrorResponse> handleNotHost(
-            NotHostException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.AUTH_005, request);
-    }
-
-    @ExceptionHandler(NotInvitedException.class)
-    public ResponseEntity<ErrorResponse> handleNotInvited(
-            NotInvitedException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_005, request);
-    }
-
-    @ExceptionHandler(ParticipantNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleParticipantNotFound(
-            ParticipantNotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_007, request);
-    }
-
-    @ExceptionHandler(MeetingNotOpenException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingNotOpen(
-            MeetingNotOpenException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_011, request);
-    }
-
-    @ExceptionHandler(MeetingFullException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingFull(
-            MeetingFullException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_006, request);
-    }
-
-    @ExceptionHandler(LiveKitCommunicationException.class)
-    public ResponseEntity<ErrorResponse> handleLiveKitCommunication(
-            LiveKitCommunicationException e,
-            HttpServletRequest request
-    ) {
+        log.error("알 수 없는 예외가 발생했습니다: {} {}",
+                request.getMethod(), request.getRequestURI(), e);
         return build(ErrorCode.COMMON_500, request);
     }
 
-    @ExceptionHandler(NotMeetingParticipantException.class)
-    public ResponseEntity<ErrorResponse> handleNotMeetingParticipant(
-            NotMeetingParticipantException e,
-            HttpServletRequest request
+    // Spring MVC 의 프로토콜 Exception을 다룸
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception e,
+            Object body,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request
     ) {
-        return build(ErrorCode.MEETING_005, request);
+        HttpServletRequest httpRequest = ((ServletWebRequest) request).getRequest();
+
+        // 카테고리 오타는 DOC_003 으로 구분해준다 — 프론트가 "필수값 누락"과 섞이면 안내를 못 한다.
+        // TODO: enum 검사하는 어노테이션을 만들고 제거
+        if (e instanceof HttpMessageNotReadableException readError && isInvalidCategory(readError)) {
+            return toObjectResponse(build(ErrorCode.DOC_003, httpRequest));
+        }
+
+        ErrorCode resolved = resolveErrorCode(status);
+        if (resolved == null) {
+            return super.handleExceptionInternal(e, body, headers, status, request);
+        }
+        return toObjectResponse(build(resolved, httpRequest));
     }
 
-    @ExceptionHandler(MeetingStartTimeInPastException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingStartTimeInPast(
-            MeetingStartTimeInPastException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_009, request);
+    private ResponseEntity<Object> toObjectResponse(ResponseEntity<ErrorResponse> response) {
+        return new ResponseEntity<>(response.getBody(), response.getStatusCode());
     }
 
-    @ExceptionHandler(MeetingNotModifiableException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingNotModifiable(
-            MeetingNotModifiableException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MEETING_010, request);
+    private ErrorCode resolveErrorCode(HttpStatusCode status) {
+        if (status.value() == 400) return ErrorCode.COMMON_001;
+        if (status.value() == 401) return ErrorCode.COMMON_002;
+        if (status.value() == 403) return ErrorCode.COMMON_003;
+        if (status.value() == 404) return ErrorCode.COMMON_004;
+        if (status.value() == 405) return ErrorCode.COMMON_005;
+        if (status.value() == 500) return ErrorCode.COMMON_500;
+        return null;
     }
 
-    @ExceptionHandler(NotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(
-            NotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.COMMON_004, request);
-    }
-
-    @ExceptionHandler(NotProjectLeaderException.class)
-    public ResponseEntity<ErrorResponse> handleNotProjectLeader(
-            NotProjectLeaderException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.PROJECT_001, request);
-    }
-
-    @ExceptionHandler(DuplicateProjectMemberException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicateProjectMember(
-            DuplicateProjectMemberException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.PROJECT_002, request);
-    }
-
-    @ExceptionHandler(ProjectMemberLimitExceededException.class)
-    public ResponseEntity<ErrorResponse> handleProjectMemberLimitExceeded(
-            ProjectMemberLimitExceededException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.PROJECT_003, request);
-    }
-
-    @ExceptionHandler(ProjectMemberNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleProjectMemberNotFound(
-            ProjectMemberNotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.PROJECT_004, request);
-    }
-
-    @ExceptionHandler(CannotRemoveLeaderException.class)
-    public ResponseEntity<ErrorResponse> handleCannotRemoveLeader(
-            CannotRemoveLeaderException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.PROJECT_005, request);
-    }
-
-    @ExceptionHandler(DocumentNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleDocumentNotFound(
-            DocumentNotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.DOC_001, request);
-    }
-
-    @ExceptionHandler(NotDocumentAuthorException.class)
-    public ResponseEntity<ErrorResponse> handleNotDocumentAuthor(
-            NotDocumentAuthorException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.DOC_002, request);
-    }
-
-    // 이름이 meeting 쪽 NotProjectMemberException 과 같다. import 하면 위쪽
-    // meeting.application.* 와일드카드로 해석되던 핸들러가 조용히 이 타입으로 바뀌므로
-    // 완전한 이름을 쓴다. (meeting 은 MEETING_004, document 는 DOC_004)
-    @ExceptionHandler(com.ssafy.secome.document.application.NotProjectMemberException.class)
-    public ResponseEntity<ErrorResponse> handleNotDocumentProjectMember(
-            com.ssafy.secome.document.application.NotProjectMemberException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.DOC_004, request);
-    }
-
-    @ExceptionHandler(MeetingMinutesNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingMinutesNotFound(
-            MeetingMinutesNotFoundException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MINUTES_001, request);
-    }
-
-    @ExceptionHandler(MeetingMinutesConflictException.class)
-    public ResponseEntity<ErrorResponse> handleMeetingMinutesConflict(
-            MeetingMinutesConflictException e,
-            HttpServletRequest request
-    ) {
-        return build(ErrorCode.MINUTES_002, request);
+    // Jackson 이 도메인 코드보다 먼저 던져서 실어 보낼 도메인 예외가 없다.
+    // global 에 남는 유일한 도메인 의존이다.
+    private boolean isInvalidCategory(HttpMessageNotReadableException e) {
+        return e.getCause() instanceof InvalidFormatException cause
+                && cause.getTargetType() == DocumentCategory.class;
     }
 
     private ResponseEntity<ErrorResponse> build(
             ErrorCode errorCode,
             HttpServletRequest request
     ) {
+        if (!errorCode.getStatus().is5xxServerError()) {
+            log.warn("{} {} → {} {}", request.getMethod(), request.getRequestURI(),
+                    errorCode.getStatus().value(), errorCode.getCode());
+        }
         return ResponseEntity.status(errorCode.getStatus())
                 .body(ErrorResponse.of(errorCode, request.getRequestURI()));
     }

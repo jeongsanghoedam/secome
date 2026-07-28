@@ -3,11 +3,6 @@ package com.ssafy.secome.document.application;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
-import com.ssafy.secome.document.dto.DocumentCreateRequest;
-import com.ssafy.secome.document.dto.DocumentCreateResponse;
-import com.ssafy.secome.document.dto.DocumentListResponse;
-import com.ssafy.secome.document.dto.DocumentUpdateRequest;
-import com.ssafy.secome.document.dto.DocumentUpdateResponse;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -27,46 +22,43 @@ public class DocumentService {
     private final ProjectMembershipReader projectMembershipReader;
 
     @Transactional
-    public DocumentCreateResponse createDocument(
+    public DocumentResult createDocument(
             Long projectId,
             Long authorId,
-            DocumentCreateRequest request
+            DocumentCreateCommand command
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, authorId);
 
         Document document = Document.builder()
                 .projectId(projectId)
-                .category(request.category())
-                .title(request.title())
-                .content(request.content())
+                .category(command.category())
+                .title(command.title())
+                .content(command.content())
                 .authorId(authorId)
-                .meetingId(request.meetingId())
+                .meetingId(command.meetingId())
                 .build();
 
-        Document savedDocument = documentRepository.save(document);
-
-        return DocumentCreateResponse.from(savedDocument);
+        return DocumentResult.from(documentRepository.save(document));
     }
 
-    public List<DocumentListResponse> getDocuments(Long projectId, Long memberId, DocumentCategory category) {
+    public List<DocumentResult> getDocuments(Long projectId, Long memberId, DocumentCategory category) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, memberId);
 
-        return documentRepository
-                .findByProjectIdAndCategoryOrderByCreatedAtDesc(projectId, category)
+        return documentRepository.findByProjectIdAndCategoryOrderByCreatedAtDesc(projectId, category)
                 .stream()
-                .map(DocumentListResponse::from)
+                .map(DocumentResult::from)
                 .toList();
     }
 
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
     @Transactional
-    public DocumentUpdateResponse updateDocument(
+    public DocumentResult updateDocument(
             Long projectId,
             UUID id,
             Long memberId,
-            DocumentUpdateRequest request
+            DocumentUpdateCommand command
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, memberId);
@@ -78,9 +70,9 @@ public class DocumentService {
             throw new NotDocumentAuthorException(id, memberId);
         }
 
-        document.update(request.category(), request.title(), request.content());
+        document.update(command.category(), command.title(), command.content());
 
-        return DocumentUpdateResponse.from(document);
+        return DocumentResult.from(document);
     }
 
     private void validateProjectExists(Long projectId) {

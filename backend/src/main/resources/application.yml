@@ -1,6 +1,13 @@
 server:
   servlet:
     context-path: /api
+    # 세션 쿠키 Path 를 명시적으로 루트로 넓힌다. 기본값(context-path)이면
+    # dev 처럼 Caddy 가 프록시 단에서 prefix(/dev)를 떼고 넘기는 환경에서,
+    # 브라우저가 실제로 보는 경로(/dev/api/...)와 쿠키 Path(/api)가 어긋나
+    # OAuth 콜백에서 세션을 못 찾는다(authorization_request_not_found).
+    session:
+      cookie:
+        path: /
   forward-headers-strategy: framework
 
 spring:

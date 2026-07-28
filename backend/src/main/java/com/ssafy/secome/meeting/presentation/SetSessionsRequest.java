@@ -2,6 +2,7 @@ package com.ssafy.secome.meeting.presentation;
 
 import com.ssafy.secome.meeting.application.SetSessionsCommand;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
@@ -20,7 +21,7 @@ public record SetSessionsRequest(
 
     public record Item(
             @NotBlank String topic,
-            int durationMinutes,
+            @Min(3) int durationMinutes,
             @NotEmpty @Size(max = 10) List<@NotBlank String> goals
     ) {
     }
