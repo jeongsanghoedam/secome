@@ -1,8 +1,7 @@
 from fastapi import APIRouter
 from schemas.ai_schemas import (
     ChatCompletionRequest, ChatCompletionResponse,
-    SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
-    SessionSummaryRequest, TemplateRecommendRequest, MeetingFinalizeRequest,
+    SectionSummaryRequest, FinalMeetingSummaryRequest, SessionSummaryRequest,
     DocumentTemplateRecommendRequest, DocumentTemplateRecommendResponse,
     DocumentGenerateRequest, DocumentGenerateResponse,
 )
@@ -26,6 +25,7 @@ async def generate_chat_completions(req: ChatCompletionRequest):
 # ---------------------------------------------------------
 # 회의 비서 엔드포인트
 #   - 즉시 요약(section-summary)은 gpt-4.1-nano, 나머지 요약/생성은 gpt-5
+#   - session-summary 만 RAG(pgvector)를 쓴다
 # ---------------------------------------------------------
 
 @router.post("/ai/meetings/section-summary")
@@ -34,38 +34,16 @@ async def generate_section_summary_endpoint(req: SectionSummaryRequest):
     return await ai_service.generate_section_summary(req)
 
 
-@router.post("/ai/meetings/section-revision")
-async def revise_section_summary_endpoint(req: SectionRevisionRequest):
-    """최종 회의록을 바탕으로 기존 식순 요약본 사후 교정 (gpt-5)"""
-    return await ai_service.revise_section_summary(req)
-
-
-@router.post("/ai/meetings/final-summary")
-async def generate_final_meeting_summary_endpoint(req: FinalMeetingSummaryRequest):
-    """최종 회의록(Final Meeting Summary) 자동 생성 (gpt-5)"""
-    return await ai_service.generate_final_meeting_summary(data=req)
-
-
-# ---------------------------------------------------------
-# RAG 기반 신규 기능 3종 (gpt-5 + pgvector RAG)
-# ---------------------------------------------------------
-
 @router.post("/ai/meetings/session-summary")
 async def generate_session_summary_endpoint(req: SessionSummaryRequest):
     """세션(식순) 종료 시: 세션 STT + 사전 회의록 + RAG 문서를 종합한 세션 요약 회의록 (gpt-5)"""
     return await ai_service.generate_session_summary(req)
 
 
-@router.post("/ai/meetings/template-recommend")
-async def recommend_meeting_template_endpoint(req: TemplateRecommendRequest):
-    """회의 사전: 유저 인풋 + RAG 핵심 문서 기반 맞춤형 회의 템플릿 추천 (gpt-5)"""
-    return await ai_service.recommend_meeting_template(req)
-
-
-@router.post("/ai/meetings/finalize")
-async def finalize_meeting_endpoint(req: MeetingFinalizeRequest):
-    """회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 생성 후 반환 (저장은 백엔드가 담당, gpt-5)"""
-    return await ai_service.finalize_meeting(req)
+@router.post("/ai/meetings/final-summary")
+async def generate_final_meeting_summary_endpoint(req: FinalMeetingSummaryRequest):
+    """최종 회의록(Final Meeting Summary) 자동 생성 (gpt-5)"""
+    return await ai_service.generate_final_meeting_summary(data=req)
 
 
 # ---------------------------------------------------------

@@ -30,11 +30,6 @@ class SectionSummaryRequest(BaseModel):
     sectionTitle: str
     transcripts: List[TranscriptInput] = []
 
-class SectionRevisionRequest(BaseModel):
-    sectionTitle: str
-    originalSectionSummary: str
-    finalMeetingSummary: str
-
 class FinalMeetingSummaryRequest(BaseModel):
     meetingTitle: str
     purpose: Optional[str] = ""
@@ -44,7 +39,7 @@ class FinalMeetingSummaryRequest(BaseModel):
     referenceDocuments: List[str] = []
 
 # ---------------------------------------------------------
-# RAG 기반 신규 기능 DTO (세션 요약 / 템플릿 추천 / 회의 종료 처리)
+# RAG 기반 세션 요약 DTO
 #   - memberId, projectId는 RAG 문서 조회 인가에 필수
 # ---------------------------------------------------------
 
@@ -55,18 +50,6 @@ class SessionSummaryRequest(BaseModel):
     sessionTitle: str
     transcripts: List[TranscriptInput] = []
     preMeetingMinutes: Optional[str] = ""
-
-class TemplateRecommendRequest(BaseModel):
-    memberId: int
-    projectId: int
-    userInput: str
-
-class MeetingFinalizeRequest(BaseModel):
-    memberId: int
-    projectId: int
-    meetingTitle: str
-    sectionSummaries: List[SectionSummaryData] = []
-    transcripts: List[TranscriptInput] = []
 
 # ---------------------------------------------------------
 # 맞춤형 템플릿 추천 DTO

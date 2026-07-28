@@ -64,7 +64,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 
 1. 백엔드가 회의록을 `documents` 에 저장한다. (`POST /projects/{projectId}/documents`, `category: "MEETING_NOTE"`)
 2. 이 시점에는 아직 임베딩이 없다. **AI 서버에 알릴 필요 없다.**
-3. 이후 RAG 엔드포인트(`session-summary` / `template-recommend` / `finalize`)가 호출되면, 검색 직전에 해당 프로젝트의 문서 중 **임베딩이 없거나 `updated_at` 이 바뀐 것만** 골라 임베딩을 만들고 저장한다.
+3. 이후 RAG 엔드포인트(`session-summary`)가 호출되면, 검색 직전에 해당 프로젝트의 문서 중 **임베딩이 없거나 `updated_at` 이 바뀐 것만** 골라 임베딩을 만들고 저장한다.
 4. 그다음 벡터 검색을 수행한다.
 
 즉 **저장 → 다음 RAG 호출 시 자동 반영(lazy sync)** 이다. 문서를 수정해도 `updated_at` 이 갱신되므로 다음 호출에서 자동으로 다시 임베딩된다. 변경분이 없으면 임베딩 호출이 0건이라 반복 호출 비용은 없다.
@@ -75,7 +75,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 
 > **주의 — 첫 호출이 느리다**
 > 새 문서가 많이 쌓인 뒤의 **첫 RAG 호출**은 그 문서들을 전부 임베딩할 때까지 기다린다. 임베딩 HTTP 호출의 타임아웃이 60초라 문서가 많으면 여기서 먼저 끊길 수 있고, 통과하더라도 그 뒤에 gpt-5 호출(최대 180초)이 이어진다. **타임아웃 200초로도 부족할 수 있다.**
-> 대량 문서를 한 번에 넣는 상황(초기 데이터 이관 등)이라면, 사용자 요청이 아닌 시점에 `template-recommend` 같은 가벼운 RAG 엔드포인트를 한 번 호출해 미리 임베딩을 채워두는 편이 안전하다.
+> 대량 문서를 한 번에 넣는 상황(초기 데이터 이관 등)이라면, 사용자 요청이 아닌 시점에 `session-summary` 를 한 번 호출해 미리 임베딩을 채워두는 편이 안전하다.
 
 > **한계 — 청킹이 없다**
 > 문서 하나당 벡터 하나이고, 임베딩 대상은 본문 **앞 8000자**까지다(`rag_service.py:10`). 프롬프트에 붙일 때는 문서당 2000자로 잘린다. 긴 회의록은 뒷부분이 검색·참조에서 누락된다. 회의록이 길어지면 청킹 도입을 검토해야 한다.
@@ -90,11 +90,8 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | --- | --- | --- | --- | --- |
 | `/ai/chat/completions` | gpt-4.1-nano | 키워드 검색 | **필수** | 실시간 챗봇 Q&A |
 | `/ai/meetings/section-summary` | gpt-4.1-nano | 없음 | 불필요 | 식순 종료 즉시 요약 |
-| `/ai/meetings/section-revision` | gpt-5 | 없음 | 불필요 | 식순 요약 사후 교정 |
 | `/ai/meetings/final-summary` | gpt-5 | 없음 | 불필요 | 최종 회의록 생성 |
 | `/ai/meetings/session-summary` | gpt-5 | **벡터** | **필수** | 세션 요약 회의록 |
-| `/ai/meetings/template-recommend` | gpt-5 | **벡터** | **필수** | 회의 템플릿 추천 |
-| `/ai/meetings/finalize` | gpt-5 | **벡터** | **필수** | 최종 회의록 + 문서 갱신안 |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 
@@ -224,45 +221,13 @@ POST /ai/meetings/section-summary
 
 ---
 
-### 4.3 식순 요약 사후 교정
-
-```
-POST /ai/meetings/section-revision
-```
-
-회의가 끝나 최종 결론이 정해진 뒤, 회의 중에 급하게 만든 식순 요약이 결론과 모순되면 바로잡는다.
-
-**요청**
-
-```json
-{
-  "sectionTitle": "로그인 방식 논의",
-  "originalSectionSummary": "구글과 카카오 로그인을 모두 검토 중이다.",
-  "finalMeetingSummary": "# 최종 회의록\n구글 로그인으로 단일화 확정 ..."
-}
-```
-
-| 필드 | 타입 | 필수 |
-| --- | --- | --- |
-| `sectionTitle` | string | O |
-| `originalSectionSummary` | string | O |
-| `finalMeetingSummary` | string | O |
-
-**응답 `200`**
-
-```json
-{ "revisedSummary": "구글 소셜 로그인 단일화로 최종 확정되었다." }
-```
-
----
-
-### 4.4 최종 회의록 생성
+### 4.3 최종 회의록 생성
 
 ```
 POST /ai/meetings/final-summary
 ```
 
-전체 대화 기록을 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 넣어야 한다. RAG까지 원하면 [4.7 finalize](#47-회의-종료-처리-최종-회의록--문서-갱신안) 를 쓸 것.
+전체 대화 기록을 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 넣어야 한다.
 
 **요청**
 
@@ -298,7 +263,7 @@ POST /ai/meetings/final-summary
 
 ---
 
-### 4.5 세션 요약 회의록 (RAG)
+### 4.4 세션 요약 회의록 (RAG)
 
 ```
 POST /ai/meetings/session-summary
@@ -340,94 +305,7 @@ POST /ai/meetings/session-summary
 
 ---
 
-### 4.6 회의 템플릿 추천 (RAG)
-
-```
-POST /ai/meetings/template-recommend
-```
-
-"이런 회의를 하려는데" 라는 자유 입력 + 프로젝트 핵심 문서를 근거로, 회의 목적 초안 · 시간 배분 식순 · 참고 문서 · 미리 준비할 안건을 제안한다.
-
-**요청**
-
-```json
-{
-  "memberId": 1,
-  "projectId": 1,
-  "userInput": "다음 주에 결제 모듈 붙이는 회의를 하려는데 뭘 정해야 할지 모르겠어요."
-}
-```
-
-| 필드 | 타입 | 필수 |
-| --- | --- | --- |
-| `memberId` | int | O |
-| `projectId` | int | O |
-| `userInput` | string | O |
-
-**응답 `200`**
-
-```json
-{ "recommendedTemplate": "# 추천 회의 템플릿\n## 회의 목적 초안\n..." }
-```
-
----
-
-### 4.7 회의 종료 처리 (최종 회의록 + 문서 갱신안)
-
-```
-POST /ai/meetings/finalize
-```
-
-회의 종료 시 **두 가지**를 한 번에 만든다. ① 최종 회의록 ② 이번 결정 때문에 고쳐야 할 기존 문서에 대한 갱신 제안. 저장은 하지 않고 반환만 한다.
-
-**요청**
-
-```json
-{
-  "memberId": 1,
-  "projectId": 1,
-  "meetingTitle": "API 규격 확정 회의",
-  "sectionSummaries": [
-    { "title": "로그인 방식 논의", "summary": "구글 로그인 단일화 확정." }
-  ],
-  "transcripts": [
-    { "speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05" }
-  ]
-}
-```
-
-| 필드 | 타입 | 필수 | 기본값 |
-| --- | --- | --- | --- |
-| `memberId` | int | O | — |
-| `projectId` | int | O | — |
-| `meetingTitle` | string | O | — |
-| `sectionSummaries` | `SectionSummaryData[]` | X | `[]` |
-| `transcripts` | `TranscriptInput[]` | X | `[]` |
-
-**응답 `200`**
-
-```json
-{
-  "meetingTitle": "API 규격 확정 회의",
-  "result": "## 최종 회의록\n...\n\n## 문서 갱신 제안\n...",
-  "referencedDocuments": [
-    { "title": "요구사항 정의서", "category": "SPECIFICATION" }
-  ]
-}
-```
-
-| 필드 | 타입 | 설명 |
-| --- | --- | --- |
-| `meetingTitle` | string | 요청에서 받은 값 그대로 |
-| `result` | string | **두 결과물이 한 문자열에 합쳐져 있다.** 아래 주의 참고 |
-| `referencedDocuments` | object[] | RAG가 참고한 문서의 `title`, `category`. 프론트에 "참고한 문서" 로 노출하면 좋다 |
-
-> **주의 — `result` 파싱**
-> `result` 는 `## 최종 회의록` 과 `## 문서 갱신 제안` 두 섹션을 가진 하나의 마크다운 문자열이다. 백엔드가 헤딩 기준으로 쪼개야 한다. **LLM 출력이라 형식이 100% 보장되지 않는다.** 헤딩을 못 찾으면 통째로 회의록으로 저장하는 폴백을 넣어둘 것.
-
----
-
-### 4.8 맞춤형 문서 템플릿 추천
+### 4.5 맞춤형 문서 템플릿 추천
 
 ```
 POST /ai/documents/template-recommend
@@ -495,7 +373,7 @@ POST /ai/documents/template-recommend
 
 ---
 
-### 4.9 서류 생성
+### 4.6 서류 생성
 
 ```
 POST /ai/documents/generate
@@ -630,9 +508,7 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 - 회의 중 실시간 표시용 → `section-summary` (nano, 수 초)
 - 세션별 정식 회의록 → `session-summary` (gpt-5+RAG, 수십 초)
 
-**4단계 · 회의 종료** — `finalize` 호출(권장). 참고 문서를 백엔드가 직접 지정하고 싶으면 `final-summary` 를 쓴다. 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
-
-**5단계 · 사후 정리** — 3단계에서 만든 즉시 요약이 최종 결론과 어긋나면 `section-revision` 으로 교정.
+**4단계 · 회의 종료** — `final-summary` 호출. 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
 
 **상시** — 사용자가 챗봇 창을 열면 `chat/completions`.
 
@@ -646,7 +522,7 @@ AI 요청 필드를 어디서 가져오는지.
 | `projectId` | 경로 변수 / 회의의 `Meeting.projectId` |
 | `projectName` / `projectDescription` | `Project.projectName` / `Project.description` |
 | `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
-| `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` / `finalize` 전용 |
+| `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` 전용 |
 | `sessionTitle` | `Session.topic` |
 | `referenceDocuments[]` | `MeetingReferenceDocument.documentId` → `Document.content` — `final-summary` 전용 **(조회 API 없음, 8절 참고)** |
 | `transcripts[]` | **소스 없음 (8절 참고)** |
@@ -865,7 +741,7 @@ FastAPI 기본 형식이다.
 
 **`500` 이 나는 경우 (알아둬야 함)**
 
-**RAG 엔드포인트에 비멤버가 요청** — `session-summary` / `template-recommend` / `finalize` 에서 `memberId` 가 해당 프로젝트 멤버가 아니면, 내부 `AuthorizationError` 가 HTTP 예외로 변환되지 않아 **`403` 이 아니라 `500`** 이 나간다. 백엔드가 호출 전에 멤버십을 검증해 이 상황 자체를 만들지 않는 게 현재 대응책이다.
+**RAG 엔드포인트에 비멤버가 요청** — `session-summary` 에서 `memberId` 가 해당 프로젝트 멤버가 아니면, 내부 `AuthorizationError` 가 HTTP 예외로 변환되지 않아 **`403` 이 아니라 `500`** 이 나간다. 백엔드가 호출 전에 멤버십을 검증해 이 상황 자체를 만들지 않는 게 현재 대응책이다.
 
 **챗봇의 권한 오류는 HTTP 오류가 아니다.** `chat/completions` 에서 권한 없는 데이터를 요청하면 `200` 과 함께 "접근 권한이 없습니다" 라는 **자연어 답변**이 온다. 상태 코드로 판별할 수 없다.
 
@@ -891,7 +767,7 @@ FastAPI 기본 형식이다.
 
 ### 8.3 식순 요약을 저장할 곳이 없다
 
-`final-summary` / `finalize` 의 `sectionSummaries` 는 3단계에서 만든 요약을 다시 넣는 구조인데, 그 요약을 담아둘 컬럼·테이블이 없다. `Session` 에 `summary` 컬럼을 추가하는 것이 가장 단순하다.
+`final-summary` 의 `sectionSummaries` 는 3단계에서 만든 요약을 다시 넣는 구조인데, 그 요약을 담아둘 컬럼·테이블이 없다. `Session` 에 `summary` 컬럼을 추가하는 것이 가장 단순하다.
 
 ### 8.4 백엔드 AI 클라이언트가 없다
 

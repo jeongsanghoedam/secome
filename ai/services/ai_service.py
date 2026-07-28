@@ -373,18 +373,6 @@ class AIService:
         )
         return prompt
 
-    async def revise_section_summary(self, data: 'SectionRevisionRequest') -> dict:
-        print(f"🔄 [식순 요약 교정(gpt-5) 시작] 식순 제목: {data.sectionTitle}")
-
-        prompt = f"다음은 회의의 최종 결정사항이 담긴 '최종 회의록'과, 과거에 작성되었던 '{data.sectionTitle}' 식순의 '기존 요약본'입니다.\n"
-        prompt += "최종 회의록의 내용과 모순되지 않도록 기존 요약본을 교정(업데이트)해 줘. 교정된 내용만 간결하게 반환할 것.\n\n"
-        prompt += f"[기존 요약본]\n{data.originalSectionSummary}\n\n"
-        prompt += f"[최종 회의록]\n{data.finalMeetingSummary}\n"
-
-        developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in text format."
-        result = await self._call_summary_model(developer, prompt)
-        return {"revisedSummary": result}
-
     async def generate_final_meeting_summary(self, data: 'FinalMeetingSummaryRequest') -> dict:
         print(f"📊 [최종 회의록 생성(gpt-5) 시작] 회의 제목: {data.meetingTitle}")
 
@@ -411,10 +399,7 @@ class AIService:
         return {"finalSummary": result}
 
     # ---------------------------------------------------------
-    # RAG 기반 신규 기능 3종 (Heavy: gpt-5)
-    #   1) 세션 종료 시 세션 요약 회의록
-    #   2) 사전 맞춤형 회의 템플릿 추천
-    #   3) 회의 종료 시 최종 회의록 + 문서 갱신안 (저장은 백엔드가 담당)
+    # RAG 기반 세션 요약 (Heavy: gpt-5 + pgvector)
     # ---------------------------------------------------------
 
     async def generate_session_summary(self, data: 'SessionSummaryRequest') -> dict:
@@ -441,62 +426,6 @@ class AIService:
         developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in markdown format."
         result = await self._call_summary_model(developer, prompt)
         return {"sessionSummary": result}
-
-    async def recommend_meeting_template(self, data: 'TemplateRecommendRequest') -> dict:
-        """회의 사전: 유저 인풋 + RAG로 찾은 핵심 문서(요구사항/API 명세 등)를 참고해 맞춤형 회의 템플릿 추천."""
-        print(f"🧭 [회의 템플릿 추천(gpt-5+RAG) 시작] 입력: {data.userInput[:40]}")
-
-        chunks = await rag_service.retrieve_context(data.userInput, data.projectId, data.memberId)
-        rag_context = rag_service.format_context(chunks)
-
-        prompt = "사용자가 준비하려는 회의에 대한 입력과, RAG로 검색된 프로젝트 핵심 문서를 참고하여 "
-        prompt += "이 회의에 딱 맞는 '맞춤형 회의 템플릿'을 마크다운으로 추천해 줘. "
-        prompt += "추천에는 (1) 회의 목적/의결 목표 초안, (2) 시간 배분이 포함된 식순 제안, "
-        prompt += "(3) 각 식순에서 참고하면 좋은 문서, (4) 미리 준비할 안건/질문을 포함할 것.\n\n"
-        prompt += f"[사용자 입력]\n{data.userInput}\n\n"
-        prompt += f"[RAG로 검색된 핵심 문서(요구사항/API 명세 등)]\n{rag_context}\n"
-
-        developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in markdown format."
-        result = await self._call_summary_model(developer, prompt)
-        return {"recommendedTemplate": result}
-
-    async def finalize_meeting(self, data: 'MeetingFinalizeRequest') -> dict:
-        """
-        회의 종료: 최종 STT + 세션 요약 + RAG 문서를 종합해
-        (1) 최종 회의록과 (2) 관련 핵심 문서 갱신안을 생성해 반환한다.
-        실제 저장(문서 갱신/회의록 저장)은 백엔드가 담당한다.
-        """
-        print(f"🏁 [회의 종료 최종 처리(gpt-5+RAG) 시작] 회의: {data.meetingTitle}")
-
-        transcript_text = "\n".join(
-            f"[{t.spokenAt}] {t.speaker}: {t.content}" for t in data.transcripts
-        )
-        section_text = "\n".join(f"* {s.title}: {s.summary}" for s in data.sectionSummaries)
-
-        rag_query = f"{data.meetingTitle}\n{section_text}\n{transcript_text[:1500]}"
-        chunks = await rag_service.retrieve_context(rag_query, data.projectId, data.memberId)
-        rag_context = rag_service.format_context(chunks)
-
-        prompt = f"'{data.meetingTitle}' 회의가 종료되었습니다. 아래 자료를 종합하여 두 가지 결과물을 만들어 줘.\n"
-        prompt += "1) '최종 회의록': 완성된 기획서 형태의 마크다운 회의록.\n"
-        prompt += "2) '문서 갱신 제안': RAG로 검색된 기존 핵심 문서들 중 이번 회의 결정으로 바뀌어야 할 부분을 "
-        prompt += "문서별로 '무엇을 어떻게 고쳐야 하는지' 마크다운으로 제안.\n"
-        prompt += "반드시 아래 형식으로 두 섹션을 명확히 구분해서 출력할 것:\n"
-        prompt += "## 최종 회의록\n...\n\n## 문서 갱신 제안\n...\n\n"
-        if data.sectionSummaries:
-            prompt += f"[식순별 요약]\n{section_text}\n\n"
-        prompt += f"[전체 대화 기록(STT)]\n{transcript_text}\n\n"
-        prompt += f"[RAG로 검색된 기존 핵심 문서]\n{rag_context}\n"
-
-        developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in markdown format."
-        result = await self._call_summary_model(developer, prompt)
-        return {
-            "meetingTitle": data.meetingTitle,
-            "result": result,
-            "referencedDocuments": [
-                {"title": c["title"], "category": c["category"]} for c in chunks
-            ],
-        }
 
     # ---------------------------------------------------------
     # 맞춤형 템플릿 추천 (Heavy: gpt-5, RAG 미사용)

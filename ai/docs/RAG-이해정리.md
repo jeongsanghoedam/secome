@@ -121,11 +121,8 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 | `POST /ai/chat/completions` | `{ "summary": "..." }` |
 | `POST /ai/documents/generate` | `{ "title": "...", "content": "..." }` |
 | `POST /ai/meetings/section-summary` | `{ "summary": "..." }` |
-| `POST /ai/meetings/section-revision` | `{ "revisedSummary": "..." }` |
 | `POST /ai/meetings/final-summary` | `{ "finalSummary": "..." }` |
 | `POST /ai/meetings/session-summary` | `{ "sessionSummary": "..." }` |
-| `POST /ai/meetings/template-recommend` | `{ "recommendedTemplate": "..." }` |
-| `POST /ai/meetings/finalize` | `{ "meetingTitle": "...", "result": "...", "referencedDocuments": [{"title","category"}] }` |
 
 ### 예시 — 챗봇 (RAG)
 요청:
@@ -138,19 +135,7 @@ POST /ai/chat/completions
 { "summary": "요구사항 문서에 따르면 회원 인증은 구글 소셜 로그인(Google OAuth 2.0)으로 단일화되어 있고..." }
 ```
 
-### 예시 — finalize
-```json
-{
-  "meetingTitle": "인증 방식 확정 회의",
-  "result": "## 최종 회의록\n...\n\n## 문서 갱신 제안\n...",
-  "referencedDocuments": [
-    { "title": "로그인 요구사항 명세", "category": "REQUIREMENT" },
-    { "title": "회의 API 명세", "category": "API_SPEC" }
-  ]
-}
-```
-
-> 참고: 현재 응답 스키마가 코드에 정식 선언된 건 챗봇(`ChatCompletionResponse`) 하나뿐. 나머지는 dict로 반환하므로 Swagger에 구체 필드가 안 뜸. 필요하면 각 엔드포인트에 Response 모델을 추가할 수 있음.
+> 참고: 응답 스키마가 코드에 정식 선언된 건 챗봇(`ChatCompletionResponse`), 문서 템플릿 추천(`DocumentTemplateRecommendResponse`), 서류 생성(`DocumentGenerateResponse`) 셋. 나머지는 dict로 반환하므로 Swagger에 구체 필드가 안 뜸.
 
 ---
 
