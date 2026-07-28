@@ -214,10 +214,10 @@ Invoke-Safe "http://localhost:8080/api/meetings/$($meeting.id)/join" $token1
 <!-- 새 시나리오는 이 아래에 "## 시나리오: ..." 형식으로 추가. 공통 준비/Swagger/문제
 생기면 섹션은 맨 위·아래 고정이라 그대로 재사용하면 됨. -->
 
-## 시나리오: 참가자 현황 조회 (GET /participants)
+## 시나리오: 참가자 현황 조회 (GET /connected-members)
 
 **주의**: `/join`은 서버가 LiveKit AccessToken을 발급해줄 뿐, 그 자체로 LiveKit room에
-"연결"되는 게 아니다 — `ParticipantStatusServiceTest` 등 자동화 테스트는 `RoomServiceClient`를
+"연결"되는 게 아니다 — `ConnectedMemberServiceTest` 등 자동화 테스트는 `RoomServiceClient`를
 mock 처리하기 때문에, **실제로 role/mic/cam이 정확히 채워지는지는 진짜 미디어 클라이언트가
 그 토큰으로 연결해야만 확인된다.** REST 호출만으로는 "아무도 없음(빈 배열)"과 "403" 케이스만
 검증 가능하고, 나머지는 LiveKit이 공식 제공하는 브라우저 테스트 클라이언트
@@ -252,13 +252,13 @@ $meeting3.id
 
 ```powershell
 $params = @{
-    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/participants"
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/connected-members"
     Method  = "Get"
     Headers = @{ Authorization = "Bearer $token1" }
 }
 Invoke-RestMethod @params
 ```
-**예상 결과**: `participants: []` (LiveKit room 자체가 아직 없음 → 404를 빈 리스트로 취급)
+**예상 결과**: `connectedMembers: []` (LiveKit room 자체가 아직 없음 → 404를 빈 리스트로 취급)
 
 ### 3) 프로젝트 멤버가 아닌 계정으로 조회 → 403
 
@@ -272,7 +272,7 @@ function Invoke-SafeGet($uri, $token) {
     }
 }
 
-Invoke-SafeGet "http://localhost:8080/api/meetings/$($meeting3.id)/participants" $token999
+Invoke-SafeGet "http://localhost:8080/api/meetings/$($meeting3.id)/connected-members" $token999
 ```
 **예상 결과**: `Status: 403`, `Body`의 `code`가 `MEETING_004`
 (`token999`는 프로젝트 멤버로 추가된 적이 없으므로 — 회의 초대 여부가 아니라 "같은 프로젝트
@@ -320,13 +320,13 @@ meet.livekit.io 새 탭(또는 시크릿 창)에서 `$join2.accessToken`으로 �
 
 ```powershell
 $params = @{
-    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/participants"
+    Uri     = "http://localhost:8080/api/meetings/$($meeting3.id)/connected-members"
     Method  = "Get"
     Headers = @{ Authorization = "Bearer $token1" }
 }
 Invoke-RestMethod @params | ConvertTo-Json -Depth 5
 ```
-**예상 결과**: `participants` 배열에 2명 —
+**예상 결과**: `connectedMembers` 배열에 2명 —
 - `userId=1`, `role="HOST"`, `micEnabled=true`, `camEnabled=false`
 - `userId=2`, `role="PARTICIPANT"`, `micEnabled=false`, `camEnabled=true`
 - 둘 다 `connectedAt`이 join한 시각 근처의 ISO-8601 문자열
@@ -348,7 +348,7 @@ LiveKit Cloud Sessions 탭에서 room이 `closed`로 바뀌는지 확인(기존 
 
 ## 시나리오: 참가자 역할 변경 (PATCH /participants/{participantId}/role)
 
-`ParticipantStatusService`와 마찬가지로 자동화 테스트는 `RoomServiceClient`를 mock
+`ConnectedMemberService`와 마찬가지로 자동화 테스트는 `RoomServiceClient`를 mock
 처리하므로, **실제 LiveKit room에서 호스트 표시가 진짜로 넘어가는지는 이 문서로만
 확인된다.**
 
@@ -400,7 +400,7 @@ Invoke-RestMethod @params
 
 ```powershell
 $params = @{
-    Uri     = "http://localhost:8080/api/meetings/$($meeting4.id)/participants"
+    Uri     = "http://localhost:8080/api/meetings/$($meeting4.id)/connected-members"
     Method  = "Get"
     Headers = @{ Authorization = "Bearer $token1" }
 }

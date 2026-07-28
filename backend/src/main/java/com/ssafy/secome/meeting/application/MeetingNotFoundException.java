@@ -1,8 +1,11 @@
 package com.ssafy.secome.meeting.application;
 
-public class MeetingNotFoundException extends RuntimeException {
+import com.ssafy.secome.global.BusinessException;
+import com.ssafy.secome.global.ErrorCode;
+
+public class MeetingNotFoundException extends BusinessException {
 
     public MeetingNotFoundException() {
-        super("회의를 찾을 수 없습니다.");
+        super(ErrorCode.MEETING_001);
     }
 }
