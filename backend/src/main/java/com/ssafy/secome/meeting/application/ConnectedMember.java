@@ -3,7 +3,7 @@ package com.ssafy.secome.meeting.application;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
 import java.time.Instant;
 
-public record ParticipantStatus(
+public record ConnectedMember(
         Long participantId,
         Long userId,
         ParticipantRole role,
