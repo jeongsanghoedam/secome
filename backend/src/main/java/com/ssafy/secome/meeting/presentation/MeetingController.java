@@ -3,12 +3,12 @@ package com.ssafy.secome.meeting.presentation;
 import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.HostTransferResult;
 import com.ssafy.secome.meeting.application.HostTransferService;
+import com.ssafy.secome.meeting.application.MeetingDetailService;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.application.ConnectedMemberService;
-import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.application.CreatedMeeting;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +33,7 @@ public class MeetingController {
     private final MeetingEndService meetingEndService;
     private final ConnectedMemberService connectedMemberService;
     private final HostTransferService hostTransferService;
+    private final MeetingDetailService meetingDetailService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -60,6 +61,14 @@ public class MeetingController {
     ) {
         MeetingEndResult result = meetingEndService.end(meetingId, memberId);
         return ResponseEntity.ok(MeetingEndResponse.from(result));
+    }
+
+    @GetMapping("/{meetingId}")
+    public ResponseEntity<MeetingDetailResponse> detail(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long meetingId
+    ) {
+        return ResponseEntity.ok(MeetingDetailResponse.from(meetingDetailService.getDetail(meetingId, requesterId)));
     }
 
     @GetMapping("/{meetingId}/connected-members")
