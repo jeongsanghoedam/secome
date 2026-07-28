@@ -1,3 +1,4 @@
+import asyncio
 import httpx
 import json
 import logging
@@ -108,6 +109,49 @@ def _normalize_title(title: str) -> str:
 
 
 _TEMPLATE_CATALOG_BY_KEY = {_normalize_title(t): t for t in DOCUMENT_TEMPLATE_CATALOG}
+
+# 사전 회의록은 백엔드가 항상 포함시키는 필수 서류라 추천 카탈로그에는 넣지 않는다.
+PRE_MEETING_MINUTES_TITLE = "사전 회의록"
+
+# 서류별로 채워야 할 뼈대. 한 프롬프트로 전부 처리하면 "알아서 잘 써줘" 이상을
+# 지시할 수 없어서, 문서 종류마다 목차를 따로 준다.
+DOCUMENT_OUTLINES = {
+    # 사전 회의록은 회의 정보를 받지 않는다. 아직 회의가 잡히기 전에 만드는 서류라
+    # 회의 목적·식순까지 프로젝트 정보를 보고 '제안'하게 한다.
+    PRE_MEETING_MINUTES_TITLE: "이 회의에서 정해야 할 목적과 의결 목표 제안 / 다룰 안건과 논점 / 시간 배분을 포함한 식순 제안 / 참석자가 미리 준비할 것 / 회의에서 결정이 필요한 사항",
+    "프로젝트 기획서": "배경과 해결하려는 문제 / 목표와 성공 지표 / 타깃 사용자 / 핵심 가치 / MVP 범위와 제외 범위 / 일정 개요 / 주요 리스크",
+    "요구사항 명세서": "기능 요구사항(ID·설명·우선순위·수용 기준을 표로) / 비기능 요구사항(성능·보안·가용성) / 제약 조건 / 전제와 가정",
+    "기능 명세서": "기능별 입력·처리·출력 / 연결되는 화면과 API / 예외와 에러 처리 / 상태 전이 규칙",
+    "사용자 스토리 정의서": "페르소나 정의 / '~로서 ~하고 싶다, ~하기 위해' 형식의 스토리 목록 / 스토리별 수용 기준(Given-When-Then) / 우선순위",
+    "UX/UI 설계서": "정보 구조(IA) / 주요 화면 목록과 역할 / 화면 전환 흐름 / 화면별 와이어프레임 설명 / 공통 컴포넌트와 디자인 원칙 / 반응형·접근성 고려사항",
+    "시스템 아키텍처 설계서": "전체 구성도(텍스트 다이어그램) / 컴포넌트별 책임 / 데이터 흐름 / 기술 스택과 선택 근거 / 배포 토폴로지 / 확장성과 장애 대응",
+    "API 명세서": "공통 규약(인증 방식·에러 응답 포맷) / 엔드포인트 표(메서드·경로·설명·권한) / 주요 요청·응답 예시 JSON / 상태 코드 정의",
+    "데이터베이스 설계서(ERD)": "엔터티 목록 / 테이블별 컬럼·타입·제약(표로) / 테이블 간 관계와 카디널리티 / 인덱스 전략 / 텍스트로 표현한 ERD",
+    "테스트 계획서": "테스트 범위와 전략(단위·통합·E2E) / 테스트 환경 / 주요 시나리오와 기대 결과(표로) / 통과 기준 / 일정과 담당",
+    "개발 일정 및 역할 분담표": "마일스톤 / 스프린트 단위 일정표 / 역할별 담당자와 업무 / 작업 간 의존성 / 리스크와 버퍼",
+    "코딩 컨벤션 문서": "네이밍 규칙 / 디렉터리 구조 / 포맷팅과 린트 설정 / Git 브랜치·커밋 규칙 / 코드 리뷰 규칙과 PR 체크리스트",
+    "배포 및 운영 가이드": "환경 구성(로컬·개발·운영) / 빌드와 배포 절차 / 환경 변수 목록 / 모니터링과 로그 / 장애 대응 런북 / 롤백 절차",
+    "보안·개인정보 처리 계획서": "수집 항목과 목적 / 보관 기간과 파기 절차 / 접근 통제와 권한 설계 / 전송·저장 암호화 / 로그 마스킹 / 법규 준수 체크리스트",
+    "위험 관리 계획서": "위험 식별 표(위험·영향도·발생확률·대응 방안) / 기술 리스크 / 일정 리스크 / 외부 의존 리스크 / 완화 계획과 비상 계획 / 모니터링 지표",
+}
+
+# gpt-5 동시 호출 상한. 서류를 많이 고르면 GMS 쪽에 한꺼번에 몰린다.
+PRE_GENERATE_CONCURRENCY = 5
+
+
+def _resolve_document_title(title: str) -> str:
+    """
+    서류 제목을 표준 표기로 바꾼다.
+
+    아는 문서(사전 회의록 + 카탈로그 14종)는 카탈로그 표기로 통일해 전용 목차를 쓰고,
+    모르는 제목은 유저가 적은 그대로 둔다. 유저가 문서 이름을 직접 입력할 수 있어서
+    목록에 없다고 거절하지 않는다 — 목차 없이 LLM 이 스스로 구성해 만든다.
+    """
+    stripped = (title or "").strip()
+    key = _normalize_title(stripped)
+    if key == _normalize_title(PRE_MEETING_MINUTES_TITLE):
+        return PRE_MEETING_MINUTES_TITLE
+    return _TEMPLATE_CATALOG_BY_KEY.get(key, stripped)
 
 
 def _parse_json_object(raw: str) -> dict:
@@ -228,27 +272,123 @@ class AIService:
     #   - 사전 회의록, 최종 회의록, 요약 사후 교정
     # ---------------------------------------------------------
 
-    async def generate_pre_meeting_notes(self, data: 'PreMeetingGenerateRequest') -> dict:
-        print(f"📝 [사전 회의록 생성(gpt-5) 시작] 회의 제목: {data.meetingTitle}")
+    async def generate_pre_meeting_documents(self, data: 'PreMeetingGenerateRequest') -> dict:
+        """
+        회의 전에 준비할 서류들을 한 번에 만든다.
 
-        prompt = "다음 정보를 바탕으로 참석자들이 읽기 좋은 '사전 회의록(가이드)'을 마크다운 형식으로 작성해 줘.\n\n"
-        prompt += f"- 회의 제목: {data.meetingTitle}\n"
-        if data.purpose:
-            prompt += f"- 회의 목적: {data.purpose}\n"
-        if data.decisionGoal:
-            prompt += f"- 의결 목표: {data.decisionGoal}\n"
-        if data.sections:
-            prompt += "- 식순:\n"
-            for s in data.sections:
-                prompt += f"  * {s.title} ({s.expectedDurationMin}분 예상)\n"
-        if data.referenceDocuments:
-            prompt += "\n- 참고 문서 내용:\n"
-            for doc in data.referenceDocuments:
-                prompt += f"  {doc}\n"
+        서류 한 건당 LLM 을 따로 호출한다. 한 응답에 여러 서류를 몰아 넣으면 모델이
+        출력 분량을 스스로 배분해 뒤쪽 서류가 목차만 남은 껍데기가 되기 때문이다.
+        호출은 병렬이라 전체 소요 시간은 가장 느린 한 건에 수렴한다.
+        """
+        if not data.documents:
+            raise HTTPException(status_code=422, detail="생성할 서류가 없습니다.")
 
-        developer = "You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in markdown format."
-        result = await self._call_summary_model(developer, prompt)
-        return {"preMeetingMinutes": result}
+        resolved = [
+            (index, doc, _resolve_document_title(doc.title))
+            for index, doc in enumerate(data.documents)
+        ]
+        blank = [str(index) for index, _, canonical in resolved if not canonical]
+        if blank:
+            raise HTTPException(
+                status_code=422,
+                detail=f"서류 제목이 비어 있습니다: index {', '.join(blank)}",
+            )
+
+        titles = [canonical for _, _, canonical in resolved]
+        # 표기가 달라도("UX/UI 설계서" vs "UX / UI 설계서") 정규화하면 같은 서류다.
+        # 카탈로그 밖 제목은 표준 표기로 통일되지 않으므로 정규화 키로 비교해야 한다.
+        keys = [_normalize_title(t) for t in titles]
+        duplicates = [titles[i] for i, key in enumerate(keys) if key in keys[:i]]
+        if duplicates:
+            raise HTTPException(
+                status_code=422,
+                detail=f"같은 서류가 여러 번 요청됐습니다: {', '.join(dict.fromkeys(duplicates))}",
+            )
+
+        print(f"📝 [사전 서류 생성(gpt-5) 시작] {len(titles)}건: {', '.join(titles)}")
+
+        semaphore = asyncio.Semaphore(PRE_GENERATE_CONCURRENCY)
+
+        async def generate(doc, canonical: str) -> str:
+            async with semaphore:
+                return await self._generate_one_document(doc, canonical, data, titles)
+
+        results = await asyncio.gather(
+            *(generate(doc, canonical) for _, doc, canonical in resolved),
+            return_exceptions=True,
+        )
+
+        documents = []
+        failed_indexes = []
+        for (index, _, canonical), result in zip(resolved, results):
+            if isinstance(result, BaseException) or not str(result or "").strip():
+                logger.error("서류 생성 실패 (index=%d, %s): %s", index, canonical, result)
+                failed_indexes.append(index)
+                continue
+            documents.append({
+                "index": index,
+                "title": canonical,
+                "content": result,
+            })
+
+        print(f"✅ [사전 서류 생성 완료] 성공 {len(documents)}건 / 실패 {len(failed_indexes)}건")
+        return {"documents": documents, "failedIndexes": failed_indexes}
+
+    async def _generate_one_document(
+        self,
+        doc: 'PreMeetingDocumentInput',
+        canonical: str,
+        data: 'PreMeetingGenerateRequest',
+        all_titles: list,
+    ) -> str:
+        """서류 한 건을 생성한다. 사전 회의록만 회의 정보를 쓰고, 나머지는 프로젝트 정보만 쓴다."""
+        prompt = "[프로젝트 정보]\n"
+        prompt += f"- 이름: {data.projectName}\n"
+        if data.description:
+            prompt += f"- 설명: {data.description}\n"
+        if data.projectType:
+            prompt += f"- 유형: {data.projectType}\n"
+        if data.teamSize is not None:
+            prompt += f"- 팀 규모: {data.teamSize}명\n"
+
+        # 아는 서류면 큐레이션된 목차를 주고, 유저가 직접 적은 제목이면 목차를 스스로 세우게 한다.
+        outline = DOCUMENT_OUTLINES.get(canonical)
+        if canonical == PRE_MEETING_MINUTES_TITLE:
+            intro = "참석자들이 첫 회의 전에 읽고 준비할 수 있는 '사전 회의록(가이드)'"
+        else:
+            intro = f"'{canonical}'"
+
+        peers = [t for t in all_titles if t != canonical]
+
+        prompt += f"\n위 정보를 바탕으로 {intro} 문서를 마크다운으로 작성해 줘.\n"
+        if doc.description:
+            prompt += f"이 문서에 담기로 한 내용: {doc.description}\n"
+        if outline:
+            prompt += f"\n[포함할 항목]\n{outline}\n"
+        else:
+            prompt += (
+                f"\n[목차]\n'{canonical}' 라는 이름의 문서라면 일반적으로 어떤 항목이 들어가는지 "
+                "먼저 스스로 정한 뒤 그 목차대로 작성할 것. "
+                "이 프로젝트에서 그 문서가 실제로 쓰이려면 무엇이 적혀 있어야 하는지를 기준으로 판단할 것.\n"
+            )
+        if peers:
+            prompt += (
+                f"\n[함께 만들어지는 다른 서류]\n{', '.join(peers)}\n"
+                "위 서류들이 맡을 내용까지 끌어와 쓰지 말고, 이 문서의 범위에만 집중할 것. "
+                "다만 프로젝트 이름·기능 명칭·용어는 다른 서류와 어긋나지 않게 프로젝트 설명 그대로 쓸 것.\n"
+            )
+        prompt += (
+            "\n규칙:\n"
+            "- 이 프로젝트에 맞는 구체적인 내용으로 채울 것. 'TBD'나 '(내용 입력)' 같은 빈칸을 남기지 말 것.\n"
+            "- 표로 정리하는 게 나은 항목은 마크다운 표를 쓸 것.\n"
+            f"- 문서 최상단에 '# {canonical}' 제목을 넣을 것.\n"
+        )
+
+        developer = (
+            "You are a helpful AI assistant for the 'Secome' project management tool. "
+            "Answer in Korean. Please provide the output in markdown format."
+        )
+        return await self._call_summary_model(developer, prompt)
 
     async def revise_section_summary(self, data: 'SectionRevisionRequest') -> dict:
         print(f"🔄 [식순 요약 교정(gpt-5) 시작] 식순 제목: {data.sectionTitle}")

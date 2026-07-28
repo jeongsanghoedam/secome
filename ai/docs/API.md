@@ -10,7 +10,7 @@
 | [1](#1-연결-정보) | 연결 정보 · 인증 규약 · **임베딩 동기화(테이블 소유권)** |
 | [2](#2-엔드포인트-요약) | 엔드포인트 요약표 |
 | [3](#3-공통-타입) | 공통 타입 (`TranscriptInput` 등) |
-| [4](#4-엔드포인트-상세) | 엔드포인트 8개 상세 |
+| [4](#4-엔드포인트-상세) | 엔드포인트 9개 상세 |
 | [5](#5-회의-라이프사이클--언제-무엇을-부르나) | 회의 라이프사이클 · 백엔드 데이터 출처 매핑 |
 | [6](#6-요청-방법) | 요청 방법 (curl · Spring · Next.js) |
 | [7](#7-오류-응답) | 오류 응답 |
@@ -89,13 +89,14 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | 경로 (`POST`) | 모델 | RAG | `memberId`/`projectId` | 용도 |
 | --- | --- | --- | --- | --- |
 | `/ai/chat/completions` | gpt-4.1-nano | 키워드 검색 | **필수** | 실시간 챗봇 Q&A |
-| `/ai/meetings/pre-generate` | gpt-5 | 없음 | 불필요 | 사전 회의록 생성 |
+| `/ai/meetings/pre-generate` | gpt-5 | 없음 | 불필요 | 사전 서류 일괄 생성 (서류당 1콜, 병렬) |
 | `/ai/meetings/section-summary` | gpt-4.1-nano | 없음 | 불필요 | 식순 종료 즉시 요약 |
 | `/ai/meetings/section-revision` | gpt-5 | 없음 | 불필요 | 식순 요약 사후 교정 |
 | `/ai/meetings/final-summary` | gpt-5 | 없음 | 불필요 | 최종 회의록 생성 |
 | `/ai/meetings/session-summary` | gpt-5 | **벡터** | **필수** | 세션 요약 회의록 |
 | `/ai/meetings/template-recommend` | gpt-5 | **벡터** | **필수** | 회의 템플릿 추천 |
 | `/ai/meetings/finalize` | gpt-5 | **벡터** | **필수** | 최종 회의록 + 문서 갱신안 |
+| `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 
 > **응답 시간 감각** — `gpt-4.1-nano` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
 
@@ -125,7 +126,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 { "title": "로그인 방식 논의", "expectedDurationMin": 15 }
 ```
 
-**`SectionInput`** — 식순 1건. (`pre-generate` 전용)
+**`SectionInput`** — 식순 1건. (`pre-generate` 전용, 사전 회의록 생성에만 쓰인다)
 
 | 필드 | 타입 | 필수 | 비고 |
 | --- | --- | --- | --- |
@@ -199,47 +200,95 @@ POST /ai/chat/completions
 
 ---
 
-### 4.2 사전 회의록 생성
+### 4.2 사전 서류 일괄 생성
 
 ```
 POST /ai/meetings/pre-generate
 ```
 
-회의 시작 전, 참석자가 읽을 가이드 문서를 만든다.
+회의 전에 준비할 서류들을 한 번에 만든다. 사전 회의록은 항상 포함하고, 유저가 고른 서류를 함께 넘긴다.
+
+**서류 한 건당 gpt-5 를 따로 호출한다.** 한 응답에 여러 서류를 몰아 넣으면 모델이 출력 분량을
+스스로 배분해 뒤쪽 서류가 목차만 남은 껍데기가 되기 때문이다. 호출은 병렬(동시 5건)이라
+전체 소요 시간은 가장 느린 한 건에 수렴한다.
 
 **요청**
 
 ```json
 {
-  "meetingTitle": "API 규격 확정 회의",
-  "purpose": "로그인 방식 확정",
-  "decisionGoal": "소셜 로그인 단일화 여부 의결",
+  "projectName": "세컴 회의 비서",
+  "description": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+  "projectType": "웹 서비스",
+  "teamSize": 6,
+  "meetingTitle": "1차 기획 회의",
+  "purpose": "MVP 범위를 확정하고 역할을 나눈다",
+  "decisionGoal": "MVP에 넣을 기능 목록 확정",
   "sections": [
-    { "title": "현황 공유", "expectedDurationMin": 10 },
-    { "title": "로그인 방식 논의", "expectedDurationMin": 20 }
+    { "title": "프로젝트 소개 및 목표 공유", "expectedDurationMin": 15 },
+    { "title": "MVP 기능 후보 논의", "expectedDurationMin": 40 }
   ],
-  "referenceDocuments": [
-    "# 요구사항 정의서\n로그인은 ...",
-    "# API 명세\nPOST /auth/login ..."
+  "referenceDocuments": ["# 요구사항 정의서\n로그인은 ..."],
+  "documents": [
+    { "title": "사전 회의록", "description": "1차 기획 회의 준비 가이드" },
+    { "title": "프로젝트 기획서", "description": "목표와 MVP 범위 정리" }
   ]
 }
 ```
 
 | 필드 | 타입 | 필수 | 기본값 |
 | --- | --- | --- | --- |
+| `projectName` | string | O | — |
+| `description` | string | X | `""` |
+| `projectType` | string | X | `""` |
+| `teamSize` | integer | X | `null` |
 | `meetingTitle` | string | O | — |
 | `purpose` | string | X | `""` |
 | `decisionGoal` | string | X | `""` |
 | `sections` | `SectionInput[]` | X | `[]` |
 | `referenceDocuments` | `string[]` | X | `[]` |
+| `documents` | `PreMeetingDocumentInput[]` | O | `[]` (비면 422) |
 
-**`referenceDocuments` 는 문서 ID가 아니라 본문 텍스트 배열이다.** 백엔드가 문서를 조회해 본문을 넣어야 한다.
+**`PreMeetingDocumentInput`** — 생성할 서류 1건.
+
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `title` | string | O | `사전 회의록` 또는 추천 카탈로그 14종 중 하나 |
+| `description` | string | X | 추천 API 가 준 한 줄 설명 |
+
+**AI 서버는 문서 ID 를 받지 않는다.** 결과는 요청 `documents` 배열에서의 위치(`index`)로 돌려준다.
+백엔드는 **생성에 성공한 것만 INSERT** 하면 된다. 빈 content 로 row 를 미리 만들 필요가 없다.
+
+- **회의 정보(`meetingTitle` 이하)는 사전 회의록에만 쓴다.** 나머지 서류는 프로젝트 정보만 본다.
+- **`referenceDocuments` 는 문서 ID가 아니라 본문 텍스트 배열이다.** 백엔드가 문서를 조회해 본문을 넣어야 한다.
+- `title` 이 카탈로그 밖이면 `422`. 서류마다 전용 목차를 지정해 생성하기 때문에 임의 제목은 받지 않는다.
 
 **응답 `200`**
 
 ```json
-{ "preMeetingMinutes": "# 사전 회의록\n## 회의 목적\n..." }
+{
+  "documents": [
+    { "index": 0, "title": "사전 회의록", "content": "# 사전 회의록\n## 1. 회의 개요\n..." },
+    { "index": 1, "title": "프로젝트 기획서", "content": "# 프로젝트 기획서\n..." }
+  ],
+  "failedIndexes": []
+}
 ```
+
+**일부만 실패해도 `200` 이다.** 성공한 서류는 `documents` 로 오고 실패한 것의 인덱스만
+`failedIndexes` 에 담긴다. 백엔드는 실패분만 다시 요청하면 된다.
+
+**응답 순서에 기대지 말고 `index` 로 짝을 맞출 것.** 부분 실패하면 응답 배열이 요청보다 짧아진다.
+3건 중 2번이 실패하면 `documents` 는 `index: 0`, `index: 2` 두 건이고 `failedIndexes` 는 `[1]` 이다.
+
+**소요 시간에 주의.** 서류 4건에 약 105초가 걸렸다(각 4,000~7,000자). 백엔드 HTTP 타임아웃을
+180초 이상으로 잡아야 한다.
+
+**`422`**
+
+| 상황 | `detail` |
+| --- | --- |
+| `documents` 가 빈 배열 | `생성할 서류가 없습니다.` |
+| 카탈로그 밖 제목 | `지원하지 않는 서류 제목입니다: {제목들}` |
 
 ---
 
@@ -481,13 +530,71 @@ POST /ai/meetings/finalize
 
 ---
 
+### 4.9 맞춤형 문서 템플릿 추천
+
+```
+POST /ai/documents/template-recommend
+```
+
+프로젝트 개요만 보고 어떤 서류를 만들면 좋을지 추천한다. **프로젝트 생성 시점 기능이라 RAG 를 쓰지 않는다** — 아직 참조할 기존 문서가 없기 때문에 `memberId` / `projectId` 도 받지 않는다.
+
+**요청**
+
+```json
+{
+  "projectName": "세컴 회의 비서",
+  "description": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+  "projectType": "웹 서비스",
+  "teamSize": 6
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 비고 |
+| --- | --- | --- | --- | --- |
+| `projectName` | string | O | — | |
+| `description` | string | X | `""` | |
+| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
+| `teamSize` | integer | X | `null` | |
+
+**응답 `200`**
+
+```json
+{
+  "recommendedTemplates": [
+    { "title": "요구사항 명세서", "description": "STT 정확도·지연, 화자분리, 식순 요약, RAG 범위 요구정의." }
+  ],
+  "additionalTemplates": [
+    { "title": "API 명세서", "description": "업로드, STT결과, 요약, RAG검색, 갱신안, 인증 API 정의." }
+  ]
+}
+```
+
+| 필드 | 타입 | 비고 |
+| --- | --- | --- |
+| `recommendedTemplates` | object[] | 꼭 필요한 서류. 비면 `[]` |
+| `additionalTemplates` | object[] | 필수는 아니지만 추가하면 좋은 서류. 비면 `[]` |
+
+원소는 `title` / `description` 두 키뿐이다.
+
+- **`title` 은 아래 14종 중 하나로 보장된다.** 프롬프트로 목록을 고정하고, 서버가 목록 밖 제목을 걸러낸다. 그대로 `pre-generate` 의 `documents[].title` 로 넘기면 된다.
+- **개수는 고정이 아니다.** 각 3~5개를 요청하지만 LLM 판단이라 달라질 수 있다. 실측 `5+5`, `5+4`.
+- `description` 은 한 문장 60자 이내(실측 평균 31자, 최대 38자). 프롬프트 제약이라 100% 보장은 아니다.
+
+**카탈로그 14종** (`ai/services/ai_service.py` 의 `DOCUMENT_TEMPLATE_CATALOG`)
+
+> 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
+
+여기에 `사전 회의록` 을 더한 15종이 `pre-generate` 가 받는 제목이다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
+
+---
+
 ## 5. 회의 라이프사이클 — 언제 무엇을 부르나
 
 실제 호출 순서. 괄호 안은 그 단계에서 쓰는 백엔드 API.
 
 **1단계 · 회의 준비** — 사용자가 회의 주제를 입력하면 `template-recommend` 로 식순 초안을 받는다. 사용자가 확정하면 `PUT /meetings/{meetingId}/sessions` 로 저장.
 
-**2단계 · 회의 시작 전** — 확정된 식순(`GET /meetings/{meetingId}/sessions`)과 참고 문서 본문을 모아 `pre-generate` 호출. 결과를 사전 회의록으로 보여준다.
+**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르면, 사전 회의록을 앞에 붙여 `pre-generate` 를 호출한다. 확정된 식순(`GET /meetings/{meetingId}/sessions`)과 참고 문서 본문도 함께 넘긴다. **응답의 `index` 로 요청과 짝을 맞춰 성공한 서류만 `documents` 에 저장한다.**
 
 **3단계 · 세션 종료** — 둘 중 하나를 고른다.
 - 회의 중 실시간 표시용 → `section-summary` (nano, 수 초)

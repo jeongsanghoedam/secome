@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 from schemas.ai_schemas import (
     ChatCompletionRequest, ChatCompletionResponse,
-    PreMeetingGenerateRequest, SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
+    PreMeetingGenerateRequest, PreMeetingGenerateResponse,
+    SectionSummaryRequest, SectionRevisionRequest, FinalMeetingSummaryRequest,
     SessionSummaryRequest, TemplateRecommendRequest, MeetingFinalizeRequest,
     DocumentTemplateRecommendRequest, DocumentTemplateRecommendResponse,
 )
@@ -27,10 +28,10 @@ async def generate_chat_completions(req: ChatCompletionRequest):
 #   - 즉시 요약(section-summary)은 gpt-4.1-nano, 나머지 요약/생성은 gpt-5
 # ---------------------------------------------------------
 
-@router.post("/ai/meetings/pre-generate")
-async def generate_pre_meeting_notes_endpoint(req: PreMeetingGenerateRequest):
-    """사전 회의록(Pre-meeting minutes) 생성 (gpt-5)"""
-    return await ai_service.generate_pre_meeting_notes(data=req)
+@router.post("/ai/meetings/pre-generate", response_model=PreMeetingGenerateResponse)
+async def generate_pre_meeting_documents_endpoint(req: PreMeetingGenerateRequest):
+    """회의 전 준비 서류 일괄 생성. 서류마다 gpt-5를 따로 병렬 호출한다."""
+    return await ai_service.generate_pre_meeting_documents(data=req)
 
 
 @router.post("/ai/meetings/section-summary")

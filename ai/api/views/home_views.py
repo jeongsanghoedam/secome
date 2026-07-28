@@ -163,14 +163,14 @@ def get_all_test_page():
         <script>
             const templates = {
                 "/ai/meetings/pre-generate": JSON.stringify({
-                    "meetingTitle": "7월 기획 회의",
-                    "purpose": "신규 기능 기획",
-                    "decisionGoal": "회원가입 방식 확정",
-                    "sections": [
-                        {"title": "오프닝", "expectedDurationMin": 10},
-                        {"title": "API 연동 논의", "expectedDurationMin": 30}
-                    ],
-                    "referenceDocuments": ["과거 기획서: 소셜 로그인 기능을 추가해야 합니다."]
+                    "projectName": "세컴 회의 비서",
+                    "description": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+                    "projectType": "웹 서비스",
+                    "teamSize": 6,
+                    "documents": [
+                        {"title": "사전 회의록", "description": "7월 기획 회의 준비 가이드"},
+                        {"title": "프로젝트 기획서", "description": "목표와 MVP 범위 정리"}
+                    ]
                 }, null, 2),
                 
                 "/ai/meetings/section-summary": JSON.stringify({

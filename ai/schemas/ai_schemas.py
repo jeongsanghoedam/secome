@@ -17,10 +17,6 @@ class ChatCompletionResponse(BaseModel):
 # 회의 비서 특화 DTO (사전 회의록, 식순 요약, 최종 요약)
 # ---------------------------------------------------------
 
-class SectionInput(BaseModel):
-    title: str
-    expectedDurationMin: int
-
 class TranscriptInput(BaseModel):
     speaker: str
     content: str
@@ -30,12 +26,30 @@ class SectionSummaryData(BaseModel):
     title: str
     summary: str
 
+class PreMeetingDocumentInput(BaseModel):
+    """생성할 서류 한 건. 결과는 이 배열에서의 위치(index)로 되돌려준다."""
+    title: str
+    description: Optional[str] = ""
+
 class PreMeetingGenerateRequest(BaseModel):
-    meetingTitle: str
-    purpose: Optional[str] = ""
-    decisionGoal: Optional[str] = ""
-    sections: List[SectionInput] = []
-    referenceDocuments: List[str] = []
+    # 프로젝트 정보 — 모든 서류 생성에 공통으로 들어간다.
+    projectName: str
+    description: Optional[str] = ""
+    projectType: Optional[str] = ""
+    teamSize: Optional[int] = None
+    # 생성할 서류 목록. 백엔드가 '사전 회의록' 을 포함해서 전부 채워 보낸다.
+    documents: List[PreMeetingDocumentInput] = []
+
+class GeneratedDocument(BaseModel):
+    # 요청 documents 배열에서의 위치. 부분 실패로 응답 개수가 줄어도 이걸로 짝을 맞춘다.
+    index: int
+    title: str
+    content: str
+
+class PreMeetingGenerateResponse(BaseModel):
+    documents: List[GeneratedDocument] = []
+    # 생성에 실패한 서류의 요청 인덱스. 나머지는 정상 반환되므로 이것만 재요청하면 된다.
+    failedIndexes: List[int] = []
 
 class SectionSummaryRequest(BaseModel):
     sectionTitle: str
