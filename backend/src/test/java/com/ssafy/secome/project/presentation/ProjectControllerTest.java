@@ -1,6 +1,7 @@
 package com.ssafy.secome.project.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -151,7 +152,7 @@ class ProjectControllerTest {
     @Test
     @DisplayName("GET /{projectId}/members 는 200 과 역할·프로필이 포함된 멤버 목록을 반환한다")
     void 멤버_목록_조회_200() throws Exception {
-        when(projectMemberQueryService.getMembers(1L)).thenReturn(List.of(
+        when(projectMemberQueryService.getMembers(eq(1L), any())).thenReturn(List.of(
                 new ProjectMemberSummary(1L, "ssafy@ssafy.com", "secome",
                         "https://example.com/profiles/1.jpg", ProjectRole.LEADER),
                 new ProjectMemberSummary(2L, "team_member@ssafy.com", "ssecome",
@@ -171,12 +172,23 @@ class ProjectControllerTest {
     @Test
     @DisplayName("GET /{projectId}/members 는 존재하지 않는 프로젝트면 404 COMMON_004")
     void 멤버_목록_조회_프로젝트_없음_404() throws Exception {
-        when(projectMemberQueryService.getMembers(999L))
+        when(projectMemberQueryService.getMembers(eq(999L), any()))
                 .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
 
         mockMvc.perform(get("/projects/999/members"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 요청자가 이 프로젝트의 멤버가 아니면 403 PROJECT_006")
+    void 멤버_목록_조회_멤버_아님_403() throws Exception {
+        when(projectMemberQueryService.getMembers(eq(1L), any()))
+                .thenThrow(new com.ssafy.secome.project.application.NotProjectMemberException(99L));
+
+        mockMvc.perform(get("/projects/1/members"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
     }
 
     @Test

@@ -72,12 +72,13 @@ public class ProjectController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member));
     }
 
-    // 프로젝트 멤버 목록 조회 (역할·프로필 포함)
+    // 프로젝트 멤버 목록 조회 (역할·프로필 포함). 요청자도 이 프로젝트의 멤버여야 한다
     @GetMapping("/{projectId}/members")
     public ResponseEntity<List<ProjectMemberListResponse>> getMembers(
+            @AuthenticationPrincipal Long requesterId,
             @PathVariable Long projectId
     ) {
-        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(projectId);
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(projectId, requesterId);
         return ResponseEntity.ok(members.stream().map(ProjectMemberListResponse::from).toList());
     }
 

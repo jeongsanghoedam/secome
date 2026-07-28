@@ -24,9 +24,12 @@ public class ProjectMemberQueryService {
 
     // 프로젝트 멤버 전원을 역할·프로필과 함께 조회한다. 프로필은 한 번에 모아 읽는다
     @Transactional(readOnly = true)
-    public List<ProjectMemberSummary> getMembers(Long projectId) {
+    public List<ProjectMemberSummary> getMembers(Long projectId, Long requesterId) {
         if (!projectRepository.existsById(projectId)) {
             throw new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId);
+        }
+        if (!projectMemberRepository.existsByProjectIdAndMemberId(projectId, requesterId)) {
+            throw new NotProjectMemberException(requesterId);
         }
 
         List<ProjectMember> memberships = projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(projectId);

@@ -187,6 +187,15 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.PROJECT_005, request);
     }
 
+    // meeting.application.* 와일드카드로 들어오는 같은 이름과 구분하기 위해 완전한 이름을 쓴다 (209번째 줄 참고)
+    @ExceptionHandler(com.ssafy.secome.project.application.NotProjectMemberException.class)
+    public ResponseEntity<ErrorResponse> handleNotProjectMemberOnProject(
+            com.ssafy.secome.project.application.NotProjectMemberException e,
+            HttpServletRequest request
+    ) {
+        return build(ErrorCode.PROJECT_006, request);
+    }
+
     @ExceptionHandler(DocumentNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleDocumentNotFound(
             DocumentNotFoundException e,

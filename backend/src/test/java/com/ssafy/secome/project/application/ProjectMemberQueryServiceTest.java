@@ -45,6 +45,7 @@ class ProjectMemberQueryServiceTest {
     @DisplayName("멤버십의 역할과 회원 프로필을 합쳐서 가입순으로 반환한다")
     void 멤버_목록_조회() {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, 1L)).willReturn(true);
         given(projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(PROJECT_ID)).willReturn(List.of(
                 ProjectMember.leader(PROJECT_ID, 1L),
                 ProjectMember.member(PROJECT_ID, 2L)
@@ -54,7 +55,7 @@ class ProjectMemberQueryServiceTest {
                 member(2L, "team_member@ssafy.com", "ssecome")
         ));
 
-        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID);
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID, 1L);
 
         assertThat(members)
                 .extracting(ProjectMemberSummary::memberId, ProjectMemberSummary::email,
@@ -69,11 +70,12 @@ class ProjectMemberQueryServiceTest {
     @DisplayName("회원 정보가 없어도 멤버십은 목록에서 빠지지 않고 프로필만 비어 나온다")
     void 멤버_목록_프로필_없음() {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, 1L)).willReturn(true);
         given(projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(PROJECT_ID))
                 .willReturn(List.of(ProjectMember.leader(PROJECT_ID, 1L)));
         given(memberQueryService.getMembers(List.of(1L))).willReturn(List.of());
 
-        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID);
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID, 1L);
 
         assertThat(members).hasSize(1);
         assertThat(members.get(0).memberId()).isEqualTo(1L);
@@ -86,8 +88,20 @@ class ProjectMemberQueryServiceTest {
     void 멤버_목록_프로젝트_없음() {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(false);
 
-        assertThatThrownBy(() -> projectMemberQueryService.getMembers(PROJECT_ID))
+        assertThatThrownBy(() -> projectMemberQueryService.getMembers(PROJECT_ID, 1L))
                 .isInstanceOf(NotFoundException.class);
+
+        verify(projectMemberRepository, never()).findByProjectIdOrderByJoinedAtAsc(any());
+    }
+
+    @Test
+    @DisplayName("요청자가 이 프로젝트의 멤버가 아니면 NotProjectMemberException")
+    void 멤버_목록_요청자_멤버_아님() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> projectMemberQueryService.getMembers(PROJECT_ID, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
 
         verify(projectMemberRepository, never()).findByProjectIdOrderByJoinedAtAsc(any());
     }
