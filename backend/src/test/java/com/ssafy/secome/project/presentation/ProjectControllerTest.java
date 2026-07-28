@@ -5,11 +5,11 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -18,7 +18,9 @@ import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
@@ -50,6 +52,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectDeletionService projectDeletionService;
+
+    @MockitoBean
+    private ProjectUpdateService projectUpdateService;
 
     @Test
     @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
@@ -133,14 +138,70 @@ class ProjectControllerTest {
     }
 
     @Test
-    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_006")
     void 상세_조회_없음_404() throws Exception {
         when(projectQueryService.getProjectDetail(999L))
-                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+                .thenThrow(new ProjectNotFoundException(999L));
 
         mockMvc.perform(get("/projects/999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_004"));
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 200 과 수정된 프로젝트 정보를 반환한다")
+    void 수정_200() throws Exception {
+        when(projectUpdateService.updateProject(any()))
+                .thenReturn(Project.create(7L, "새 이름", "새 설명"));
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectName").value("새 이름"))
+                .andExpect(jsonPath("$.description").value("새 설명"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 projectName 이 없으면 400 COMMON_001")
+    void 수정_이름_없음_400() throws Exception {
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"새 설명"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 요청자가 리더가 아니면 403 PROJECT_001")
+    void 수정_리더_아님_403() throws Exception {
+        doThrow(new NotProjectLeaderException(1L)).when(projectUpdateService).updateProject(any());
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_006")
+    void 수정_없음_404() throws Exception {
+        doThrow(new ProjectNotFoundException(999L)).when(projectUpdateService).updateProject(any());
+
+        mockMvc.perform(patch("/projects/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
     }
 
     @Test
@@ -198,12 +259,12 @@ class ProjectControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    @DisplayName("DELETE /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_006")
     void 프로젝트_삭제_없음_404() throws Exception {
-        doThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999")).when(projectDeletionService).deleteProject(any(), any());
+        doThrow(new ProjectNotFoundException(999L)).when(projectDeletionService).deleteProject(any(), any());
 
         mockMvc.perform(delete("/projects/999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_004"));
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
     }
 }
