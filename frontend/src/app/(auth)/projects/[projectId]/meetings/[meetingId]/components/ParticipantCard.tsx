@@ -1,0 +1,92 @@
+'use client';
+
+import { LocalParticipant, RemoteParticipant, Track } from 'livekit-client';
+import { MicOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+import { VideoTrack } from './VideoTrack';
+
+// LiveKit 이 내부적으로 갱신하는 audioLevel 을 일정 주기로 읽어 발화 여부를 판단한다.
+function useSpeakingThreshold(
+  participant: LocalParticipant | RemoteParticipant,
+  threshold: number = 0.05,
+) {
+  const [isLoud, setIsLoud] = useState(false);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setIsLoud(participant.isSpeaking && participant.audioLevel > threshold);
+    }, 150);
+    return () => clearInterval(interval);
+  }, [participant, threshold]);
+
+  return isLoud;
+}
+
+// 개별 참가자 카드 (비디오 또는 아바타 + 이름 + 마이크 상태)
+export function ParticipantCard({
+  participant,
+  count,
+  forceCameraOnly,
+}: {
+  participant: LocalParticipant | RemoteParticipant;
+  count: number;
+  forceCameraOnly?: boolean;
+}) {
+  const isMicOn = participant.isMicrophoneEnabled;
+
+  const cameraPublication = Array.from(participant.getTrackPublications().values()).find(
+    (pub) => pub.source === Track.Source.Camera && pub.track,
+  );
+
+  const screenPublication = Array.from(participant.getTrackPublications().values()).find(
+    (pub) => pub.source === Track.Source.ScreenShare && pub.track,
+  );
+
+  const displayPub = (forceCameraOnly ? undefined : screenPublication) ?? cameraPublication;
+  const hasCam = !!displayPub?.track;
+
+  const initial = (participant.identity?.[0] ?? '?').toUpperCase();
+
+  // 폰트 크기: 인원 많을수록 작게
+  const avatarSize =
+    count <= 2 ? 'text-6xl h-24 w-24' : count <= 4 ? 'text-4xl h-16 w-16' : 'text-2xl h-12 w-12';
+
+  const isLoud = useSpeakingThreshold(participant, 0.05);
+
+  return (
+    <div
+      className="flex h-full w-full items-center justify-center p-1 min-h-0 min-w-0"
+      style={{ containerType: 'size' }}
+    >
+      <div
+        className={`relative flex items-center justify-center overflow-hidden rounded-xl bg-[#1e1e1e] transition-all duration-200 ${isLoud ? 'ring-2 ring-green-500' : ''}`}
+        style={{
+          width: '100cqw',
+          height: '100cqh',
+          maxWidth: 'calc(100cqh * 16 / 9)', // 가로 최대치 (16:9)
+          maxHeight: 'calc(100cqw * 9 / 16)', // 세로 최대치 (16:9)
+        }}
+      >
+        {/* 비디오 or 아바타 */}
+        {hasCam && displayPub ? (
+          <VideoTrack publication={displayPub} />
+        ) : (
+          <div
+            className={`flex items-center justify-center rounded-full bg-[#3a3a3a] font-bold text-white ${avatarSize}`}
+          >
+            {initial}
+          </div>
+        )}
+
+        {/* 하단 이름 + 마이크 상태 */}
+        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 px-3 py-2">
+          <span className="truncate text-xs font-medium text-white/90">
+            {participant.identity ?? '알 수 없음'}
+          </span>
+          {!isMicOn && <MicOff size={12} className="shrink-0 text-red-400" />}
+        </div>
+      </div>
+    </div>
+  );
+}
