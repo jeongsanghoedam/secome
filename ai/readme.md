@@ -51,7 +51,7 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 | 메서드/경로 | 모델 | 역할 |
 | --- | --- | --- |
 | `POST /ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
-| `POST /ai/meetings/pre-generate` | gpt-5 | 사전 서류 일괄 생성 (서류당 1콜, 병렬) |
+| `POST /ai/documents/pre-generate` | gpt-5 | 사전 서류 일괄 생성 (서류당 1콜, 병렬) |
 | `POST /ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
 | `POST /ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |

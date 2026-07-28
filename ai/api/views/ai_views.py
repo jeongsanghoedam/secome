@@ -28,12 +28,6 @@ async def generate_chat_completions(req: ChatCompletionRequest):
 #   - 즉시 요약(section-summary)은 gpt-4.1-nano, 나머지 요약/생성은 gpt-5
 # ---------------------------------------------------------
 
-@router.post("/ai/meetings/pre-generate", response_model=PreMeetingGenerateResponse)
-async def generate_pre_meeting_documents_endpoint(req: PreMeetingGenerateRequest):
-    """회의 전 준비 서류 일괄 생성. 서류마다 gpt-5를 따로 병렬 호출한다."""
-    return await ai_service.generate_pre_meeting_documents(data=req)
-
-
 @router.post("/ai/meetings/section-summary")
 async def generate_section_summary_endpoint(req: SectionSummaryRequest):
     """식순 종료 시 1~2문장 즉시 중간 요약 (gpt-4.1-nano)"""
@@ -75,10 +69,16 @@ async def finalize_meeting_endpoint(req: MeetingFinalizeRequest):
 
 
 # ---------------------------------------------------------
-# 맞춤형 템플릿 추천
+# 프로젝트 서류 엔드포인트 (회의 정보 없이 프로젝트 정보만 받는다)
 # ---------------------------------------------------------
 
 @router.post("/ai/documents/template-recommend", response_model=DocumentTemplateRecommendResponse)
 async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRequest):
     """프로젝트 생성 시: 이름/설명/유형/팀 규모 기반 맞춤형 문서 템플릿 추천 (gpt-5)"""
     return await ai_service.recommend_document_templates(req)
+
+
+@router.post("/ai/documents/pre-generate", response_model=PreMeetingGenerateResponse)
+async def generate_pre_meeting_documents_endpoint(req: PreMeetingGenerateRequest):
+    """회의 전 준비 서류 일괄 생성. 서류마다 gpt-5를 따로 병렬 호출한다."""
+    return await ai_service.generate_pre_meeting_documents(data=req)
