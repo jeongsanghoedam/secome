@@ -38,6 +38,14 @@ public ResponseEntity<ErrorResponse> handleMeetingNotFound(...) {
 Jackson 예외를 JDK `IllegalStateException` 으로 바꾸고, `JwtAuthenticationFilter` 는
 `catch (Exception)` 으로 전부 삼켜 401 을 보낸다. 같은 문제에 네 가지 답이 있다.
 
+**4. `RuntimeException` fallback 이 Spring MVC 자체 프로토콜 예외까지 삼킨다.**
+
+`MethodArgumentTypeMismatchException`(경로/쿼리 파라미터 타입 불일치), `HttpRequestMethodNotSupportedException`(405),
+`NoResourceFoundException`(404 라우팅 실패) 은 컨트롤러 코드가 실행되기도 전에 Spring MVC 가 던지는
+예외라 `BusinessException` 이 아니다. 지금은 전부 `RuntimeException` fallback 에 걸려 원래
+400/404/405 여야 할 응답이 500 으로 나간다. `docs/todo.md` 3번 항목(`COMMON_005` 미사용)이 이
+증상이다.
+
 ## 결정 (Decision)
 
 **모든 내부 예외는 `ErrorCode` 를 스스로 들고 다닌다(`BusinessException`). 외부 예외는 그 라이브러리를
@@ -94,6 +102,51 @@ public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e, HttpSer
 | `application` | 도메인 예외 + 자기 예외 | 외부 예외는 여기 도달하지 않는다 |
 | `presentation` | 던지지 않는다 | — |
 | `global` 핸들러 | — | `BusinessException`. HTTP 를 아는 유일한 곳 |
+
+### Spring MVC 프로토콜 예외
+
+위 상한 규칙은 애플리케이션 코드가 던지는 예외를 다룬다. `MethodArgumentTypeMismatchException` 같은
+MVC 프로토콜 예외는 컨트롤러가 호출되기 전 단계에서 Spring 이 직접 던지므로 이 규칙의 대상이 아니다
+— `BusinessException` 을 강제할 수 없는 별도 카테고리다. `GlobalExceptionHandler` 가
+`ResponseEntityExceptionHandler` 를 상속해 이 카테고리를 다룬다.
+
+```java
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @Override
+    protected ResponseEntity<Object> handleExceptionInternal(
+            Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request
+    ) {
+        ErrorCode resolved = resolve(status);
+        if (resolved == null) {
+            return super.handleExceptionInternal(e, body, headers, status, request);
+        }
+        HttpServletRequest httpRequest = ((ServletWebRequest) request).getRequest();
+        ResponseEntity<ErrorResponse> built = build(resolved, httpRequest);
+        return new ResponseEntity<>(built.getBody(), built.getStatusCode());
+    }
+
+    private ErrorCode resolve(HttpStatusCode status) {
+        if (status.value() == 400) return ErrorCode.COMMON_001;
+        if (status.value() == 401) return ErrorCode.COMMON_002;
+        if (status.value() == 403) return ErrorCode.COMMON_003;
+        if (status.value() == 404) return ErrorCode.COMMON_004;
+        if (status.value() == 405) return ErrorCode.COMMON_005;
+        if (status.value() == 500) return ErrorCode.COMMON_500;
+        return null;
+    }
+}
+```
+
+기존에 직접 선언한 `@ExceptionHandler(BusinessException.class)` / `MethodArgumentNotValidException`
+/ `HttpMessageNotReadableException` / `RuntimeException` 은 그대로 둔다 — 서브클래스에 직접 선언된
+핸들러가 상속받은 핸들러보다 항상 먼저 매칭되므로 기존 동작은 바뀌지 않는다. `ResponseEntityExceptionHandler`
+가 처리하는 20개 예외 중 이 목록에 없는 것들만 새로 `handleExceptionInternal` 을 거친다.
+
+`resolve()` 가 `null` 을 반환하는 상태 코드(406/413/415/503 등)는 지금 매핑하지 않는다. 이 앱은
+멀티파트 업로드·콘텐츠 협상·비동기 컨트롤러가 없어 해당 예외들이 사실상 발생하지 않는다. 발생하면
+그때 `ErrorCode` 를 추가한다 — 지금 추가하는 건 규칙 6(안 바뀔 걸 미리 만들지 않는다) 위반이다.
 
 ### 경계에서의 처분 세 가지
 
@@ -158,6 +211,12 @@ public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e, HttpSer
   `NullPointerException` 같은 서버 버그도 401 로 나가 "토큰 만료"로 위장된다. 인증 실패와 버그는
   다른 사건이므로 다르게 보여야 한다.
 
+- **`ErrorResponseException` 하나만 잡는 방법을 버렸다.** Spring 6 에서 `NoResourceFoundException`
+  등 일부 MVC 예외는 `ErrorResponse` 인터페이스를 구현하지만, `MethodArgumentTypeMismatchException`
+  은 `TypeMismatchException`(spring-beans) 하위 타입이라 구현하지 않는다. 타입 하나만 잡으면 나머지
+  절반을 놓친다. `ResponseEntityExceptionHandler` 를 상속하면 Spring 이 이미 분류해 둔 20개 예외
+  전부가 `handleExceptionInternal` 한 곳으로 모여, 매핑을 빠짐없이 한 곳에서 관리할 수 있다.
+
 ## 결과 (Consequences)
 
 - `GlobalExceptionHandler` 는 240줄 → 약 60줄. 도메인 예외 추가 시 `global` 을 고칠 일이 없어진다.
@@ -176,6 +235,12 @@ public ResponseEntity<ErrorResponse> handleBusiness(BusinessException e, HttpSer
 - `meeting` 과 `document` 에 `NotProjectMemberException` 이 둘 있는 중복은 이 ADR 로 해소되지
   않는다. 핸들러가 타입을 보지 않게 되어 위험은 사라지지만, 두 코드(`MEETING_004`/`DOC_004`)가
   API 명세에 별개로 박혀 있어 합치려면 프론트 계약이 바뀐다. 별도 결정으로 남긴다.
+- `docs/todo.md` 3번 항목의 `COMMON_005`(405) 는 이 ADR 로 해소된다. `COMMON_002`(401)·`COMMON_003`
+  (403) 은 `SecurityConfig`/`AccessDeniedHandler` 쪽 문제라 별개로 남는다.
+- 406/413/415/503 은 `resolve()` 가 매핑하지 않아 Spring 기본 `ProblemDetail` 바디로 나간다 —
+  [0004](0004-common-error-response.md) 의 "매핑되지 않은 예외는 기본으로 떨어진다" 는 제약을
+  그대로 이어받는다. 멀티파트 업로드·콘텐츠 협상·비동기 컨트롤러가 생기면 그때 `ErrorCode` 를
+  추가하고 `resolve()` 를 넓힌다.
 
 ## 관련 (Related)
 
