@@ -327,8 +327,10 @@ $params = @{
 Invoke-RestMethod @params | ConvertTo-Json -Depth 5
 ```
 **예상 결과**: `connectedMembers` 배열에 2명 —
-- `userId=1`, `role="HOST"`, `micEnabled=true`, `camEnabled=false`
-- `userId=2`, `role="PARTICIPANT"`, `micEnabled=false`, `camEnabled=true`
+- `memberId=1`, `role="HOST"`, `micEnabled=true`, `camEnabled=false`, `name`/`email`/`profileUrl`이
+  `member` 테이블의 실제 값과 일치
+- `memberId=2`, `role="PARTICIPANT"`, `micEnabled=false`, `camEnabled=true`, `name`/`email`/`profileUrl`이
+  `member` 테이블의 실제 값과 일치
 - 둘 다 `connectedAt`이 join한 시각 근처의 ISO-8601 문자열
 - `participantId`는 LiveKit SID가 아니라 `meeting_participant` 테이블의 PK 값(작은 정수)인지 확인
 
@@ -406,7 +408,7 @@ $params = @{
 }
 Invoke-RestMethod @params | ConvertTo-Json -Depth 5
 ```
-**예상 결과**: `userId=1`이 `role="PARTICIPANT"`, `userId=2`가 `role="HOST"`로 뒤바뀌어 있다.
+**예상 결과**: `memberId=1`이 `role="PARTICIPANT"`, `memberId=2`가 `role="HOST"`로 뒤바뀌어 있다.
 
 ### 4) 강등된 쪽(memberId=1)이 `/join`으로 재접속하면 새 role의 토큰이 나오는지 확인
 
