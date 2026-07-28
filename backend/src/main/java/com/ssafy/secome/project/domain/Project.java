@@ -5,13 +5,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-
-import jakarta.persistence.Table;
-
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
-
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -52,6 +48,22 @@ public class Project {
             throw new IllegalArgumentException("프로젝트 이름은 비어 있을 수 없습니다.");
         }
         return new Project(createdBy, projectName, description);
+    }
+
+    // setter 대신 의도가 드러나는 이름의 변경 메서드를 둔다 (AGENTS.md 규칙 4).
+    // create()와 같은 이름 검증을 그대로 적용해 "이름이 비어 있는 프로젝트"가
+    // 생성 경로든 수정 경로든 존재할 수 없게 만든다.
+    // description은 null이면 "안 건드림"으로 취급한다 — PATCH 요청에 description을
+    // 아예 안 보내거나 null로 보냈다고 기존 값이 지워지면 안 되기 때문. 명시적으로
+    // 비우고 싶으면 빈 문자열("")을 보내야 한다.
+    public void update(String projectName, String description) {
+        if (projectName == null || projectName.isBlank()) {
+            throw new IllegalArgumentException("프로젝트 이름은 비어 있을 수 없습니다.");
+        }
+        this.projectName = projectName;
+        if (description != null) {
+            this.description = description;
+        }
     }
 
     @PrePersist
