@@ -25,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class MeetingMinutesGenerationServiceTest {
@@ -78,6 +79,22 @@ class MeetingMinutesGenerationServiceTest {
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
 
         verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("존재 확인 통과 후 동시 요청으로 먼저 저장되면 500 대신 MeetingMinutesAlreadyExistsException")
+    void 동시_생성_경합() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(meetingSummaryService.generateFinalSummary(anyString(), any()))
+                .willReturn("# 최종 회의록\n내용");
+        given(meetingMinutesRepository.save(any(MeetingMinutes.class)))
+                .willThrow(new DataIntegrityViolationException("uk_meeting_minutes_meeting_id"));
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(
+                new GenerateMeetingMinutesCommand(1L, 10L, List.of())))
+                .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
     }
 
     @Test

@@ -1,6 +1,6 @@
 package com.ssafy.secome.minutes.application;
 
-import com.ssafy.secome.ai.infrastructure.TranscriptInput;
+import com.ssafy.secome.ai.application.TranscriptInput;
 import java.util.List;
 
 public record GenerateMeetingMinutesCommand(

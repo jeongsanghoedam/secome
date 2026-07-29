@@ -9,6 +9,7 @@ import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.minutes.domain.MeetingMinutes;
 import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -34,7 +35,15 @@ public class MeetingMinutesGenerationService {
 
         MeetingMinutes minutes = MeetingMinutes.create(
                 command.meetingId(), meeting.getTitle(), content, command.requesterId());
-        meetingMinutesRepository.save(minutes);
+        // 위 존재 확인과 여기 사이(AI 호출 구간)에 동시 요청이 끼어들면 둘 다 통과해서
+        // save()가 유니크 제약(uk_meeting_minutes_meeting_id)에 걸릴 수 있다. 그 경우
+        // DataIntegrityViolationException을 그대로 흘리면 500이 나가므로, 의도한
+        // 409(MINUTES_003)로 통일한다.
+        try {
+            meetingMinutesRepository.save(minutes);
+        } catch (DataIntegrityViolationException e) {
+            throw new MeetingMinutesAlreadyExistsException(command.meetingId());
+        }
         return MeetingMinutesResult.from(minutes);
     }
 

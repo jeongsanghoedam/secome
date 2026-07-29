@@ -1,6 +1,6 @@
 package com.ssafy.secome.minutes.presentation;
 
-import com.ssafy.secome.ai.infrastructure.TranscriptInput;
+import com.ssafy.secome.ai.application.TranscriptInput;
 import com.ssafy.secome.minutes.application.GenerateMeetingMinutesCommand;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

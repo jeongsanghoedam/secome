@@ -2,7 +2,6 @@ package com.ssafy.secome.ai.application;
 
 import com.ssafy.secome.ai.infrastructure.AiServerClient;
 import com.ssafy.secome.ai.infrastructure.FinalSummaryRequest;
-import com.ssafy.secome.ai.infrastructure.TranscriptInput;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.ai.infrastructure.AiServerClient;
 import com.ssafy.secome.ai.infrastructure.FinalSummaryRequest;
 import com.ssafy.secome.ai.infrastructure.FinalSummaryResponse;
-import com.ssafy.secome.ai.infrastructure.TranscriptInput;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
