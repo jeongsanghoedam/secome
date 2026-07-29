@@ -7,10 +7,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.ssafy.secome.global.JpaConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
 
+// @DataJpaTest 슬라이스는 JpaConfig 를 싣지 않아 Auditing 이 꺼진다.
+// createdAt 이 null 로 들어가 NOT NULL 위반이 나므로 설정을 명시적으로 넣는다.
 @DataJpaTest
+@Import(JpaConfig.class)
 class FolderRepositoryTest {
 
     @Autowired
@@ -31,6 +36,14 @@ class FolderRepositoryTest {
                         tuple("기획", null),
                         tuple("MVP", planning.getId())
                 );
+    }
+
+    @Test
+    @DisplayName("createdAt 은 Auditing 이 채운다 — 트리 정렬 기준이라 비어 있으면 안 된다")
+    void 생성시각_자동_주입() {
+        Folder folder = folderRepository.saveAndFlush(Folder.create(1L, null, "기획"));
+
+        assertThat(folder.getCreatedAt()).isNotNull();
     }
 
     @Test

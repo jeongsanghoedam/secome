@@ -27,6 +27,10 @@ public record ProjectTreeResult(
     /**
      * 폴더 트리를 세우고 각 폴더 안에 그 폴더의 문서를 넣는다. 같은 깊이에서는 폴더가 먼저, 문서가 나중이다.
      * 폴더에 속하지 않은 문서(folderId 가 null)는 최상위로 올라온다.
+     *
+     * <p>ponytail: 폴더에 사이클(A→B→A)이 있으면 무한 재귀로 StackOverflow 가 난다. 지금은 parentId 가
+     * 생성 시점에만 정해지고 바꾸는 API 가 없어 사이클이 만들어질 경로가 없다. <b>폴더 이동 API 를 만들 때
+     * 자기 자신·자기 하위로의 이동을 반드시 막아야 한다</b>(명세상 FOLDER_003).
      */
     public static List<ProjectTreeResult> treeOf(List<FolderNode> folders, List<DocumentTreeNode> documents) {
         Map<UUID, List<FolderNode>> foldersByParent = folders.stream()
