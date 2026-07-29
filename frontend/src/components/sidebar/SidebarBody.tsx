@@ -24,7 +24,12 @@ export default function SidebarBody() {
           iconColor="text-[var(--color-badge)]"
           href={projectId ? `/projects/${projectId}/dashboard` : '/'}
         />
-        <SidebarItem icon={FileText} label="Documents" iconColor="text-warning" />
+        <SidebarItem
+          icon={FileText}
+          label="Documents"
+          iconColor="text-warning"
+          href={projectId ? `/projects/${projectId}/documents` : undefined}
+        />
       </div>
 
       <SidebarGroup label="MEETINGS">
