@@ -1,0 +1,143 @@
+package com.ssafy.secome.meeting.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+
+import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
+import com.ssafy.secome.meeting.domain.MeetingRepository;
+import com.ssafy.secome.meeting.domain.ParticipantRole;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class MeetingDetailServiceTest {
+
+    @Mock
+    private MeetingRepository meetingRepository;
+
+    @Mock
+    private MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
+    private MemberReader memberReader;
+
+    @InjectMocks
+    private MeetingDetailService meetingDetailService;
+
+    private Meeting meeting(Long meetingId) {
+        Instant now = Instant.now();
+        Meeting meeting = Meeting.create(1L, "킥오프", now.plusSeconds(3600), now);
+        ReflectionTestUtils.setField(meeting, "id", meetingId);
+        return meeting;
+    }
+
+    @Test
+    @DisplayName("회의가 없으면 MeetingNotFoundException")
+    void 회의_없음() {
+        given(meetingRepository.findById(1L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> meetingDetailService.getDetail(1L, 10L))
+                .isInstanceOf(MeetingNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("요청자가 참가자가 아니면 NotMeetingParticipantException")
+    void 참가자_아님() {
+        Long meetingId = 1L;
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting(meetingId)));
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
+                List.of(MeetingParticipant.host(meetingId, 1L)));
+
+        assertThatThrownBy(() -> meetingDetailService.getDetail(meetingId, 999L))
+                .isInstanceOf(NotMeetingParticipantException.class);
+    }
+
+    @Test
+    @DisplayName("정상 조회면 SCHEDULED 상태와 참가자 이름을 포함한 결과를 반환한다")
+    void 정상_조회() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId);
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L),
+                MeetingParticipant.participant(meetingId, 2L)));
+        given(memberReader.namesOf(Set.of(1L, 2L))).willReturn(Map.of(1L, "김균호", 2L, "이영희"));
+
+        MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
+
+        assertThat(result.id()).isEqualTo(meetingId);
+        assertThat(result.projectId()).isEqualTo(1L);
+        assertThat(result.title()).isEqualTo("킥오프");
+        assertThat(result.status()).isEqualTo("SCHEDULED");
+        assertThat(result.endedAt()).isNull();
+        assertThat(result.hostId()).isEqualTo(1L);
+        assertThat(result.hostName()).isEqualTo("김균호");
+        assertThat(result.participants()).containsExactlyInAnyOrder(
+                new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST),
+                new MeetingDetailResult.Participant(2L, "이영희", ParticipantRole.PARTICIPANT));
+    }
+
+    @Test
+    @DisplayName("종료된 회의는 status=ENDED, endedAt이 채워진다")
+    void 종료된_회의() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId);
+        Instant endedAt = Instant.now();
+        meeting.beginEnding(endedAt);
+        meeting.end(endedAt);
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
+                List.of(MeetingParticipant.host(meetingId, 1L)));
+        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+
+        MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
+
+        assertThat(result.status()).isEqualTo("ENDED");
+        assertThat(result.endedAt()).isEqualTo(endedAt);
+    }
+
+    @Test
+    @DisplayName("종료 절차가 시작됐지만 완료되지 않은 회의는 status=ENDING")
+    void 종료중인_회의() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId);
+        meeting.beginEnding(Instant.now());
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
+                List.of(MeetingParticipant.host(meetingId, 1L)));
+        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+
+        MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
+
+        assertThat(result.status()).isEqualTo("ENDING");
+    }
+
+    @Test
+    @DisplayName("취소된 회의는 status=CANCELED")
+    void 취소된_회의() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId);
+        meeting.cancel(Instant.now());
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
+                List.of(MeetingParticipant.host(meetingId, 1L)));
+        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+
+        MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
+
+        assertThat(result.status()).isEqualTo("CANCELED");
+    }
+}

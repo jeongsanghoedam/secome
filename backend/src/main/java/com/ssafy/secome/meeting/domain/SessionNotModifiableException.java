@@ -6,6 +6,6 @@ import com.ssafy.secome.global.ErrorCode;
 public class SessionNotModifiableException extends BusinessException {
 
     public SessionNotModifiableException() {
-        super(ErrorCode.MEETING_014);
+        super(ErrorCode.MEETING_015);
     }
 }

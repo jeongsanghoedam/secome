@@ -40,3 +40,6 @@ pnpm-debug.log*
 ### Logs ###
 *.log
 logs/
+
+# subagent-driven-development scratch workspace
+.superpowers/

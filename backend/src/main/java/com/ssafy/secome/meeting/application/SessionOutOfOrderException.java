@@ -6,6 +6,6 @@ import com.ssafy.secome.global.ErrorCode;
 public class SessionOutOfOrderException extends BusinessException {
 
     public SessionOutOfOrderException() {
-        super(ErrorCode.MEETING_013);
+        super(ErrorCode.MEETING_014);
     }
 }

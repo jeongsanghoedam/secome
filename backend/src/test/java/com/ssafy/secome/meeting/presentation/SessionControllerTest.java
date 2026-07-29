@@ -155,23 +155,23 @@ class SessionControllerTest {
     }
 
     @Test
-    @DisplayName("POST start 순서 위반이면 409 MEETING_013")
+    @DisplayName("POST start 순서 위반이면 409 MEETING_014")
     void 시작_순서위반_409() throws Exception {
         when(sessionStartService.start(eq(10L), eq(2L), any())).thenThrow(new SessionOutOfOrderException());
 
         mockMvc.perform(post("/meetings/10/sessions/2/start"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MEETING_013"));
+                .andExpect(jsonPath("$.code").value("MEETING_014"));
     }
 
     @Test
-    @DisplayName("POST start 세션이 없으면 404 MEETING_012")
+    @DisplayName("POST start 세션이 없으면 404 MEETING_013")
     void 시작_세션없음_404() throws Exception {
         when(sessionStartService.start(eq(10L), eq(999L), any())).thenThrow(new SessionNotFoundException());
 
         mockMvc.perform(post("/meetings/10/sessions/999/start"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("MEETING_012"));
+                .andExpect(jsonPath("$.code").value("MEETING_013"));
     }
 
     @Test
@@ -185,12 +185,12 @@ class SessionControllerTest {
     }
 
     @Test
-    @DisplayName("POST end 상태가 유효하지 않으면 409 MEETING_014")
+    @DisplayName("POST end 상태가 유효하지 않으면 409 MEETING_015")
     void 종료_상태오류_409() throws Exception {
         when(sessionEndService.end(eq(10L), eq(1L), any())).thenThrow(new SessionNotModifiableException());
 
         mockMvc.perform(post("/meetings/10/sessions/1/end"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("MEETING_014"));
+                .andExpect(jsonPath("$.code").value("MEETING_015"));
     }
 }

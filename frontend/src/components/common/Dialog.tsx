@@ -116,7 +116,7 @@ export function DialogContainer() {
           className="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-(--color-bg-primary) transition-opacity hover:opacity-100 focus:ring-2 focus:ring-(--color-border) focus:ring-offset-2 focus:outline-none disabled:pointer-events-none"
         >
           <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
+          <span className="sr-only">닫기</span>
         </button>
       </div>
     </dialog>

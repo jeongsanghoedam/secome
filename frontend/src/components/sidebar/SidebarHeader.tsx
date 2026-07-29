@@ -1,26 +1,25 @@
 'use client';
 
-import { ChevronDown, Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus, Trash2, Pencil, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
 
-import { dialog, Dialog } from '@/components/common';
+import { dialog, Dialog, Tooltip } from '@/components/common';
 import CreateProjectForm from '@/components/onboarding/CreateProjectForm';
+import { useMember } from '@/hooks/useMember';
+import { useProjectDetail } from '@/hooks/useProjectDetail';
 import { useProjects } from '@/hooks/useProjects';
 
 import { DeleteProjectDialog } from './DeleteProjectDialog';
-
-interface Project {
-  projectId: number;
-  projectName: string;
-  role: string;
-}
+import { EditProjectDialog } from './EditProjectDialog';
 
 export default function SidebarHeader() {
   const { projectId } = useParams<{ projectId: string }>();
   const router = useRouter();
   const { data: projects = [] } = useProjects();
+  const { data: projectDetail } = useProjectDetail(projectId);
+  const { data: plMember } = useMember(projectDetail?.createdBy);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -52,28 +51,67 @@ export default function SidebarHeader() {
         </div>
         <ChevronDown
           size={16}
-          className={`text-text-secondary shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          className={`text-text-secondary shrink-0 transition-transform ${isOpen ? '' : '-rotate-180'}`}
         />
       </button>
 
       {isOpen && projects.length > 0 && (
         <div className="bg-bg-primary shadow-card border-border absolute top-14 right-2 left-2 z-50 rounded-md border py-1">
           {currentProject && (
-            <button
-              onClick={() => {
-                setIsOpen(false);
-                dialog.open(
-                  <DeleteProjectDialog
-                    projectId={currentProject.projectId}
-                    projectName={currentProject.projectName}
-                  />,
-                );
-              }}
-              className="text-error hover:bg-error/10 flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors"
-            >
-              <Trash2 size={16} className="text-error" />
-              <span>현재 프로젝트 삭제</span>
-            </button>
+            <div className="flex items-center justify-between gap-2 px-3 py-2">
+              <div className="flex flex-col overflow-hidden">
+                <span className="text-text-primary truncate text-sm font-semibold">
+                  {projectDetail?.projectName || currentProject.projectName}
+                </span>
+                {projectDetail && (
+                  <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
+                    {plMember && (
+                      <span className="truncate">PL: {plMember.nickname || plMember.name}</span>
+                    )}
+                    <span>
+                      멤버 {projectDetail.memberCount}명 / 생성:{' '}
+                      {new Date(projectDetail.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Tooltip content="프로젝트 정보 수정" position="top">
+                  <button
+                    onClick={() => {
+                      setIsOpen(false);
+                      dialog.open(
+                        <EditProjectDialog
+                          projectId={currentProject.projectId}
+                          initialName={projectDetail?.projectName || currentProject.projectName}
+                          initialDescription={projectDetail?.description || ''}
+                        />,
+                      );
+                    }}
+                    className="hover:bg-bg-hover text-text-secondary rounded-md p-1.5 transition-colors"
+                  >
+                    <Pencil size={16} />
+                  </button>
+                </Tooltip>
+
+                <Tooltip content="현재 프로젝트 삭제" position="top">
+                  <button
+                    onClick={() => {
+                      setIsOpen(false);
+                      dialog.open(
+                        <DeleteProjectDialog
+                          projectId={currentProject.projectId}
+                          projectName={currentProject.projectName}
+                        />,
+                      );
+                    }}
+                    className="text-error hover:bg-error/10 rounded-md p-1.5 transition-colors"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
           )}
 
           <div className="bg-border my-1 h-px" />
@@ -114,7 +152,7 @@ export default function SidebarHeader() {
             className="text-text-primary hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors"
           >
             <Plus size={16} className="text-text-secondary" />
-            <span>프로젝트 생성하기</span>
+            <span>새 프로젝트 생성</span>
           </button>
         </div>
       )}

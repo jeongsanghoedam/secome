@@ -22,9 +22,9 @@ export default function OnboardingCard() {
             : 'invisible translate-y-4 opacity-0'
         }`}
       >
-        <h1 className="text-text-primary mb-2 text-2xl font-bold">Join or Create a Project</h1>
+        <h1 className="text-text-primary mb-2 text-2xl font-bold">프로젝트 참가 또는 생성</h1>
         <p className="text-text-secondary mb-8 text-sm">
-          Start collaborating by joining an existing project or setting up a new one
+          기존 프로젝트에 참가하거나 새 프로젝트를 만들어 협업을 시작하세요
         </p>
 
         <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
@@ -32,14 +32,14 @@ export default function OnboardingCard() {
             onClick={() => toast.info('준비 중인 기능입니다.')}
             className="w-full py-3 text-sm font-medium"
           >
-            Join a Project
+            프로젝트 참가하기
           </Button>
           <Button
             variant="secondary"
             onClick={() => setMode('create')}
             className="bg-btn-secondary hover:bg-btn-secondary/90 w-full border-none py-3 text-sm font-medium text-white"
           >
-            Create a New Project
+            새 프로젝트 생성하기
           </Button>
         </div>
       </div>
