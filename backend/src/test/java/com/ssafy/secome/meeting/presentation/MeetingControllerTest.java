@@ -24,6 +24,9 @@ import com.ssafy.secome.meeting.application.MeetingJoinResult;
 import com.ssafy.secome.meeting.application.MeetingJoinService;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.NotHostException;
+import com.ssafy.secome.meeting.application.CancelMeetingService;
+import com.ssafy.secome.meeting.application.MeetingCancelResult;
+import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
@@ -64,6 +67,9 @@ class MeetingControllerTest {
 
     @MockitoBean
     private HostTransferService hostTransferService;
+
+    @MockitoBean
+    private CancelMeetingService cancelMeetingService;
 
     @MockitoBean
     private MeetingDetailService meetingDetailService;
@@ -214,6 +220,52 @@ class MeetingControllerTest {
         mockMvc.perform(post("/meetings/1/end"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_001"));
+    }
+
+    @Test
+    @DisplayName("정상 취소면 200과 status=CANCELED, canceledAt을 반환하고 경로의 meetingId를 그대로 전달한다")
+    void 취소_200() throws Exception {
+        Instant canceledAt = Instant.parse("2026-07-23T09:00:00Z");
+        MeetingCancelResult result = new MeetingCancelResult(1L, canceledAt);
+        when(cancelMeetingService.cancel(eq(1L), nullable(Long.class))).thenReturn(result);
+
+        mockMvc.perform(post("/meetings/1/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meetingId").value(1))
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.canceledAt").value("2026-07-23T09:00:00Z"));
+
+        verify(cancelMeetingService).cancel(eq(1L), nullable(Long.class));
+    }
+
+    @Test
+    @DisplayName("호출자가 호스트가 아니면 403 AUTH_005로 응답한다")
+    void 취소_호스트아님_403() throws Exception {
+        when(cancelMeetingService.cancel(eq(1L), nullable(Long.class))).thenThrow(new NotHostException());
+
+        mockMvc.perform(post("/meetings/1/cancel"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTH_005"));
+    }
+
+    @Test
+    @DisplayName("회의가 없으면 404 MEETING_001로 응답한다")
+    void 취소_회의없음_404() throws Exception {
+        when(cancelMeetingService.cancel(eq(1L), nullable(Long.class))).thenThrow(new MeetingNotFoundException());
+
+        mockMvc.perform(post("/meetings/1/cancel"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEETING_001"));
+    }
+
+    @Test
+    @DisplayName("이미 취소·종료된 회의면 409 MEETING_010으로 응답한다")
+    void 취소_수정불가_409() throws Exception {
+        when(cancelMeetingService.cancel(eq(1L), nullable(Long.class))).thenThrow(new MeetingNotModifiableException());
+
+        mockMvc.perform(post("/meetings/1/cancel"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEETING_010"));
     }
 
     @Test
