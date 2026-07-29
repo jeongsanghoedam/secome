@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ssafy.secome.auth.application.LogoutService;
 import com.ssafy.secome.auth.application.TokenReissueResult;
 import com.ssafy.secome.auth.application.TokenReissueService;
 import com.ssafy.secome.auth.infrastructure.RefreshTokenCookie;
@@ -30,6 +31,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private TokenReissueService tokenReissueService;
+
+    @MockitoBean
+    private LogoutService logoutService;
 
     @MockitoBean
     private RefreshTokenCookie refreshTokenCookie;
@@ -57,5 +61,26 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.expiresIn").value(1800))
                 .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
                 .andExpect(header().string("Set-Cookie", containsString("new-raw")));
+    }
+
+    @Test
+    @DisplayName("로그아웃: refresh 쿠키 없이 호출하면 401 AUTH_002")
+    void 로그아웃_쿠키_없음_401() throws Exception {
+        mockMvc.perform(post("/auth/logout"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTH_002"));
+    }
+
+    @Test
+    @DisplayName("로그아웃: 정상이면 200 과 만료 쿠키(Max-Age=0)를 반환한다")
+    void 정상_로그아웃_200() throws Exception {
+        when(refreshTokenCookie.expired()).thenReturn(
+                ResponseCookie.from("refreshToken", "").httpOnly(true).path("/").maxAge(0).build());
+
+        mockMvc.perform(post("/auth/logout").cookie(new Cookie("refreshToken", "raw")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("로그아웃 되었습니다."))
+                .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
+                .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
     }
 }
