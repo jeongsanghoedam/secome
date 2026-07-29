@@ -1,5 +1,7 @@
 package com.ssafy.secome.ai.infrastructure;
 
+import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TranscriptInput;
 import java.util.List;
 
 // POST /ai/meetings/final-summary 요청 (ai/docs/API.md 4.4). RAG를 안 써서 memberId/
