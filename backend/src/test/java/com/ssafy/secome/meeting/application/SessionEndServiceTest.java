@@ -1,0 +1,103 @@
+package com.ssafy.secome.meeting.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+
+import com.ssafy.secome.meeting.domain.MeetingParticipant;
+import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
+import com.ssafy.secome.meeting.domain.Session;
+import com.ssafy.secome.meeting.domain.SessionNotModifiableException;
+import com.ssafy.secome.meeting.domain.SessionRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class SessionEndServiceTest {
+
+    @Mock
+    private SessionRepository sessionRepository;
+
+    @Mock
+    private MeetingParticipantRepository meetingParticipantRepository;
+
+    @InjectMocks
+    private SessionEndService sessionEndService;
+
+    private Session session(Long id) {
+        Session session = Session.create(10L, "주제", 20, List.of("목표"));
+        ReflectionTestUtils.setField(session, "id", id);
+        return session;
+    }
+
+    private void givenHost() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+    }
+
+    @Test
+    @DisplayName("진행 중인 세션을 종료한다")
+    void 종료() {
+        Session target = session(1L);
+        target.start(Instant.now());
+        givenHost();
+        given(sessionRepository.findById(1L)).willReturn(Optional.of(target));
+
+        SessionResult result = sessionEndService.end(10L, 1L, 1L);
+
+        assertThat(result.status()).isEqualTo("ENDED");
+    }
+
+    @Test
+    @DisplayName("아직 시작하지 않은 세션을 종료하면 SessionNotModifiableException")
+    void 시작안한_세션_종료_예외() {
+        Session target = session(1L);
+        givenHost();
+        given(sessionRepository.findById(1L)).willReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 1L))
+                .isInstanceOf(SessionNotModifiableException.class);
+    }
+
+    @Test
+    @DisplayName("다른 회의 소속 세션이면 SessionNotFoundException")
+    void 다른_회의_세션() {
+        Session target = Session.create(999L, "주제", 20, List.of("목표"));
+        ReflectionTestUtils.setField(target, "id", 1L);
+        givenHost();
+        given(sessionRepository.findById(1L)).willReturn(Optional.of(target));
+
+        assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 1L))
+                .isInstanceOf(SessionNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("세션이 존재하지 않으면 SessionNotFoundException")
+    void 세션_없음() {
+        givenHost();
+        given(sessionRepository.findById(999L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sessionEndService.end(10L, 999L, 1L))
+                .isInstanceOf(SessionNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("호스트가 아니면 NotHostException")
+    void 호스트_아님() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(
+                        MeetingParticipant.host(10L, 1L),
+                        MeetingParticipant.participant(10L, 2L)));
+
+        assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 2L))
+                .isInstanceOf(NotHostException.class);
+    }
+}
