@@ -10,7 +10,7 @@
 | [1](#1-연결-정보) | 연결 정보 · 인증 규약 · **임베딩 동기화(테이블 소유권)** |
 | [2](#2-엔드포인트-요약) | 엔드포인트 요약표 |
 | [3](#3-공통-타입) | 공통 타입 (`TranscriptInput` 등) |
-| [4](#4-엔드포인트-상세) | 엔드포인트 9개 상세 |
+| [4](#4-엔드포인트-상세) | 엔드포인트 6개 상세 |
 | [5](#5-회의-라이프사이클--언제-무엇을-부르나) | 회의 라이프사이클 · 백엔드 데이터 출처 매핑 |
 | [6](#6-요청-방법) | 요청 방법 (curl · Spring · Next.js) |
 | [7](#7-오류-응답) | 오류 응답 |
@@ -43,7 +43,7 @@ AI 서버에는 인증 필터가 없다. 요청자를 식별하는 `memberId` �
 ### 1.2 공통 규약
 
 - **AI 서버는 생성 결과를 저장하지 않는다.** 회의록·요약 본문은 만들어서 반환만 하고, 저장은 백엔드 담당. 단 **검색용 임베딩은 AI 서버가 소유하고 저장한다** — [1.3 임베딩 동기화](#13-임베딩-동기화-백엔드가-할-일-없음) 참고.
-- 응답 본문의 생성 결과는 대부분 **마크다운 문자열**이다. (예외: `section-summary` 는 평문 1~2문장)
+- 응답 본문의 생성 결과는 **마크다운 문자열**이다. (챗봇은 `outputFormat` 에 따라 달라진다)
 - 스트리밍(SSE) 미지원. 요청-응답 1회.
 - **타임아웃**: AI 서버 내부적으로 `gpt-4.1-nano` 60초, `gpt-5` 180초를 기다린다. 백엔드 HTTP 클라이언트 타임아웃은 **200초 이상**으로 잡아야 한다. (기본값 그대로 두면 백엔드가 먼저 끊는다)
 
@@ -89,19 +89,23 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | 경로 (`POST`) | 모델 | RAG | `memberId`/`projectId` | 용도 |
 | --- | --- | --- | --- | --- |
 | `/ai/chat/completions` | gpt-4.1-nano | 키워드 검색 | **필수** | 실시간 챗봇 Q&A |
-| `/ai/meetings/section-summary` | gpt-4.1-nano | 없음 | 불필요 | 식순 종료 즉시 요약 |
-| `/ai/meetings/final-summary` | gpt-5 | 없음 | 불필요 | 최종 회의록 생성 |
 | `/ai/meetings/session-summary` | gpt-5 | **벡터** | **필수** | 세션 요약 회의록 |
+| `/ai/meetings/final-summary` | gpt-5 | 없음 | 불필요 | 최종 회의록 생성 (세션 요약들을 종합) |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
+| `/ai/documents/revision-suggest` | gpt-5 | 없음 (DB 직접 조회) | **필수** | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
 
 > **응답 시간 감각** — `gpt-4.1-nano` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
+
+> **표의 `gpt-5` 는 기본값이다.** 요약/문서 생성 모델은 `GMS_SUMMARY_MODEL` 로 바꿀 수 있다
+> (`gpt-5` / `gpt-5-mini` / `gpt-5-nano` — 요청·응답 형식은 동일). 개발·테스트 환경에서
+> `gpt-5-nano` 로 두면 토큰 비용이 줄고 응답도 다소 빨라진다. [부록 · 환경 변수](#부록--환경-변수) 참고.
 
 ---
 
 ## 3. 공통 타입
 
-세 엔드포인트 이상에서 재사용되는 객체.
+여러 엔드포인트에서 재사용되는 객체.
 
 ```json
 {
@@ -120,15 +124,20 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `spokenAt` | string | O | **자유 형식 문자열.** 서버가 파싱하지 않고 프롬프트에 그대로 넣는다. `"10:05"` 도 ISO-8601 도 된다. 팀에서 하나로 통일할 것 |
 
 ```json
-{ "title": "로그인 방식 논의", "summary": "구글 소셜 로그인으로 단일화하기로 결정." }
+{
+  "title": "로그인 방식 논의",
+  "summary": "# 로그인 방식 논의 — 세션 요약\n## 논의 핵심\n- ...\n## 결정 사항\n- ..."
+}
 ```
 
-**`SectionSummaryData`** — 식순별 요약 1건.
+**`SessionSummaryData`** — 세션 요약 회의록 1건. [4.2 세션 요약](#42-세션-요약-회의록-rag) 의 응답을 백엔드가 보관했다가 [4.3 최종 회의록](#43-최종-회의록-생성) 에 다시 넣는 값이다.
 
-| 필드 | 타입 | 필수 |
-| --- | --- | --- |
-| `title` | string | O |
-| `summary` | string | O |
+| 필드 | 타입 | 필수 | 비고 |
+| --- | --- | --- | --- |
+| `title` | string | O | 세션 제목 (`Session.topic`) |
+| `summary` | string | O | **여러 줄 마크다운 전문.** 요약본이 아니라 `session-summary` 응답을 그대로 넣는다 |
+
+> 요약을 한 번 더 압축해서 넣지 말 것. 세션 회의록에 담긴 담당자·기한·수치가 그 과정에서 가장 먼저 사라지고, 최종 회의록이 정확히 그것들을 필요로 한다.
 
 ---
 
@@ -186,90 +195,13 @@ POST /ai/chat/completions
 
 ---
 
-### 4.2 식순 즉시 요약
-
-```
-POST /ai/meetings/section-summary
-```
-
-식순 하나가 끝난 직후 1~2문장으로 빠르게 요약한다. 회의 중 실시간 표시용이라 가벼운 모델(nano)을 쓴다.
-
-**요청**
-
-```json
-{
-  "sectionTitle": "로그인 방식 논의",
-  "transcripts": [
-    { "speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05" },
-    { "speaker": "이영희", "content": "네 동의합니다.", "spokenAt": "10:06" }
-  ]
-}
-```
-
-| 필드 | 타입 | 필수 | 기본값 |
-| --- | --- | --- | --- |
-| `sectionTitle` | string | O | — |
-| `transcripts` | `TranscriptInput[]` | X | `[]` |
-
-**응답 `200`**
-
-```json
-{ "summary": "구글 소셜 로그인 단일화에 참석자 전원이 동의했다." }
-```
-
-> `memberId`/`projectId` 를 받지 않는다. DB 접근도, 인가 검증도 없는 순수 생성 작업이다. 응답은 **마크다운이 아니라 평문**이다.
-
----
-
-### 4.3 최종 회의록 생성
-
-```
-POST /ai/meetings/final-summary
-```
-
-전체 대화 기록을 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 넣어야 한다.
-
-**요청**
-
-```json
-{
-  "meetingTitle": "API 규격 확정 회의",
-  "purpose": "로그인 방식 확정",
-  "decisionGoal": "소셜 로그인 단일화",
-  "sectionSummaries": [
-    { "title": "현황 공유", "summary": "기존 자체 로그인의 유지보수 부담을 공유했다." }
-  ],
-  "transcripts": [
-    { "speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05" }
-  ],
-  "referenceDocuments": ["# 요구사항 정의서\n..."]
-}
-```
-
-| 필드 | 타입 | 필수 | 기본값 |
-| --- | --- | --- | --- |
-| `meetingTitle` | string | O | — |
-| `purpose` | string | X | `""` |
-| `decisionGoal` | string | X | `""` |
-| `sectionSummaries` | `SectionSummaryData[]` | X | `[]` |
-| `transcripts` | `TranscriptInput[]` | X | `[]` |
-| `referenceDocuments` | `string[]` | X | `[]` |
-
-**응답 `200`**
-
-```json
-{ "finalSummary": "# 최종 회의록\n## 결정 사항\n..." }
-```
-
----
-
-### 4.4 세션 요약 회의록 (RAG)
+### 4.2 세션 요약 회의록 (RAG)
 
 ```
 POST /ai/meetings/session-summary
 ```
 
-세션(식순) 종료 시, 그 세션 대화 + 사전 회의록 + **벡터 검색으로 찾은 프로젝트 문서**를 종합해 제대로 된 세션 회의록을 만든다. 논의 핵심 / 결정 사항 / 후속 작업으로 나눠 정리한다.
+세션이 끝났을 때(사용자가 버튼을 누르면) 그 세션 대화 + 사전 회의록 + **벡터 검색으로 찾은 프로젝트 문서**를 종합해 세션 회의록을 만든다. 논의 핵심 / 결정 사항 / 후속 작업으로 나눠 정리한다.
 
 **요청**
 
@@ -303,9 +235,64 @@ POST /ai/meetings/session-summary
 
 관련 문서는 AI 서버가 스스로 찾는다. 백엔드가 문서를 넣어줄 필요 없다.
 
+> **응답을 반드시 보관할 것.** 이 결과가 [4.3 최종 회의록](#43-최종-회의록-생성) 의 `sessionSummaries` 입력이 된다. 저장할 곳은 아직 없다 — [8.3](#83-세션-요약을-저장할-곳이-없다) 참고.
+
+> **비멤버 요청은 `403` 이 아니라 `500` 이다.** 호출 전에 백엔드가 멤버십을 검증할 것. ([7절](#7-오류-응답))
+
 ---
 
-### 4.5 맞춤형 문서 템플릿 추천
+### 4.3 최종 회의록 생성
+
+```
+POST /ai/meetings/final-summary
+```
+
+세션별 회의록 + 전체 대화 기록 + 참고 문서를 종합해 최종 회의록을 만든다. **RAG를 쓰지 않는다** — 참고 문서가 필요하면 백엔드가 `referenceDocuments` 로 본문 텍스트를 넣어야 한다.
+
+> **왜 RAG 를 안 쓰나** — 회의에는 사람이 직접 고른 참고 문서 목록(`meeting_reference_document`, `GET /meetings/{meetingId}/documents`)이 이미 있다. 유사도로 추측하는 것보다 그 목록을 그대로 받는 편이 정확하다. 게다가 RAG 경로는 상위 `RAG_TOP_K`(기본 5)건으로 제한되고 문서당 2000자로 잘려서, "모든 서류를 참고" 라는 목적에는 오히려 역행한다. `referenceDocuments` 는 개수 제한도 없고 자르지도 않는다.
+
+**요청**
+
+```json
+{
+  "meetingTitle": "API 규격 확정 회의",
+  "purpose": "로그인 방식 확정",
+  "decisionGoal": "소셜 로그인 단일화",
+  "sessionSummaries": [
+    {
+      "title": "로그인 방식 논의",
+      "summary": "# 로그인 방식 논의 — 세션 요약\n## 논의 핵심\n- ...\n## 결정 사항\n- ..."
+    }
+  ],
+  "transcripts": [
+    { "speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05" }
+  ],
+  "referenceDocuments": ["# 요구사항 정의서\n..."]
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 비고 |
+| --- | --- | --- | --- | --- |
+| `meetingTitle` | string | O | — | |
+| `purpose` | string | X | `""` | |
+| `decisionGoal` | string | X | `""` | |
+| `sessionSummaries` | `SessionSummaryData[]` | X | `[]` | [4.2](#42-세션-요약-회의록-rag) 응답을 그대로 넣는다 |
+| `transcripts` | `TranscriptInput[]` | X | `[]` | 회의 전체 STT |
+| `referenceDocuments` | `string[]` | X | `[]` | 문서 ID 가 아니라 **본문 텍스트** 배열 |
+
+**응답 `200`**
+
+```json
+{ "finalSummary": "# 최종 회의록\n## 결정 사항\n..." }
+```
+
+> **옛 필드명 `sectionSummaries` 는 조용히 무시된다.** Pydantic 이 정의되지 않은 필드를 버리기 때문에 `422` 도 나지 않고, `sessionSummaries` 가 빈 배열이 되어 세션 회의록 없이 최종본이 생성된다. 연동 시 필드명을 반드시 확인할 것.
+
+> **선택 필드를 전부 비우면** (`meetingTitle` 만 보내면) 모델이 빈 칸 템플릿을 돌려준다. 스키마상 허용되는 입력이라 오류가 아니다.
+
+---
+
+### 4.4 맞춤형 문서 템플릿 추천
 
 ```
 POST /ai/documents/template-recommend
@@ -359,7 +346,7 @@ POST /ai/documents/template-recommend
 
 > 프로젝트 기획서 · 요구사항 명세서 · 기능 명세서 · 사용자 스토리 정의서 · UX/UI 설계서 · 시스템 아키텍처 설계서 · API 명세서 · 데이터베이스 설계서(ERD) · 테스트 계획서 · 개발 일정 및 역할 분담표 · 코딩 컨벤션 문서 · 배포 및 운영 가이드 · 보안·개인정보 처리 계획서 · 위험 관리 계획서
 
-여기에 `사전 회의록` 을 더한 15종이 [4.9 서류 생성](#49-서류-생성) 에서 **전용 목차를 갖는** 서류다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
+여기에 `사전 회의록` 을 더한 15종이 [4.5 서류 생성](#45-서류-생성) 에서 **전용 목차를 갖는** 서류다. (사전 회의록은 백엔드가 항상 포함시키므로 추천 대상에서 뺐다)
 
 **오류**
 
@@ -369,11 +356,11 @@ POST /ai/documents/template-recommend
 | `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
 | `502` | 응답이 JSON 으로 읽히지 않음 | `AI 템플릿 추천 결과를 해석하지 못했습니다.` |
 
-**소요 시간** — 실측 36~51초.
+**소요 시간** — `gpt-5` 로 실측 36~62초. `gpt-5-nano` 로 바꾸면 26~42초.
 
 ---
 
-### 4.6 서류 생성
+### 4.5 서류 생성
 
 ```
 POST /ai/documents/generate
@@ -389,7 +376,7 @@ POST /ai/documents/generate
 ```json
 {
   "projectName": "세컴 회의 비서",
-  "projectDescription": "회의 음성을 STT로 받아 식순별 요약과 최종 회의록을 자동 생성하는 협업 툴",
+  "projectDescription": "회의 음성을 STT로 받아 세션별 요약과 최종 회의록을 자동 생성하는 협업 툴",
   "projectType": "웹 서비스",
   "teamSize": 6,
   "title": "요구사항 명세서",
@@ -408,7 +395,7 @@ POST /ai/documents/generate
 | `description` | string | X | `""` | 이 서류에 담을 내용 한 줄 |
 | `siblingTitles` | string[] | X | `[]` | 이번에 함께 만드는 다른 서류 제목 |
 
-프로젝트 정보 네 개는 [4.8 문서 템플릿 추천](#48-맞춤형-문서-템플릿-추천) 과 필드 이름이 같다. 같은 DTO 를 재사용하면 된다.
+프로젝트 정보 네 개는 [4.4 문서 템플릿 추천](#44-맞춤형-문서-템플릿-추천) 과 필드 이름이 같다. 같은 DTO 를 재사용하면 된다.
 
 #### `siblingTitles` 를 꼭 채울 것
 
@@ -465,7 +452,7 @@ POST /ai/documents/generate
 
 | 항목 | 값 |
 | --- | --- |
-| 1건 소요 | **58~125초** (실측: 3건 병렬 시 58 / 64 / 69초) |
+| 1건 소요 | **58~125초** (`gpt-5`, 3건 병렬 시 58 / 64 / 69초) |
 | 서버 동시 호출 상한 | **5건 (프로세스 전역)** |
 | 서버 내부 타임아웃 | 180초 |
 
@@ -496,19 +483,121 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 
 ---
 
+### 4.6 문서 갱신 제안
+
+```
+POST /ai/documents/revision-suggest
+```
+
+회의가 끝나고 최종 회의록이 만들어진 뒤, 사용자가 "문서 갱신 검토" 버튼을 누르면 호출한다. 회의 결정 때문에 **사실과 달라진 줄**을 프로젝트 문서에서 찾아 돌려준다. 실제 수정·저장은 하지 않는다.
+
+**백엔드가 보내는 것은 세 개뿐이다.** 근거가 되는 최종 회의록과 검토 대상 문서 본문은 AI 서버가 DB 에서 직접 읽는다.
+
+**요청**
+
+```json
+{
+  "memberId": 1,
+  "projectId": 1,
+  "transcripts": [
+    { "speaker": "김철수", "content": "WER 15%는 너무 느슨합니다. 12%로 올립시다.", "spokenAt": "10:05" }
+  ]
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `memberId` | int | O | — | 백엔드가 인증 정보에서 채운다. `project_member` 검증에 쓴다 |
+| `projectId` | int | O | — | 이 프로젝트의 문서를 훑고, 근거 회의록도 이 ID 로 찾는다 |
+| `transcripts` | `TranscriptInput[]` | X | `[]` | 회의 전체 STT. **비워도 동작한다** (회의록만 근거로 판단) |
+
+**응답 `200`**
+
+```json
+{
+  "revisions": [
+    {
+      "documentId": "11111111-1111-1111-1111-111111111111",
+      "anchorLine": 3,
+      "description": "사내 계정 사용자를 위한 인증 다양성 필요성이 제기됐다. 회의 발언에서 \"사내 계정 쓰는 분들이 구글 계정이 없어서 GitHub 로그인도 필요합니다\"라고 지적했고, 이로 인해 구글 외에도 GitHub OAuth 를 허용하는 방향으로 변경한다.",
+      "content": "로그인은 구글 소셜 로그인(Google OAuth 2.0)와 GitHub OAuth 두 가지를 지원한다."
+    }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `revisions` | object[] | 검토 대상 문서 **전체에서 나온 제안을 한 배열에** 모은다. 문서별로 나누지 않고 각 항목이 `documentId` 를 들고 있다. 고칠 곳이 없으면 `[]` |
+
+`revisions[]` 의 원소:
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `documentId` | string(UUID) | 수정할 문서. 그대로 `PUT /projects/{projectId}/documents/{documentId}` 에 쓴다 |
+| `anchorLine` | int | 바꿔야 할 줄 (1-based) |
+| `description` | string | 왜 바꾸는 게 좋은지에 대한 근거. 문제 제기 + 회의록·발화 인용 |
+| `content` | string | 고친 문구. **그 줄 전체를 이 문구로 교체**한다 |
+
+**서버가 하는 일**
+
+1. `project_member` 로 요청자 인가를 검증한다.
+2. 근거 회의록을 찾는다 — `documents` 에서 `project_id` 가 같고 `category = 'MEETING_NOTE'` 인 것 중 가장 최근 1건. (`meeting_minutes` 가 아니다. 그 테이블은 앱이 행을 만들지 않는다)
+3. 검토 대상을 찾는다 — 같은 프로젝트의 `category <> 'MEETING_NOTE'` 문서 전체 중 본문이 있는 것.
+4. **문서 1건당 gpt-5 호출 1회.** [4.5 서류 생성](#45-서류-생성) 과 **같은 세마포어(상한 5)** 를 공유하므로, 두 기능이 동시에 몰려도 GMS 로는 5건까지만 나간다.
+5. 검증을 통과한 제안만 모아 `revisions` 로 돌려준다.
+
+> **회의록(`MEETING_NOTE`)은 검토 대상에서 뺀다.** 지난 회의의 기록이라 결정에 맞춰 고칠 대상이 아니고, 근거로 쓰는 최종 회의록 자신이 대상에 섞이는 것도 막아야 한다.
+
+**오류**
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `403` | 요청자가 프로젝트 멤버가 아님. **존재하지 않는 `projectId` 도 여기로 합류** | `해당 프로젝트에 접근할 권한이 없습니다.` |
+| `404` | 프로젝트에 최종 회의록이 없음 | `이 프로젝트에는 최종 회의록이 없습니다.` |
+| `404` | 검토할 문서가 없음 | `이 프로젝트에는 검토할 문서가 없습니다.` |
+| `422` | `memberId`/`projectId` 누락, 타입 불일치 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패, JSON 파싱 실패 | `AI 갱신 제안 결과를 해석하지 못했습니다.` 등 |
+
+세션 요약과 달리 **인가 실패가 `403` JSON 으로 내려온다.** ([7절](#7-오류-응답) 의 `500` 문제와 무관)
+
+#### `anchorLine` 은 LLM 이 센 값이 아니다
+
+LLM 은 줄 번호를 세지 못한다. 그래서 서버는 LLM 에게 **고칠 줄을 원문에서 그대로 인용**하게 하고, 그 인용을 본문에서 찾아 줄 번호를 역산한다. 아래는 위치를 특정할 수 없어 **응답에서 제외**된다. (서버 로그에만 남는다)
+
+| 조건 | 이유 |
+| --- | --- |
+| 인용을 본문에서 못 찾음 | 환각 |
+| 인용이 두 줄 이상에서 발견 | 위치 특정 불가 |
+| 인용에 줄바꿈이 포함 | 응답 계약이 줄 하나라 대상 줄을 특정할 수 없음 |
+| 같은 줄에 제안이 2건 | 둘 다 줄 전체를 교체하려 해 충돌. 먼저 온 것만 남긴다 |
+| `content` 가 빈 값 | 적용할 문구가 없음 |
+| 문서당 8건 초과 | 상한 |
+
+#### 적용할 때 지킬 것
+
+- **여러 제안을 한 문서에 적용할 때는 아래 줄부터.** 위에서부터 고치면 줄 번호가 밀린다. 응답은 문서 내에서 `anchorLine` 오름차순이므로 역순으로 순회하면 된다.
+- **`content` 는 사람이 확인해야 한다.** `anchorLine`(어디를)은 서버가 검증하지만 `content`(어떻게)는 LLM 출력 그대로다. 실측에서 원래 줄의 무관한 항목을 지운 사례가 있었다. 원문 줄 ↔ `content` diff 를 보여주고 사용자 승인을 받는 UI 가 필요하다.
+- **수정 권한 제약을 먼저 확인할 것.** `PUT /projects/{projectId}/documents/{id}` 는 **작성자 본인만** 통과한다(`403 DOC_002`). AI 가 생성한 문서의 작성자는 생성을 실행한 한 사람이므로, 다른 참석자가 갱신을 시도하면 막힌다. 정책을 정해야 한다.
+- **덮어쓰기 주의.** `PUT` 은 `category`/`title`/`content` 전체 교체이고 `documents` 에는 `version` 컬럼이 없다. 사용자가 검토하는 동안 누가 그 문서를 편집했다면 그 편집이 사라진다.
+
+**실패한 문서는 응답에 없다.** 한 문서의 LLM 호출이 실패해도 전체 요청은 `200` 이고, 그 문서 제안만 빠진 채 돌아온다. 어느 문서가 실패했는지는 서버 로그로만 알 수 있다.
+
+---
+
 ## 5. 회의 라이프사이클 — 언제 무엇을 부르나
 
 실제 호출 순서. 괄호 안은 그 단계에서 쓰는 백엔드 API.
 
-**1단계 · 회의 준비** — 사용자가 회의 주제를 입력하면 `template-recommend` 로 식순 초안을 받는다. 사용자가 확정하면 `PUT /meetings/{meetingId}/sessions` 로 저장.
+**1단계 · 회의 준비** — 회의와 세션(식순)을 사용자가 직접 입력해 `PUT /meetings/{meetingId}/sessions` 로 저장한다. **세션 초안을 추천해 주는 AI 엔드포인트는 없다.** (필요하면 새로 만들어야 한다)
 
-**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르고(직접 입력도 가능), 사전 회의록을 앞에 붙인다. 그다음 **서류마다 `documents/generate` 를 호출한다** — 동시 5건까지, 완료되는 대로 `documents` 에 저장. 회의·식순 정보는 필요 없다.
+**2단계 · 회의 시작 전** — 만들 서류를 정한다. `documents/template-recommend` 로 프로젝트에 맞는 서류를 추천받아 사용자가 고르고(직접 입력도 가능), 사전 회의록을 앞에 붙인다. 그다음 **서류마다 `documents/generate` 를 호출한다** — 동시 5건까지, 완료되는 대로 `documents` 에 저장. 회의·세션 정보는 필요 없다.
 
-**3단계 · 세션 종료** — 둘 중 하나를 고른다.
-- 회의 중 실시간 표시용 → `section-summary` (nano, 수 초)
-- 세션별 정식 회의록 → `session-summary` (gpt-5+RAG, 수십 초)
+**3단계 · 세션 종료** — 사용자가 버튼을 누르면 `session-summary` 를 호출한다 (gpt-5+RAG, 수십 초). 프로젝트 문서를 벡터 검색으로 참고해 세션 회의록을 만든다. **응답을 백엔드가 보관해야 한다** — 4단계 입력이다.
 
-**4단계 · 회의 종료** — `final-summary` 호출. 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
+**4단계 · 회의 종료** — `final-summary` 호출. 3단계에서 모아둔 세션 회의록들을 `sessionSummaries` 에 **그대로**(요약하지 말고) 넣고, 회의 전체 STT 와 참고 문서 본문을 함께 보낸다. 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
+
+**5단계 · 문서 갱신 검토 (선택)** — 최종 회의록이 저장된 뒤 사용자가 버튼을 누르면 `documents/revision-suggest` 호출. `memberId`/`projectId`/STT 만 보내면 되고, 회의록과 문서 본문은 AI 서버가 DB 에서 읽는다. 돌아온 `revisions` 를 사용자에게 보여주고 **고를 항목을 선택받은 뒤** 백엔드가 `PUT /projects/{projectId}/documents/{id}` 로 적용한다. 4단계가 먼저 끝나 회의록이 `documents` 에 있어야 동작한다(없으면 `404`).
 
 **상시** — 사용자가 챗봇 창을 열면 `chat/completions`.
 
@@ -524,9 +613,10 @@ AI 요청 필드를 어디서 가져오는지.
 | `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
 | `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` 전용 |
 | `sessionTitle` | `Session.topic` |
-| `referenceDocuments[]` | `MeetingReferenceDocument.documentId` → `Document.content` — `final-summary` 전용 **(조회 API 없음, 8절 참고)** |
-| `transcripts[]` | **소스 없음 (8절 참고)** |
-| `sectionSummaries[]` | 3단계에서 받은 요약을 백엔드가 저장해 둔 것 **(저장소 없음, 8절 참고)** |
+| `referenceDocuments[]` | `MeetingReferenceDocument.documentId` → `Document.content` — `final-summary` 전용 **(본문 조회 API 없음, [8.2](#82-문서-본문-조회-api가-없다) 참고)** |
+| `transcripts[]` | **소스 없음 ([8.1](#81-stt-대화-기록-저장소가-없다--가장-큰-공백) 참고)** |
+| `revision-suggest` 의 회의록·문서 본문 | **백엔드가 보내지 않는다.** AI 서버가 `documents` 를 직접 읽는다 |
+| `sessionSummaries[]` | 3단계 `session-summary` 응답을 백엔드가 저장해 둔 것 **(저장소 없음, [8.3](#83-세션-요약을-저장할-곳이-없다) 참고)** |
 
 ---
 
@@ -753,7 +843,7 @@ FastAPI 기본 형식이다.
 
 ### 8.1 STT 대화 기록 저장소가 없다 ← 가장 큰 공백
 
-`transcripts` 를 요구하는 엔드포인트가 6개인데, 백엔드에 발화를 저장하는 엔티티·테이블이 **없다.** (`transcript`, `stt` 로 검색해 나오는 코드 0건. LiveKit 연결만 존재)
+`transcripts` 를 받는 엔드포인트가 3개(`session-summary`, `final-summary`, `revision-suggest`)인데, 백엔드에 발화를 저장하는 엔티티·테이블이 **없다.** (`transcript`, `stt` 로 검색해 나오는 코드 0건. LiveKit 연결만 존재)
 
 정해야 할 것: STT를 누가 돌리는지(LiveKit 트랙 → 외부 STT? 브라우저 Web Speech API?), 발화를 어디에 쌓는지, 화자 이름을 어떻게 매핑하는지.
 
@@ -765,9 +855,13 @@ FastAPI 기본 형식이다.
 
 `documents/generate` 는 이 필드를 **받지 않는다.** 채울 방법이 없는 필드였고, 애초에 아직 문서가 없는 시점에 부르는 API 라서 뺐다.
 
-### 8.3 식순 요약을 저장할 곳이 없다
+`documents/revision-suggest` 는 이 공백을 **우회한다** — 문서 본문을 요청으로 받지 않고 AI 서버가 DB 를 직접 읽는다. 그래도 `final-summary` 를 위해서는 이 조회 API 가 필요하다.
 
-`final-summary` 의 `sectionSummaries` 는 3단계에서 만든 요약을 다시 넣는 구조인데, 그 요약을 담아둘 컬럼·테이블이 없다. `Session` 에 `summary` 컬럼을 추가하는 것이 가장 단순하다.
+### 8.3 세션 요약을 저장할 곳이 없다
+
+`final-summary` 의 `sessionSummaries` 는 3단계 `session-summary` 결과를 다시 넣는 구조인데, 그 결과를 담아둘 컬럼·테이블이 없다. `Session` 에 `summary` 컬럼(`TEXT`)을 추가하는 것이 가장 단순하다.
+
+**1~2문장이 아니라 마크다운 회의록 전문**(실측 460~950자, 긴 세션은 더 길어진다)이 들어가므로 `VARCHAR` 로 잡으면 안 된다.
 
 ### 8.4 백엔드 AI 클라이언트가 없다
 
@@ -826,13 +920,33 @@ AI 서버가 읽는 값. 프로젝트 루트 `.env` 에 둔다.
 | --- | --- | --- |
 | `GMS_KEY` | `""` | **필수.** GMS API 키 |
 | `GMS_BASE_URL` | `https://gms.ssafy.io/gmsapi/api.openai.com/v1` | LLM 프록시 |
-| `GMS_CHAT_MODEL` | `gpt-4.1-nano` | 경량 모델 |
-| `GMS_SUMMARY_MODEL` | `gpt-5` | 요약/생성 모델 |
+| `GMS_CHAT_MODEL` | `gpt-4.1-nano` | 챗봇용 경량 모델. **gpt-5 계열을 넣으면 안 된다** (아래 참고) |
+| `GMS_SUMMARY_MODEL` | `gpt-5` | 요약/생성 모델. `gpt-5` \| `gpt-5-mini` \| `gpt-5-nano` |
 | `GMS_EMBEDDING_MODEL` | `text-embedding-3-small` | 임베딩 모델 |
 | `EMBEDDING_DIM` | `1536` | 임베딩 차원. 모델과 반드시 일치해야 한다 |
 | `RAG_TOP_K` | `5` | RAG로 붙일 문서 수 |
 | `ENABLE_TEST_UI` | `false` | 브라우저 테스트 UI. 운영에서는 켜지 말 것 |
 | `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` | `localhost` / `5432` / `secome` / `secome` / `secome` | 백엔드와 **같은 DB** 를 본다 |
+
+### 모델 교체 시 주의
+
+두 모델 변수는 **요청 형식이 서로 달라서 값을 바꿔 넣으면 안 된다.**
+
+| | `GMS_SUMMARY_MODEL` | `GMS_CHAT_MODEL` |
+| --- | --- | --- |
+| 역할 필드 | `developer` | `system` |
+| `max_tokens` / `temperature` | **보내지 않는다** | 보낸다 |
+| 넣을 수 있는 값 | gpt-5 계열 | 그 두 파라미터를 받는 모델 (gpt-4.1 계열 등) |
+
+`GMS_CHAT_MODEL` 에 gpt-5 계열을 넣으면 두 파라미터가 거부되어 **챗봇 경로 전체가 `502`** 로 떨어진다.
+
+`gpt-5` / `gpt-5-mini` / `gpt-5-nano` 는 요청 형식이 동일하고 `json_object` 모드도 셋 다 지원하므로, `GMS_SUMMARY_MODEL` 값만 바꿔 끼우면 코드 수정 없이 교체된다. 개발·테스트 환경에서는 `gpt-5-nano` 를 권장한다 — 토큰 비용이 크게 줄고 응답도 다소 빨라진다.
+
+두 값 모두 **모듈 로드 시 한 번만 읽는다.** 바꿨으면 AI 서버를 재시작해야 반영된다.
+
+> 운영에서는 `docker-compose.prod.yml` 이 `GMS_SUMMARY_MODEL: gpt-5` 를 고정 주입한다. 개발자 로컬 `.env` 의 테스트용 값이 크리덴셜 `.env` 에 섞여 들어와도 덮어쓰기 위함이다. 이 경우 오류가 나지 않고 회의록 품질만 조용히 떨어지므로 발견이 늦는다.
+
+---
 
 AI 서버는 백엔드와 **같은 PostgreSQL** 을 직접 읽는다. 테이블 소유권과 임베딩 동기화 방식은 [1.3](#13-임베딩-동기화-백엔드가-할-일-없음) 을 볼 것.
 
