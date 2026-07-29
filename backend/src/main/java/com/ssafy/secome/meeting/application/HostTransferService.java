@@ -34,50 +34,79 @@ public class HostTransferService {
 
         List<MeetingParticipant> invited = meetingParticipantRepository.findByMeetingId(meetingId);
 
-        MeetingParticipant caller = invited.stream()
-                .filter(p -> p.getMemberId().equals(callerId))
-                .findFirst()
-                .orElseThrow(NotHostException::new);
-        if (caller.getRole() != ParticipantRole.HOST) {
-            throw new NotHostException();
+        MeetingParticipant caller = resolveCaller(invited, callerId);
+        MeetingParticipant target = resolveTarget(invited, targetParticipantId);
+
+        if (target.getId().equals(caller.getId()) && caller.getRole() == ParticipantRole.HOST) {
+            return new HostTransferResult(target.getId(), ParticipantRole.HOST); // 이미 호스트 — 멱등
         }
 
-        MeetingParticipant target = invited.stream()
-                .filter(p -> p.getId().equals(targetParticipantId))
-                .findFirst()
-                .orElseThrow(ParticipantNotFoundException::new);
-
-        if (target.getId().equals(caller.getId())) {
-            return new HostTransferResult(target.getId(), ParticipantRole.HOST); // 이미 호스트 — 멱등
+        // 호스트가 아닌 호출자는 본인을 대상으로 하는 셀프 클레임만 시도할 수 있다.
+        // (대리 지정은 LiveKit 확인 없이 즉시 거부)
+        boolean selfClaim = caller.getRole() != ParticipantRole.HOST;
+        if (selfClaim && !target.getId().equals(caller.getId())) {
+            throw new NotHostException();
         }
 
         String roomName = meetingId.toString();
         Set<String> liveIdentities = listLiveIdentities(roomName); // 통신 실패 시 500 — 아직 DB 안 건드림, 안전
-        String targetIdentity = target.getMemberId().toString();
-        if (!liveIdentities.contains(targetIdentity)) {
-            throw new ParticipantNotFoundException(); // 대상이 지금 접속 중이 아님
+
+        MeetingParticipant currentHost = determineCurrentHost(invited, caller);
+
+        if (selfClaim) {
+            if (liveIdentities.contains(currentHost.getMemberId().toString())) {
+                throw new NotHostException(); // 호스트가 아직 LiveKit에 살아있음 — 셀프 클레임 불가
+            }
+        } else {
+            String targetIdentity = target.getMemberId().toString();
+            if (!liveIdentities.contains(targetIdentity)) {
+                throw new ParticipantNotFoundException(); // 대상이 지금 접속 중이 아님
+            }
         }
 
         if (isJoinClosedNow(meetingId)) {
             throw new MeetingNotFoundException(); // saveAll 직전 재확인 — 그 사이 /end가 진행됨
         }
 
-        caller.demoteToParticipant();
+        currentHost.demoteToParticipant();
         target.promoteToHost();
         try {
-            meetingParticipantRepository.saveAll(List.of(caller, target)); // 원자적 갱신
+            meetingParticipantRepository.saveAll(List.of(currentHost, target)); // 원자적 갱신
         } catch (ObjectOptimisticLockingFailureException e) {
-            throw new NotHostException(); // 동시 위임 충돌 — 그 사이 다른 요청이 caller를 강등시킴
+            throw new NotHostException(); // 동시 위임/셀프클레임 충돌 — 그 사이 다른 요청이 currentHost를 강등시킴
         }
 
         // 이 시점부터 DB는 이미 확정 — 아래는 전부 best-effort, 실패해도 API는 성공으로 응답
-        updateLiveAttributesBestEffort(roomName, targetIdentity, ParticipantRole.HOST);
-        String callerIdentity = caller.getMemberId().toString();
-        if (liveIdentities.contains(callerIdentity)) {
-            updateLiveAttributesBestEffort(roomName, callerIdentity, ParticipantRole.PARTICIPANT);
+        updateLiveAttributesBestEffort(roomName, target.getMemberId().toString(), ParticipantRole.HOST);
+        String currentHostIdentity = currentHost.getMemberId().toString();
+        if (liveIdentities.contains(currentHostIdentity)) {
+            updateLiveAttributesBestEffort(roomName, currentHostIdentity, ParticipantRole.PARTICIPANT);
         }
 
         return new HostTransferResult(target.getId(), ParticipantRole.HOST);
+    }
+
+    private MeetingParticipant resolveCaller(List<MeetingParticipant> invited, Long callerId) {
+        return invited.stream()
+                .filter(p -> p.getMemberId().equals(callerId))
+                .findFirst()
+                .orElseThrow(NotHostException::new);
+    }
+
+    private MeetingParticipant resolveTarget(List<MeetingParticipant> invited, Long targetParticipantId) {
+        return invited.stream()
+                .filter(p -> p.getId().equals(targetParticipantId))
+                .findFirst()
+                .orElseThrow(ParticipantNotFoundException::new);
+    }
+
+    private MeetingParticipant determineCurrentHost(List<MeetingParticipant> invited, MeetingParticipant caller) {
+        return caller.getRole() == ParticipantRole.HOST
+                ? caller
+                : invited.stream()
+                        .filter(p -> p.getRole() == ParticipantRole.HOST)
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalStateException("호스트가 없는 회의"));
     }
 
     private boolean isJoinClosedNow(Long meetingId) {

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import { Button, toast } from '@/components/common';
+
 import CreateProjectForm from './CreateProjectForm';
 
 type Mode = 'choice' | 'create' | 'join';
@@ -10,7 +12,7 @@ export default function OnboardingCard() {
   const [mode, setMode] = useState<Mode>('choice');
 
   return (
-    <div className="mx-auto grid min-h-[460px] w-full max-w-md items-center rounded-md bg-bg-primary text-center shadow-card p-6 sm:p-8">
+    <div className="bg-bg-primary shadow-card mx-auto grid min-h-115 w-full max-w-md items-center rounded-md p-6 text-center sm:p-8">
       {/* Choice Flow */}
       <div
         style={{ gridArea: '1 / 1' }}
@@ -20,24 +22,25 @@ export default function OnboardingCard() {
             : 'invisible translate-y-4 opacity-0'
         }`}
       >
-        <h1 className="mb-2 text-2xl font-bold text-text-primary">Join or Create a Project</h1>
-        <p className="mb-8 text-sm text-text-secondary">
+        <h1 className="text-text-primary mb-2 text-2xl font-bold">Join or Create a Project</h1>
+        <p className="text-text-secondary mb-8 text-sm">
           Start collaborating by joining an existing project or setting up a new one
         </p>
 
         <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
-          <button
-            onClick={() => alert('No content yet')}
-            className="w-full rounded-sm bg-btn-primary px-4 py-3 text-sm font-medium text-text-btn transition-colors hover:bg-btn-primary/90 focus:outline-none focus:ring-2 focus:ring-btn-primary"
+          <Button
+            onClick={() => toast.info('준비 중인 기능입니다.')}
+            className="w-full py-3 text-sm font-medium"
           >
             Join a Project
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             onClick={() => setMode('create')}
-            className="w-full rounded-sm bg-btn-secondary px-4 py-3 text-sm font-medium text-text-btn transition-colors hover:bg-btn-secondary/90 focus:outline-none focus:ring-2 focus:ring-btn-secondary"
+            className="bg-btn-secondary hover:bg-btn-secondary/90 w-full border-none py-3 text-sm font-medium text-white"
           >
             Create a New Project
-          </button>
+          </Button>
         </div>
       </div>
 

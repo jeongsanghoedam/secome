@@ -29,10 +29,12 @@ public class SendPushService {
         if (command.memberIds() == null || command.memberIds().isEmpty()) {
             return;
         }
+
         List<PushSubscription> subscriptions = repository.findByMemberIdIn(command.memberIds());
         if (subscriptions.isEmpty()) {
             return;
         }
+
         byte[] payload = toPayload(command);
         for (PushSubscription subscription : subscriptions) {
             if (sender.send(subscription, payload) == PushSendResult.EXPIRED) {
@@ -47,7 +49,7 @@ public class SendPushService {
                     new Payload(command.title(), command.body(), command.url()));
             return json.getBytes(StandardCharsets.UTF_8);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("알림 페이로드 직렬화 실패", e);
+            throw new PushPayloadSerializationException(command.title(), e);
         }
     }
 

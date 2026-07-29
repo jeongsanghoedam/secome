@@ -53,7 +53,7 @@ class HostTransferServiceTest {
     }
 
     private Meeting activeMeeting(Long meetingId) {
-        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now());
+        Meeting meeting = Meeting.create(1L, "킥오프", Instant.now(), Instant.now());
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
     }
@@ -288,6 +288,56 @@ class HostTransferServiceTest {
 
         assertThatThrownBy(() -> hostTransferService.transfer(1L, 1L, 102L))
                 .isInstanceOf(NotHostException.class);
+    }
+
+    @Test
+    @DisplayName("호스트가 LiveKit에 없으면 참가자 본인이 셀프 클레임으로 호스트가 된다")
+    void 호스트_부재중_본인_셀프클레임_성공() throws IOException {
+        MeetingParticipant hostA = participant(101L, 1L, 1L, ParticipantRole.HOST);
+        MeetingParticipant participantB = participant(102L, 1L, 2L, ParticipantRole.PARTICIPANT);
+        when(meetingRepository.findById(1L)).thenReturn(Optional.of(activeMeeting(1L)));
+        when(meetingParticipantRepository.findByMeetingId(1L)).thenReturn(List.of(hostA, participantB));
+        stubLiveIdentities("1", "2"); // 호스트(1)는 이미 LiveKit에 없음
+        stubUpdateParticipant("1", "2", ParticipantRole.HOST);
+
+        HostTransferResult result = hostTransferService.transfer(1L, 2L, 102L);
+
+        assertThat(hostA.getRole()).isEqualTo(ParticipantRole.PARTICIPANT);
+        assertThat(participantB.getRole()).isEqualTo(ParticipantRole.HOST);
+        verify(meetingParticipantRepository).saveAll(List.of(hostA, participantB));
+        assertThat(result.participantId()).isEqualTo(102L);
+        assertThat(result.role()).isEqualTo(ParticipantRole.HOST);
+    }
+
+    @Test
+    @DisplayName("호스트가 아직 LiveKit에 있으면 참가자 본인의 셀프 클레임도 거부된다")
+    void 호스트가_LiveKit에_살아있으면_셀프클레임_거부() throws IOException {
+        MeetingParticipant hostA = participant(101L, 1L, 1L, ParticipantRole.HOST);
+        MeetingParticipant participantB = participant(102L, 1L, 2L, ParticipantRole.PARTICIPANT);
+        when(meetingRepository.findById(1L)).thenReturn(Optional.of(activeMeeting(1L)));
+        when(meetingParticipantRepository.findByMeetingId(1L)).thenReturn(List.of(hostA, participantB));
+        stubLiveIdentities("1", "1", "2"); // 호스트(1)가 아직 LiveKit에 있음
+
+        assertThatThrownBy(() -> hostTransferService.transfer(1L, 2L, 102L))
+                .isInstanceOf(NotHostException.class);
+
+        verify(meetingParticipantRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @DisplayName("호스트가 아닌 호출자가 본인이 아닌 다른 대상을 지정하면 호스트 부재여도 거부된다")
+    void 본인이_아닌_대상으로는_호스트_부재여도_거부() {
+        MeetingParticipant hostA = participant(101L, 1L, 1L, ParticipantRole.HOST);
+        MeetingParticipant participantB = participant(102L, 1L, 2L, ParticipantRole.PARTICIPANT);
+        MeetingParticipant participantC = participant(103L, 1L, 3L, ParticipantRole.PARTICIPANT);
+        when(meetingRepository.findById(1L)).thenReturn(Optional.of(activeMeeting(1L)));
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(hostA, participantB, participantC));
+
+        assertThatThrownBy(() -> hostTransferService.transfer(1L, 2L, 103L))
+                .isInstanceOf(NotHostException.class);
+
+        verify(roomServiceClient, never()).listParticipants(any());
     }
 
     @Test

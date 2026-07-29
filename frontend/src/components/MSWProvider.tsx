@@ -10,14 +10,17 @@ export default function MSWProvider({
   const [mswReady, setMswReady] = useState(false);
 
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
+    const mswEnabled =
+      process.env.NEXT_PUBLIC_MSW !== undefined
+        ? process.env.NEXT_PUBLIC_MSW === 'true'
+        : process.env.NODE_ENV === 'development';
+
+    if (mswEnabled) {
       const initMsw = async () => {
         const { worker } = await import('@/mocks/browser');
-        // Start the worker. Don't log unhandled requests
         await worker.start({ onUnhandledRequest: 'bypass' });
         setMswReady(true);
       };
-      
       initMsw();
     } else {
       setMswReady(true);

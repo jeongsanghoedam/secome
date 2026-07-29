@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.BDDMockito.given;
 
-import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
@@ -96,11 +95,11 @@ class ProjectQueryServiceTest {
     }
 
     @Test
-    @DisplayName("존재하지 않는 프로젝트를 조회하면 NotFoundException")
+    @DisplayName("존재하지 않는 프로젝트를 조회하면 ProjectNotFoundException")
     void 상세_조회_존재하지_않음() {
         given(projectRepository.findById(999L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> projectQueryService.getProjectDetail(999L))
-                .isInstanceOf(NotFoundException.class);
+                .isInstanceOf(ProjectNotFoundException.class);
     }
 }

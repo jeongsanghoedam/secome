@@ -28,16 +28,26 @@ public enum ErrorCode {
     MEETING_006(HttpStatus.CONFLICT, "MEETING_006", "회의 정원이 초과되었습니다."),
     MEETING_007(HttpStatus.NOT_FOUND, "MEETING_007", "대상 참가자를 찾을 수 없습니다."),
     MEETING_008(HttpStatus.BAD_REQUEST, "MEETING_008", "자기 자신을 강퇴 대상으로 지정할 수 없습니다."),
+    MEETING_009(HttpStatus.BAD_REQUEST, "MEETING_009", "회의 시작 시각은 과거일 수 없습니다."),
+    MEETING_010(HttpStatus.CONFLICT, "MEETING_010", "예약 상태의 회의만 변경할 수 있습니다."),
+    MEETING_011(HttpStatus.CONFLICT, "MEETING_011", "아직 입장할 수 있는 시간이 아닙니다."),
+    MEETING_012(HttpStatus.PRECONDITION_FAILED, "MEETING_012", "다른 요청과 충돌했습니다. 새로고침 후 다시 시도해주세요."),
 
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
     DOC_003(HttpStatus.BAD_REQUEST, "DOC_003", "유효하지 않은 문서 카테고리입니다."),
+    DOC_004(HttpStatus.FORBIDDEN, "DOC_004", "해당 프로젝트의 멤버가 아닙니다."),
 
     PROJECT_001(HttpStatus.FORBIDDEN, "PROJECT_001", "이 프로젝트의 리더가 아닙니다."),
     PROJECT_002(HttpStatus.CONFLICT, "PROJECT_002", "이미 이 프로젝트의 멤버입니다."),
     PROJECT_003(HttpStatus.CONFLICT, "PROJECT_003", "프로젝트 정원이 초과되었습니다."),
     PROJECT_004(HttpStatus.NOT_FOUND, "PROJECT_004", "프로젝트에 해당 멤버가 없습니다."),
-    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다.");
+    PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다."),
+    PROJECT_006(HttpStatus.FORBIDDEN, "PROJECT_006", "해당 프로젝트의 멤버가 아닙니다."),
+    PROJECT_007(HttpStatus.NOT_FOUND, "PROJECT_007", "존재하지 않는 프로젝트입니다."),
+
+    MINUTES_001(HttpStatus.NOT_FOUND, "MINUTES_001", "회의록이 아직 생성되지 않았습니다."),
+    MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.");
 
     private final HttpStatus status;
     private final String code;

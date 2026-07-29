@@ -46,7 +46,7 @@ class SessionServiceTest {
 
     private void givenMeeting() {
         given(meetingRepository.findById(10L))
-                .willReturn(Optional.of(Meeting.create(1L, "회의", START_AT)));
+                .willReturn(Optional.of(Meeting.create(1L, "회의", START_AT, START_AT)));
     }
 
     @Test

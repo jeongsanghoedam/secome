@@ -1,0 +1,72 @@
+'use client';
+
+import { useMutation } from '@tanstack/react-query';
+import { Plus, UserPlus } from 'lucide-react';
+import { useParams, useRouter } from 'next/navigation';
+
+import { Button, dialog, Tooltip } from '@/components/common';
+import { api } from '@/lib/api';
+
+import { AddMemberDialog } from './components/AddMemberDialog';
+import { CreateMeetingDialog } from './components/CreateMeetingDialog';
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const { projectId } = useParams<{ projectId: string }>();
+
+  const { mutate: logout } = useMutation({
+    mutationFn: () => api.post('/api/auth/logout'),
+    onSettled: () => {
+      document.cookie = 'accessToken=; Max-Age=0; path=/';
+      router.push('/login');
+    },
+  });
+
+  const handleLogout = () => {
+    logout();
+  };
+
+  const handleCreateMeeting = () => {
+    dialog.open(<CreateMeetingDialog projectId={projectId} onSuccess={() => router.refresh()} />);
+  };
+
+  const handleAddMember = () => {
+    dialog.open(<AddMemberDialog projectId={projectId} />);
+  };
+
+  return (
+    <main className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
+      <div className="bg-bg-primary shadow-card w-full max-w-md rounded-md p-8 text-center">
+        <h1 className="text-text-primary mb-8 text-2xl font-bold">Dashboard</h1>
+
+        <Tooltip
+          content="새로운 음성/화상 회의를 개설합니다"
+          position="top"
+          className="mb-3 block w-full"
+        >
+          <Button onClick={handleCreateMeeting} className="flex w-full gap-2">
+            <Plus size={16} /> 회의 만들기
+          </Button>
+        </Tooltip>
+
+        <Tooltip
+          content="프로젝트에 새로운 팀원을 초대합니다"
+          position="left"
+          className="mb-6 block w-full"
+        >
+          <Button onClick={handleAddMember} variant="secondary" className="flex w-full gap-2">
+            <UserPlus size={16} /> 멤버 추가하기
+          </Button>
+        </Tooltip>
+
+        <Button
+          onClick={handleLogout}
+          variant="danger"
+          className="border-error text-error hover:bg-error/10 w-full border bg-transparent"
+        >
+          Logout
+        </Button>
+      </div>
+    </main>
+  );
+}

@@ -71,5 +71,9 @@
 | [0002](0002-jwt-oauth2-authentication.md) | JWT·OAuth2 인증 모델 | Accepted |
 | [0003](0003-postgresql.md) | PostgreSQL 채택 | Accepted |
 | [0004](0004-common-error-response.md) | 공통 예외 응답 형식 | Accepted |
-| [0005](0005-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
 | [0005](0005-meeting-end-consistency.md) | 회의 종료(`/end`)의 DB·LiveKit 정합성 처리 | Proposed |
+| [0006](0006-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
+| [0007](0007-flyway-schema-migration.md) | 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시 | Accepted |
+| [0008](0008-meeting-join-cutoff-by-explicit-end.md) | 회의 입장 마감 기준을 명시적 종료로 통일 | Accepted |
+| [0009](0009-host-disconnect-on-demand-self-claim.md) | 호스트 부재 시 참가자 본인의 온디맨드 셀프 클레임 허용 | Accepted |
+| [0010](0010-exception-boundary-and-ceiling.md) | 예외 전략: 경계에서 변환하고, 레이어마다 상한을 둔다 | Proposed |

@@ -32,6 +32,7 @@ public class OAuth2UserService extends DefaultOAuth2UserService {
 
     /** auth 의 어휘를 member 가 요구하는 형태로 옮긴다. 변환 책임은 호출하는 쪽인 auth 가 진다. */
     private SocialMemberRegisterCommand toCommand(OAuthUserInfo userInfo) {
-        return new SocialMemberRegisterCommand(userInfo.provider(), userInfo.oauthId(), userInfo.email());
+        return new SocialMemberRegisterCommand(
+                userInfo.provider(), userInfo.oauthId(), userInfo.email(), userInfo.name(), userInfo.profileImageUrl());
     }
 }

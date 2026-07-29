@@ -1,6 +1,7 @@
 // secome CI/CD 파이프라인.
-// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서, 배포는 main 에서만 돈다.
-// 배포 상세는 docker-compose.prod.yml 과 infra/jenkins/README.md 참고.
+// 빌드·테스트(백엔드)·프론트엔드 이미지 빌드는 모든 브랜치에서 돈다.
+// 배포는 main 은 prod 스택, develop 은 dev 스택(/dev 경로)으로 각각 분리해서 나간다.
+// 배포 상세는 docker-compose.prod.yml / docker-compose.dev.yml 과 infra/jenkins/README.md 참고.
 pipeline {
     agent any
 
@@ -62,6 +63,17 @@ pipeline {
             }
         }
 
+        stage('AI Build') {
+            steps {
+                // Frontend Build 와 같은 이유 — 이미지 빌드 실패를 Deploy 와 분리해서,
+                // main 에 머지되기 전에 ai/Dockerfile·requirements 가 깨진 걸 잡는다.
+                //
+                // 임베딩을 GMS API 로만 처리해서 의존성이 가볍다(torch 없음).
+                // 여기 빌드가 갑자기 몇 분씩 길어지면 무거운 ML 패키지가 딸려온 것이니 확인할 것.
+                sh 'docker build -t secome-ai:latest ./ai'
+            }
+        }
+
         stage('Deploy') {
             // main 에서만 배포한다. 이 조건이 핵심 안전장치다 —
             // 이 파이프라인은 docker.sock 을 쥐고 있어서 호스트에 대해 사실상 root 다.
@@ -79,14 +91,15 @@ pipeline {
 
                 // 컨테이너가 "떴다"와 "동작한다"는 다르다. 환경변수가 하나라도 비면
                 // prod 프로파일은 부팅에 실패하는데 up -d 는 그걸 성공으로 본다.
-                // secome-web 도 같이 확인한다 — frontend 만 크래시 나도 SUCCESS 로
-                // 판정되던 문제를 막기 위함.
+                // secome-web / secome-ai 도 같이 확인한다 — 하나만 크래시 나도
+                // SUCCESS 로 판정되던 문제를 막기 위함.
                 sh '''
                     for i in $(seq 1 30); do
                         api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api 2>/dev/null || echo none)
                         web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web 2>/dev/null || echo none)
-                        echo "[$i/30] api: $api_status, web: $web_status"
-                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                        ai_status=$(docker inspect -f '{{.State.Health.Status}}' secome-ai 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status, ai: $ai_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ] && [ "$ai_status" = "healthy" ]; then
                             echo "배포 성공"; exit 0
                         fi
                         if [ "$api_status" = "unhealthy" ]; then
@@ -95,16 +108,59 @@ pipeline {
                         if [ "$web_status" = "unhealthy" ]; then
                             docker logs --tail 80 secome-web; exit 1
                         fi
+                        if [ "$ai_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-ai; exit 1
+                        fi
                         sleep 5
                     done
                     echo "타임아웃 — 앱이 healthy 가 되지 않았다"
                     docker logs --tail 80 secome-api
                     docker logs --tail 80 secome-web
+                    docker logs --tail 80 secome-ai
                     exit 1
                 '''
             }
             post {
                 always { sh 'rm -f .env' }
+            }
+        }
+
+        stage('Deploy Dev') {
+            // develop 은 완전히 분리된 dev 스택(secome-dev)으로 배포한다 - project name,
+            // 컨테이너 이름, 포트가 prod 와 달라서 같은 EC2 안에서 서로 안 건드린다.
+            when { branch 'develop' }
+            steps {
+                withCredentials([file(credentialsId: 'secome-dev-env', variable: 'ENV_FILE')]) {
+                    sh '''
+                        cp "$ENV_FILE" .env.dev
+                        docker compose -p secome-dev -f docker-compose.dev.yml --env-file .env.dev up -d --build --remove-orphans
+                    '''
+                }
+
+                sh '''
+                    for i in $(seq 1 30); do
+                        api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api-dev 2>/dev/null || echo none)
+                        web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web-dev 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                            echo "배포 성공"; exit 0
+                        fi
+                        if [ "$api_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-api-dev; exit 1
+                        fi
+                        if [ "$web_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-web-dev; exit 1
+                        fi
+                        sleep 5
+                    done
+                    echo "타임아웃 — 앱이 healthy 가 되지 않았다"
+                    docker logs --tail 80 secome-api-dev
+                    docker logs --tail 80 secome-web-dev
+                    exit 1
+                '''
+            }
+            post {
+                always { sh 'rm -f .env.dev' }
             }
         }
     }

@@ -14,8 +14,6 @@ import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
-import com.ssafy.secome.meeting.domain.Session;
-import com.ssafy.secome.meeting.domain.SessionRepository;
 import io.livekit.server.RoomServiceClient;
 import java.io.IOException;
 import java.time.Instant;
@@ -48,9 +46,6 @@ class MeetingJoinServiceTest {
     private MeetingParticipantRepository meetingParticipantRepository;
 
     @Mock
-    private SessionRepository sessionRepository;
-
-    @Mock
     private RoomServiceClient roomServiceClient;
 
     private MeetingJoinService meetingJoinService;
@@ -58,14 +53,15 @@ class MeetingJoinServiceTest {
     @BeforeEach
     void setUp() {
         meetingJoinService = new MeetingJoinService(
-                meetingRepository, meetingParticipantRepository, sessionRepository, roomServiceClient);
+                meetingRepository, meetingParticipantRepository, roomServiceClient,
+                new MeetingProperties(5));
         ReflectionTestUtils.setField(meetingJoinService, "livekitUrl", LIVEKIT_URL);
         ReflectionTestUtils.setField(meetingJoinService, "apiKey", "test-api-key");
         ReflectionTestUtils.setField(meetingJoinService, "apiSecret", "test-api-secret");
     }
 
     private Meeting meeting(Long meetingId, Instant startAt) {
-        Meeting meeting = Meeting.create(1L, "킥오프", startAt);
+        Meeting meeting = Meeting.create(1L, "킥오프", startAt, startAt);
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
     }
@@ -75,8 +71,6 @@ class MeetingJoinServiceTest {
         when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
                 MeetingParticipant.host(meetingId, hostId),
                 MeetingParticipant.participant(meetingId, participantId)));
-        when(sessionRepository.findByMeetingId(meetingId))
-                .thenReturn(List.of(Session.create(meetingId, "주제", 20, List.of("목표"))));
     }
 
     @SuppressWarnings("unchecked")
@@ -125,16 +119,29 @@ class MeetingJoinServiceTest {
     }
 
     @Test
-    @DisplayName("종료된 회의(endAt 경계 포함)는 MeetingNotFoundException")
-    void 종료된_회의() {
+    @DisplayName("입장 창이 열리기 전(시작 리드타임 이전)이면 MeetingNotOpenException")
+    void 입장_창_이전() {
+        stubInvited(1L, Instant.now().plus(java.time.Duration.ofDays(1)), 1L, 2L);
+
+        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
+                .isInstanceOf(MeetingNotOpenException.class);
+    }
+
+    @Test
+    @DisplayName("회의가 계획보다 길어져 시작 시각이 한참 지나도 명시적으로 종료되지 않았으면 정상 입장한다")
+    void 계획_시간_초과해도_정시_입장() throws IOException {
         Long meetingId = 1L;
         when(meetingRepository.findById(meetingId))
                 .thenReturn(Optional.of(meeting(meetingId, Instant.now().minusSeconds(3600))));
-        when(sessionRepository.findByMeetingId(meetingId))
-                .thenReturn(List.of(Session.create(meetingId, "주제", 20, List.of("목표"))));
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L),
+                MeetingParticipant.participant(meetingId, 2L)));
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of()));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
 
-        assertThatThrownBy(() -> meetingJoinService.join(1L, 2L))
-                .isInstanceOf(MeetingNotFoundException.class);
+        MeetingJoinResult result = meetingJoinService.join(1L, 2L);
+
+        assertThat(result.role()).isEqualTo(ParticipantRole.PARTICIPANT);
     }
 
     @Test
@@ -166,8 +173,8 @@ class MeetingJoinServiceTest {
     @DisplayName("입장 절차가 진행되는 동안 회의가 종료되면 토큰 발급 직전 재확인에서 걸러진다")
     void 입장_도중_종료되면_토큰_미발급() throws IOException {
         Long meetingId = 1L;
-        Meeting active = meeting(meetingId, Instant.now().plusSeconds(3600));
-        Meeting closed = meeting(meetingId, Instant.now().plusSeconds(3600));
+        Meeting active = meeting(meetingId, Instant.now());
+        Meeting closed = meeting(meetingId, Instant.now());
         closed.beginEnding(Instant.now());
         closed.end(Instant.now());
         when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(active), Optional.of(closed));

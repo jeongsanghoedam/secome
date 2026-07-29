@@ -1,14 +1,18 @@
 package com.ssafy.secome.project.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -16,8 +20,13 @@ import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
+import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
+import com.ssafy.secome.project.application.ProjectMemberSummary;
+import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
+import com.ssafy.secome.project.application.ProjectUpdateService;
+import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -46,7 +56,70 @@ class ProjectControllerTest {
     private ProjectMemberService projectMemberService;
 
     @MockitoBean
+    private ProjectMemberQueryService projectMemberQueryService;
+
+    @MockitoBean
     private ProjectDeletionService projectDeletionService;
+
+    @MockitoBean
+    private ProjectUpdateService projectUpdateService;
+
+    @MockitoBean
+    private MemberQueryService memberQueryService;
+
+    @Test
+    @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
+    void 생성_인터뷰_빈배열_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명","interviewAnswers":[]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 interviewAnswers 를 아예 보내지 않아도 201 로 생성한다")
+    void 생성_인터뷰_없음_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectName").value("정상회담 MVP"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 projectName 이 없으면 400 COMMON_001")
+    void 생성_이름_없음_400() throws Exception {
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"설명","interviewAnswers":[]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 projectName 이 150자를 넘으면 400 COMMON_001")
+    void 생성_이름_길이초과_400() throws Exception {
+        String tooLong = "a".repeat(151);
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectName\":\"" + tooLong + "\",\"description\":\"설명\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
 
     @Test
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
@@ -88,14 +161,124 @@ class ProjectControllerTest {
     }
 
     @Test
-    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    @DisplayName("GET /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_007")
     void 상세_조회_없음_404() throws Exception {
         when(projectQueryService.getProjectDetail(999L))
-                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+                .thenThrow(new ProjectNotFoundException(999L));
 
         mockMvc.perform(get("/projects/999"))
                 .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 200 과 수정된 프로젝트 정보를 반환한다")
+    void 수정_200() throws Exception {
+        when(projectUpdateService.updateProject(any()))
+                .thenReturn(Project.create(7L, "새 이름", "새 설명"));
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectName").value("새 이름"))
+                .andExpect(jsonPath("$.description").value("새 설명"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 projectName 이 없으면 400 COMMON_001")
+    void 수정_이름_없음_400() throws Exception {
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"description":"새 설명"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 projectName 이 150자를 넘으면 400 COMMON_001")
+    void 수정_이름_길이초과_400() throws Exception {
+        String tooLong = "a".repeat(151);
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"projectName\":\"" + tooLong + "\",\"description\":\"새 설명\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 요청자가 리더가 아니면 403 PROJECT_001")
+    void 수정_리더_아님_403() throws Exception {
+        doThrow(new NotProjectLeaderException(1L)).when(projectUpdateService).updateProject(any());
+
+        mockMvc.perform(patch("/projects/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_007")
+    void 수정_없음_404() throws Exception {
+        doThrow(new ProjectNotFoundException(999L)).when(projectUpdateService).updateProject(any());
+
+        mockMvc.perform(patch("/projects/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"새 이름","description":"새 설명"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 200 과 역할·프로필이 포함된 멤버 목록을 반환한다")
+    void 멤버_목록_조회_200() throws Exception {
+        when(projectMemberQueryService.getMembers(eq(1L), any())).thenReturn(List.of(
+                new ProjectMemberSummary(1L, "ssafy@ssafy.com", "secome",
+                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER),
+                new ProjectMemberSummary(2L, "team_member@ssafy.com", "ssecome",
+                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER)
+        ));
+
+        mockMvc.perform(get("/projects/1/members"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].memberId").value(1))
+                .andExpect(jsonPath("$[0].email").value("ssafy@ssafy.com"))
+                .andExpect(jsonPath("$[0].name").value("secome"))
+                .andExpect(jsonPath("$[0].profileImageUrl").value("https://example.com/profiles/1.jpg"))
+                .andExpect(jsonPath("$[0].role").value("LEADER"))
+                .andExpect(jsonPath("$[1].role").value("MEMBER"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    void 멤버_목록_조회_프로젝트_없음_404() throws Exception {
+        when(projectMemberQueryService.getMembers(eq(999L), any()))
+                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+
+        mockMvc.perform(get("/projects/999/members"))
+                .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/members 는 요청자가 이 프로젝트의 멤버가 아니면 403 PROJECT_006")
+    void 멤버_목록_조회_멤버_아님_403() throws Exception {
+        when(projectMemberQueryService.getMembers(eq(1L), any()))
+                .thenThrow(new com.ssafy.secome.project.application.NotProjectMemberException(99L));
+
+        mockMvc.perform(get("/projects/1/members"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
     }
 
     @Test
@@ -153,12 +336,12 @@ class ProjectControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /{projectId} 는 존재하지 않는 프로젝트면 404 COMMON_004")
+    @DisplayName("DELETE /{projectId} 는 존재하지 않는 프로젝트면 404 PROJECT_007")
     void 프로젝트_삭제_없음_404() throws Exception {
-        doThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999")).when(projectDeletionService).deleteProject(any(), any());
+        doThrow(new ProjectNotFoundException(999L)).when(projectDeletionService).deleteProject(any(), any());
 
         mockMvc.perform(delete("/projects/999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_004"));
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
     }
 }

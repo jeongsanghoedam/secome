@@ -36,7 +36,8 @@ public class SecurityConfig {
             JwtProvider jwtProvider,
             OAuth2UserService oAuth2UserService,
             OAuth2SuccessHandler oAuth2SuccessHandler,
-            OAuth2FailureHandler oAuth2FailureHandler
+            OAuth2FailureHandler oAuth2FailureHandler,
+            ErrorResponseWriter errorResponseWriter
     ) throws Exception {
         http
                 .cors(Customizer.withDefaults())
@@ -58,7 +59,8 @@ public class SecurityConfig {
                         .successHandler(oAuth2SuccessHandler)
                         .failureHandler(oAuth2FailureHandler)
                 )
-                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, errorResponseWriter),
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
