@@ -15,8 +15,8 @@ export default function LoginCard({ error }: LoginCardProps) {
 
   return (
     <div className="w-full max-w-md rounded-md bg-bg-primary p-8 text-center shadow-card">
-      <h1 className="mb-2 text-2xl font-bold text-primary">Welcome Back!</h1>
-      <p className="mb-8 text-sm text-text-secondary">Login to Your Project</p>
+      <h1 className="mb-2 text-2xl font-bold text-primary">다시 오신 것을 환영합니다!</h1>
+      <p className="mb-8 text-sm text-text-secondary">프로젝트에 로그인하세요</p>
 
       {error && (
         <div className="mb-6 rounded-sm border border-error/20 bg-error/10 p-3 text-sm font-medium text-error">

@@ -45,6 +45,9 @@ public class Session {
     @Column(name = "goal", nullable = false)
     private List<String> goals = new ArrayList<>();
 
+    @Column(columnDefinition = "TEXT")
+    private String summary;
+
     private Session(Long meetingId, String topic, int durationMinutes, List<String> goals) {
         this.meetingId = meetingId;
         this.topic = topic;
@@ -78,5 +81,13 @@ public class Session {
                 throw new IllegalArgumentException("세션 목표는 비어 있을 수 없습니다.");
             }
         }
+    }
+
+    // AI가 만든 이 세션의 요약을 기록한다 (섹션 분석 완료 시점, 티켓 1/5의 전제).
+    public void recordSummary(String summary) {
+        if (summary == null || summary.isBlank()) {
+            throw new IllegalArgumentException("세션 요약은 비어 있을 수 없습니다.");
+        }
+        this.summary = summary;
     }
 }

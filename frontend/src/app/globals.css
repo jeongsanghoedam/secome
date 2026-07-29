@@ -1,5 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap");
-@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+@import 'tailwindcss';
 
 @theme inline {
   /* ════════════════════════════════════════════════
@@ -7,120 +7,116 @@
      ════════════════════════════════════════════════ */
 
   /* Surface */
-  --color-bg-primary: #FFFFFF;
+  --color-bg-primary: #ffffff;
   /* 메인 콘텐츠 영역 */
-  --color-bg-secondary: #F7F7F5;
+  --color-bg-secondary: #f7f7f5;
   /* 사이드바·패널 */
-  --color-bg-tertiary: #EFEFED;
+  --color-bg-tertiary: #efefed;
   /* 앱 기본 배경 */
-  --color-bg-hover: #EFEFED;
+  --color-bg-hover: #efefed;
   /* hover / active */
-  --color-bg-active: #E8E8E5;
+  --color-bg-active: #e8e8e5;
   /* 선택된 채널·페이지 항목 */
-  --color-border: #E9E9E7;
+  --color-border: #e9e9e7;
   /* 구분선·테두리 */
 
   /* Text */
-  --color-text-primary: #1A1A1A;
-  --color-text-secondary: #6B6B6B;
-  --color-text-muted: #ABABAB;
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #6b6b6b;
+  --color-text-muted: #ababab;
   /* placeholder */
 
-
   /* Semantic */
-  --color-success: #2FA84F;
-  --color-warning: #F5A623;
-  --color-error: #E74C3C;
+  --color-success: #2fa84f;
+  --color-warning: #f5a623;
+  --color-error: #e74c3c;
 
   /* Buttons */
-  --color-btn-primary: #1A1A1A;
-  --color-btn-primary-text: #FFFFFF;
-  --color-btn-secondary: #F7F7F5;
-  --color-btn-secondary-hover: #EFEFED;
-  --color-btn-secondary-text: #1A1A1A;
-  --color-btn-danger: #E74C3C;
-  --color-btn-danger-text: #FFFFFF;
-  --color-btn-ghost-hover: #EFEFED;
-  --color-btn-outline: #E9E9E7;
+  --color-btn-primary: #1a1a1a;
+  --color-btn-primary-text: #ffffff;
+  --color-btn-secondary: #f7f7f5;
+  --color-btn-secondary-hover: #efefed;
+  --color-btn-secondary-text: #1a1a1a;
+  --color-btn-danger: #e74c3c;
+  --color-btn-danger-text: #ffffff;
+  --color-btn-ghost-hover: #efefed;
+  --color-btn-outline: #e9e9e7;
   /* ════════════════════════════════════════════════
      MESSAGING
      ════════════════════════════════════════════════ */
 
   /* 읽지 않은 메시지 · 알림 배지 */
-  --color-unread: #1A1A1A;
+  --color-unread: #1a1a1a;
   /* 읽지 않은 채널 텍스트 */
-  --color-badge: #5865F2;
+  --color-badge: #5865f2;
   /* 멘션 배지 배경 */
-  --color-badge-text: #FFFFFF;
+  --color-badge-text: #ffffff;
 
   /* 메시지 영역 */
-  --color-msg-hover: #F4F4F2;
+  --color-msg-hover: #f4f4f2;
   /* 메시지 행 hover */
-  --color-msg-mention-bg: #FFF8E6;
+  --color-msg-mention-bg: #fff8e6;
   /* @mention 하이라이트 행 배경 */
-  --color-msg-mention-bar: #F5A623;
+  --color-msg-mention-bar: #f5a623;
   /* mention 행 왼쪽 강조 바 */
-  --color-msg-own-bg: #F0F0FE;
+  --color-msg-own-bg: #f0f0fe;
   /* 내 DM 메시지 버블 */
-  --color-msg-reaction-bg: #F0F0EF;
+  --color-msg-reaction-bg: #f0f0ef;
   /* 이모지 리액션 칩 배경 */
-  --color-msg-reaction-active-bg: #EEF0FD;
+  --color-msg-reaction-active-bg: #eef0fd;
   /* 내가 누른 리액션 배경 */
-  --color-msg-thread-line: #E9E9E7;
+  --color-msg-thread-line: #e9e9e7;
   /* 스레드 연결선 */
 
   /* 온라인 프레즌스 (Discord 4-state) */
-  --color-presence-online: #2FA84F;
+  --color-presence-online: #2fa84f;
   /* 초록 — 온라인 */
-  --color-presence-idle: #F5A623;
+  --color-presence-idle: #f5a623;
   /* 노랑 — 자리비움 */
-  --color-presence-busy: #E74C3C;
+  --color-presence-busy: #e74c3c;
   /* 빨강 — 방해금지 */
-  --color-presence-offline: #ABABAB;
+  --color-presence-offline: #ababab;
   /* 회색 — 오프라인 */
-
 
   /* ════════════════════════════════════════════════
      DOCUMENT  (Notion 기능 전용)
      ════════════════════════════════════════════════ */
 
-  --color-bg-callout: #F0F0EF;
+  --color-bg-callout: #f0f0ef;
   /* 콜아웃 블록 배경 */
-  --color-bg-code: #F3F3F1;
+  --color-bg-code: #f3f3f1;
   /* 코드블록·인라인 코드 */
-  --color-bg-selection: #D4D8FB;
+  --color-bg-selection: #d4d8fb;
   /* 텍스트 드래그 선택 */
-  --color-bg-tooltip: #1A1A1A;
+  --color-bg-tooltip: #1a1a1a;
   /* 툴팁 배경 */
 
   /* Notion 10색 라벨 팔레트 — text / background 쌍 */
   --color-tag-gray: #787774;
-  --color-tag-gray-bg: #F1F1EF;
-  --color-tag-brown: #9F6B53;
-  --color-tag-brown-bg: #F4EEEE;
-  --color-tag-orange: #D9730D;
-  --color-tag-orange-bg: #FBECDD;
-  --color-tag-yellow: #CB912F;
-  --color-tag-yellow-bg: #FBF3DB;
+  --color-tag-gray-bg: #f1f1ef;
+  --color-tag-brown: #9f6b53;
+  --color-tag-brown-bg: #f4eeee;
+  --color-tag-orange: #d9730d;
+  --color-tag-orange-bg: #fbecdd;
+  --color-tag-yellow: #cb912f;
+  --color-tag-yellow-bg: #fbf3db;
   --color-tag-green: #448361;
-  --color-tag-green-bg: #EDF3EC;
-  --color-tag-blue: #337EA9;
-  --color-tag-blue-bg: #E7F3F8;
-  --color-tag-purple: #9065B0;
-  --color-tag-purple-bg: #F4F0F7;
-  --color-tag-pink: #C14C8A;
-  --color-tag-pink-bg: #FAF0F5;
-  --color-tag-red: #D44C47;
-  --color-tag-red-bg: #FDEBEC;
-
+  --color-tag-green-bg: #edf3ec;
+  --color-tag-blue: #337ea9;
+  --color-tag-blue-bg: #e7f3f8;
+  --color-tag-purple: #9065b0;
+  --color-tag-purple-bg: #f4f0f7;
+  --color-tag-pink: #c14c8a;
+  --color-tag-pink-bg: #faf0f5;
+  --color-tag-red: #d44c47;
+  --color-tag-red-bg: #fdebec;
 
   /* ════════════════════════════════════════════════
      TYPOGRAPHY
      ════════════════════════════════════════════════ */
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Fira Code", "JetBrains Mono", ui-monospace, monospace;
-
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Fira Code', 'JetBrains Mono', ui-monospace, monospace;
 
   /* ════════════════════════════════════════════════
      SHAPE
@@ -135,7 +131,6 @@
   --radius-full: 9999px;
   /* 뱃지, 아바타, 온라인 점 */
 
-
   /* ════════════════════════════════════════════════
      SHADOW
      ════════════════════════════════════════════════ */
@@ -143,7 +138,6 @@
   --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.08);
   --shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.12);
   --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.18);
-
 
   /* ════════════════════════════════════════════════
      MOTION
@@ -154,7 +148,6 @@
   --transition-base: 200ms ease;
   /* 패널·아코디언 토글 */
 
-
   /* ════════════════════════════════════════════════
      Z-INDEX
      ════════════════════════════════════════════════ */
@@ -162,7 +155,6 @@
   --z-dropdown: 100;
   --z-modal: 200;
   --z-toast: 300;
-
 
   /* ════════════════════════════════════════════════
      LAYOUT  (Slack/Discord 3-column + Notion 문서 뷰)
@@ -175,7 +167,6 @@
 
   --content-max-width: 900px;
   /* 문서 본문 최대 너비 */
-
 
   /* ════════════════════════════════════════════════
      SPACING  (base 4px)
@@ -221,17 +212,93 @@ pre {
    ──────────────────────────────────────────────── */
 
 @keyframes fadeSlideIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .animate-fade-slide {
   animation: fadeSlideIn 0.3s ease-out forwards;
 }
 
 @keyframes fadeInStep {
-  from { opacity: 0; transform: translateX(10px); }
-  to { opacity: 1; transform: translateX(0); }
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 .animate-fade-in-step {
   animation: fadeInStep 0.3s ease-out forwards;
+}
+
+/* ────────────────────────────────────────────────
+   TIPTAP EDITOR CONTENT
+   ──────────────────────────────────────────────── */
+
+.tiptap {
+  outline: none;
+}
+.tiptap h2 {
+  font-size: 24px;
+  font-weight: 700;
+  margin-top: var(--spacing-6);
+  margin-bottom: var(--spacing-2);
+}
+.tiptap h3 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: var(--spacing-5);
+  margin-bottom: var(--spacing-2);
+}
+.tiptap h4 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: var(--spacing-4);
+  margin-bottom: var(--spacing-1);
+}
+.tiptap p {
+  margin-top: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+}
+.tiptap ul,
+.tiptap ol {
+  padding-left: var(--spacing-6);
+  margin-top: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+}
+.tiptap ul {
+  list-style: disc;
+}
+.tiptap ol {
+  list-style: decimal;
+}
+.tiptap code {
+  background-color: var(--color-bg-code);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.tiptap pre {
+  background-color: var(--color-bg-code);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-3) var(--spacing-4);
+  margin-top: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+  overflow-x: auto;
+}
+.tiptap pre code {
+  background-color: transparent;
+  padding: 0;
+}
+.tiptap a {
+  color: var(--color-tag-blue);
+  text-decoration: underline;
+  cursor: pointer;
 }

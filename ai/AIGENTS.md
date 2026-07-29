@@ -29,6 +29,7 @@
 | Light | `gpt-4.1-nano` | 실시간 챗봇 Q&A(Function Calling), 식순 즉시 요약 | `system` 역할 + `max_tokens`/`temperature` 사용 |
 | Heavy | `gpt-5` | 사전 회의록, 세션 요약, 최종 회의록, 문서 갱신안, 템플릿 추천 | `developer` 역할, `max_tokens`/`temperature` **미사용** |
 | Embedding | `text-embedding-3-small` (GMS, 1536차원) | 문서/질의 벡터화(RAG) | GMS 프록시 HTTP 호출 |
+| STT | `whisper-1` | 세션 녹음 → 발화 배열 | multipart 업로드. `response_format=verbose_json` 고정 |
 
 세 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
 
@@ -39,28 +40,53 @@
 모델명·차원·URL은 `core/config.py`에서 환경변수로 오버라이드할 수 있다. 모델을 바꿔 차원이 달라지면
 `EMBEDDING_DIM`과 함께 `document_embeddings` 테이블을 재생성해야 한다.
 
+예외는 `STT_MODEL`(`whisper-1`) 하나다. GMS 프록시에 갈아 끼울 대안이 없어 환경변수로 빼지 않고 상수로 뒀다.
+참고로 `timestamp_granularities[]`는 **GMS 프록시가 지원하지 않는다**(보내면 400). 구간 단위 시각은
+`response_format=verbose_json`의 `segments`에 기본 포함되므로 그걸 쓴다.
+
 ## 4. 코드 구조
+
+**기능(도메인)이 먼저, 레이어가 나중이다.** `api/`, `schemas/`, `services/` 처럼 레이어를 최상위로
+두지 않는다. 그렇게 나누면 "서류 생성" 하나가 세 폴더에 흩어져서 기능 단위로 읽거나 떼어낼 수
+없다. (`backend/AGENTS.md` 의 패키지 규칙과 같은 원칙)
 
 ```text
 ai/
-  ├ main.py                  # FastAPI 진입점 (lifespan에서 DB 풀/pgvector 스키마 준비)
+  ├ main.py                  # FastAPI 진입점. 기능별 router 를 여기서 등록한다
   ├ requirements.txt
-  ├ api/
-  │   ├ urls.py              # 라우터 등록 (테스트 UI는 ENABLE_TEST_UI일 때만)
-  │   └ views/
-  │       ├ ai_views.py      # AI 엔드포인트
-  │       └ home_views.py    # 테스트용 브라우저 UI (개발용)
-  ├ core/
+  ├ core/                    # 설정·DB (기능에 속하지 않는 것)
   │   ├ config.py            # 환경변수/모델/URL 설정
   │   └ database.py          # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
-  ├ schemas/
-  │   └ ai_schemas.py        # Pydantic DTO
-  └ services/
-      ├ ai_service.py        # 프롬프트 조립 + GMS(LLM) 호출 (nano/gpt-5)
-      ├ db_queries.py        # DB 조회/인가 + 임베딩 SQL
-      ├ embedding_service.py # GMS 임베딩 호출 + pgvector 직렬화
-      └ rag_service.py       # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  ├ llm/                     # GMS(외부 LLM) 호출 공용 계층
+  │   └ client.py            # gpt-5 호출 + JSON 파싱, GMS 헤더/URL/타임아웃
+  ├ rag/                     # 검색 공용 계층 (session-summary 만 사용)
+  │   ├ embedding.py         # GMS 임베딩 호출 + pgvector 직렬화
+  │   ├ retrieval.py         # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  │   └ queries.py           # DB 조회/인가 + 임베딩 SQL
+  ├ chat/                    # POST /ai/chat/completions
+  │   ├ router.py  schemas.py
+  │   ├ service.py           # 도구 호출 루프 (nano)
+  │   └ tools.py             # Function Calling 도구 정의·실행
+  ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
+  │   ├ router.py  schemas.py  service.py
+  │   └ transcribe.py        # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
+  ├ documents/               # POST /ai/documents/{template-recommend,generate}
+  │   ├ router.py  schemas.py  service.py
+  │   └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
+  └ dev/
+      └ tester.py            # 테스트용 브라우저 UI (ENABLE_TEST_UI 일 때만 등록)
 ```
+
+### 규칙
+
+1. **새 엔드포인트는 해당 기능 폴더에 넣는다.** 맞는 기능이 없으면 새 폴더를 만든다.
+   폴더 안은 `router.py`(HTTP) / `schemas.py`(DTO) / `service.py`(프롬프트 조립·호출)로 나눈다.
+2. **의존은 안쪽으로만 흐른다.** `기능 → llm/rag/core`. `llm`, `rag`, `core` 는 기능 폴더를
+   import 하지 않는다.
+3. **기능끼리는 되도록 참조하지 않는다.** 현재 예외는 하나뿐이다 —
+   `meetings/service.py` 가 식순 즉시 요약에 nano 경로를 재사용하려고 `chat.service` 를 쓴다.
+4. **프롬프트는 `service.py` 안에서만 조립한다.** `llm/client.py` 는 프롬프트를 모른다.
+5. **응답 모델(`response_model`)을 붙인다.** 붙이지 않으면 Swagger 에 필드가 뜨지 않는다.
 
 ## 5. 인가(Authorization) 규칙 — 반드시 준수
 
@@ -76,11 +102,9 @@ ai/
 | `POST /ai/chat/completions` | nano | 실시간 RAG 챗봇 Q&A |
 | `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | nano | 식순 즉시 중간 요약 |
-| `POST /ai/meetings/section-revision` | gpt-5 | 식순 요약 사후 교정 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
 | `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
-| `POST /ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 |
-| `POST /ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 문서 갱신 제안(반환만) |
 | `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `POST /ai/meetings/session-transcribe` | whisper-1 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
-세부 요청/응답 필드는 `schemas/ai_schemas.py`를 기준으로 한다.
+세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

@@ -8,6 +8,6 @@ public record DocumentCreateCommand(
         String title,
         String content,
         Long meetingId,
-        UUID parentId
+        UUID folderId
 ) {
 }
