@@ -22,8 +22,19 @@ GMS_API_URL = GMS_CHAT_URL
 
 # ---------------------------------------------------------
 # LLM 모델 규격 (GMS 프록시)
-#   - 실시간 챗봇/식순 즉시요약(Light) : gpt-4.1-nano (system 역할 + max_tokens/temperature)
-#   - 회의 후 요약/문서 갱신(Heavy)     : gpt-5 (developer 역할, max_tokens/temperature 미지원)
+#   - 실시간 챗봇(Light)            : gpt-4.1-nano (system 역할 + max_tokens/temperature)
+#   - 회의 요약/문서 생성(Heavy)     : gpt-5 (developer 역할, max_tokens/temperature 미지원)
+#
+# 두 경로의 요청 형식이 다르므로 값을 서로 바꿔 넣으면 안 된다.
+#   SUMMARY_MODEL : gpt-5 계열만. gpt-5 / gpt-5-mini / gpt-5-nano 는 요청 형식이
+#                   동일해서(developer 역할, json_object 모드 지원) 값만 바꿔 끼우면 된다.
+#                   개발/테스트에는 gpt-5-nano 권장. 실측(2026-07-29, 요약/문서 9케이스)
+#                   으로 전체 소요가 381초 → 266초(약 1.4배)였고, 케이스별로는
+#                   0.9~2.2배로 편차가 크다. 지연보다 토큰 단가 절감이 주된 이득이다.
+#   CHAT_MODEL    : max_tokens/temperature 를 받는 모델만. gpt-5 계열은 이 둘을
+#                   거부하므로 넣으면 chat 경로 전체가 502 로 떨어진다.
+#
+# 둘 다 모듈 로드 시 한 번만 읽는다. 값을 바꿨으면 서버를 재시작해야 반영된다.
 # ---------------------------------------------------------
 CHAT_MODEL = os.getenv("GMS_CHAT_MODEL", "gpt-4.1-nano")
 SUMMARY_MODEL = os.getenv("GMS_SUMMARY_MODEL", "gpt-5")

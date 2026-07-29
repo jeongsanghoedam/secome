@@ -3,17 +3,10 @@ from fastapi import APIRouter
 from meetings import service
 from meetings.schemas import (
     FinalMeetingSummaryRequest,
-    SectionSummaryRequest,
     SessionSummaryRequest,
 )
 
 router = APIRouter(prefix="/ai/meetings", tags=["Meetings"])
-
-
-@router.post("/section-summary")
-async def generate_section_summary_endpoint(req: SectionSummaryRequest):
-    """식순 종료 시 1~2문장 즉시 중간 요약 (gpt-4.1-nano)"""
-    return await service.generate_section_summary(req)
 
 
 @router.post("/session-summary")

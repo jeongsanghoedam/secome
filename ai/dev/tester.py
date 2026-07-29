@@ -141,17 +141,15 @@ def get_all_test_page():
         <label>테스트할 API 엔드포인트 선택:</label>
         <div class="header-buttons">
             <button class="nav-btn" onclick="setEndpoint('/ai/documents/generate')">1. 서류 생성</button>
-            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/section-summary')">2. 식순 요약</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/session-summary')">2. 세션 요약(RAG)</button>
             <button class="nav-btn" onclick="setEndpoint('/ai/meetings/final-summary')">3. 최종 회의록</button>
-            <button class="nav-btn" onclick="setEndpoint('/ai/meetings/session-summary')">4. 세션 요약(RAG)</button>
-            <button class="nav-btn" onclick="setEndpoint('/ai/chat/completions')">5. 실시간 Q&A</button>
+            <button class="nav-btn" onclick="setEndpoint('/ai/chat/completions')">4. 실시간 Q&A</button>
         </div>
         <select id="endpoint" onchange="updateTemplate()" style="display: none;">
             <option value="/ai/documents/generate">1. 서류 생성</option>
-            <option value="/ai/meetings/section-summary">2. 식순 요약</option>
+            <option value="/ai/meetings/session-summary">2. 세션 요약(RAG)</option>
             <option value="/ai/meetings/final-summary">3. 최종 회의록</option>
-            <option value="/ai/meetings/session-summary">4. 세션 요약(RAG)</option>
-            <option value="/ai/chat/completions">5. 실시간 Q&A</option>
+            <option value="/ai/chat/completions">4. 실시간 Q&A</option>
         </select>
         
         <label>Request Body (JSON 입력):</label>
@@ -172,22 +170,14 @@ def get_all_test_page():
                     "siblingTitles": ["프로젝트 기획서", "요구사항 명세서"]
                 }, null, 2),
                 
-                "/ai/meetings/section-summary": JSON.stringify({
-                    "sectionTitle": "API 연동 규격 논의",
-                    "transcripts": [
-                        {"speaker": "김철수", "content": "유저 데이터는 구글 로그인으로 하죠.", "spokenAt": "10:05:00"},
-                        {"speaker": "이영희", "content": "네 좋습니다.", "spokenAt": "10:06:00"}
-                    ]
-                }, null, 2),
-                
                 "/ai/meetings/final-summary": JSON.stringify({
                     "meetingTitle": "API 연동 규격 확정 회의",
                     "purpose": "RAG 및 요약 API 규격 합의",
                     "decisionGoal": "JSON 구조 및 엔드포인트 확정",
-                    "sectionSummaries": [
+                    "sessionSummaries": [
                         {
                             "title": "오프닝 및 안건 소개",
-                            "summary": "회의 참석자 확인 및 오늘 의결할 API 연동 관련 목표 공유함."
+                            "summary": "## 논의된 핵심\\n- 참석자 확인 및 오늘 의결할 API 연동 목표 공유.\\n\\n## 결정 사항\\n- 인증 방식은 이번 회의에서 확정하기로 함."
                         }
                     ],
                     "transcripts": [
