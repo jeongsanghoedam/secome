@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +18,7 @@ import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -185,6 +187,7 @@ class DocumentControllerTest {
                 "7월 회고",
                 "회고 내용",
                 10L,
+                null,
                 null,
                 LocalDateTime.parse("2026-07-20T10:00:00"),
                 LocalDateTime.parse("2026-07-25T15:30:00")

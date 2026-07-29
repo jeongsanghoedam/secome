@@ -89,9 +89,9 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
 
   return (
     <div className="flex w-full flex-col text-left">
-      <h1 className="text-text-primary mb-2 text-center text-2xl font-bold">Create a Project</h1>
+      <h1 className="text-text-primary mb-2 text-center text-2xl font-bold">프로젝트 생성하기</h1>
       <p className="text-text-secondary mb-6 text-center text-sm">
-        Please enter basic information to create a new team project.
+        새 팀 프로젝트를 생성하기 위해 기본 정보를 입력해주세요.
       </p>
 
       <div className="mb-8 flex items-center justify-center gap-1 sm:gap-2">
@@ -126,14 +126,14 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
             className={`flex w-full flex-col gap-1.5 transition-all duration-300 ${getStepClass(0)}`}
           >
             <label htmlFor="projectName" className="text-text-primary text-sm font-medium">
-              Project Name <span className="text-error">*</span>
+              프로젝트 이름 <span className="text-error">*</span>
             </label>
             <input
               id="projectName"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Enter project name"
+              placeholder="프로젝트 이름을 입력하세요"
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               required
               disabled={isCreating}
@@ -145,13 +145,13 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
             className={`flex w-full flex-col gap-1.5 transition-all duration-300 ${getStepClass(1)}`}
           >
             <label htmlFor="description" className="text-text-primary text-sm font-medium">
-              Project Description <span className="text-text-muted font-normal">(Optional)</span>
+              프로젝트 설명 <span className="text-text-muted font-normal">(선택)</span>
             </label>
             <textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter description"
+              placeholder="설명을 입력하세요"
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary min-h-20 rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
@@ -162,14 +162,14 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
             className={`flex w-full flex-col gap-1.5 transition-all duration-300 ${getStepClass(2)}`}
           >
             <label htmlFor="target" className="text-text-primary text-sm font-medium">
-              Project Target <span className="text-text-muted font-normal">(Optional)</span>
+              프로젝트 타겟 <span className="text-text-muted font-normal">(선택)</span>
             </label>
             <input
               id="target"
               type="text"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
-              placeholder="e.g. 사내 협업 팀"
+              placeholder="예: 사내 협업 팀"
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
@@ -180,14 +180,14 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
             className={`flex w-full flex-col gap-1.5 transition-all duration-300 ${getStepClass(3)}`}
           >
             <label htmlFor="goal" className="text-text-primary text-sm font-medium">
-              Project Goal <span className="text-text-muted font-normal">(Optional)</span>
+              프로젝트 목표 <span className="text-text-muted font-normal">(선택)</span>
             </label>
             <input
               id="goal"
               type="text"
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
-              placeholder="e.g. AI 기반 회의 자동 문서화"
+              placeholder="예: AI 기반 회의 자동 문서화"
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
@@ -197,24 +197,24 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
             style={{ gridArea: '1 / 1' }}
             className={`border-border bg-bg-secondary flex w-full flex-col gap-2 rounded-sm border p-3 transition-all duration-300 ${getStepClass(4)}`}
           >
-            <h3 className="text-text-primary text-sm font-semibold">Project Summary</h3>
+            <h3 className="text-text-primary text-sm font-semibold">프로젝트 요약</h3>
             <div className="flex flex-col gap-1 text-sm">
               <p>
-                <span className="text-text-secondary">Name:</span> {name}
+                <span className="text-text-secondary">이름:</span> {name}
               </p>
               {description && (
                 <p>
-                  <span className="text-text-secondary">Desc:</span> {description}
+                  <span className="text-text-secondary">설명:</span> {description}
                 </p>
               )}
               {target && (
                 <p>
-                  <span className="text-text-secondary">Target:</span> {target}
+                  <span className="text-text-secondary">타겟:</span> {target}
                 </p>
               )}
               {goal && (
                 <p>
-                  <span className="text-text-secondary">Goal:</span> {goal}
+                  <span className="text-text-secondary">목표:</span> {goal}
                 </p>
               )}
             </div>
@@ -226,10 +226,10 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
 
         <div className="mt-2 flex w-full gap-2">
           <Button type="button" variant="secondary" onClick={handlePrev} className="w-1/3">
-            Back
+            뒤로
           </Button>
           <Button type="submit" variant="primary" isLoading={isCreating} className="w-2/3">
-            {step === 4 ? (isCreating ? 'Creating...' : 'Create Project') : 'Next'}
+            {step === 4 ? (isCreating ? '생성 중...' : '프로젝트 생성') : '다음'}
           </Button>
         </div>
       </form>

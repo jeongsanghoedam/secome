@@ -16,7 +16,8 @@ export function ClientSidebarLayout({
   // 회의방(/projects/:pid/meetings/:mid)은 전체 화면 — 렌더 시점에 판별해야
   // 입장 시 사이드바가 깜빡이지 않고, 사용자가 수동으로 닫아둔 상태도 유지된다.
   const isMeetingRoom = /^\/projects\/[^/]+\/meetings\/[^/]+$/.test(pathname);
-  const shouldShow = isOpen && isProjectsRoute && !isMeetingRoom;
+  const isDocumentWrite = /^\/projects\/[^/]+\/documents\/write$/.test(pathname);
+  const shouldShow = isOpen && isProjectsRoute && !isMeetingRoom && !isDocumentWrite;
 
   return (
     <div className="flex min-h-screen bg-bg-tertiary overflow-hidden">

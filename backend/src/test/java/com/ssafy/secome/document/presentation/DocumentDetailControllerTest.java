@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DocumentDetailControllerTest {
 
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID FOLDER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String PATH = "/documents/11111111-1111-1111-1111-111111111111";
 
     @Autowired
@@ -46,6 +47,7 @@ class DocumentDetailControllerTest {
                 .andExpect(jsonPath("$.title").value("새코미 MVP 기획서 초안"))
                 .andExpect(jsonPath("$.content").value("본문 내용"))
                 .andExpect(jsonPath("$.authorId").value(10))
+                .andExpect(jsonPath("$.folderId").value(FOLDER_ID.toString()))
                 .andExpect(jsonPath("$.updatedAt").value("2026-07-27T10:00:00Z"));
     }
 
@@ -78,6 +80,7 @@ class DocumentDetailControllerTest {
                 "본문 내용",
                 10L,
                 null,
+                FOLDER_ID,
                 LocalDateTime.parse("2026-07-16T15:30:00"),
                 LocalDateTime.parse("2026-07-27T10:00:00")
         );

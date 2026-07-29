@@ -3,6 +3,8 @@ package com.ssafy.secome.document.application;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.folder.application.FolderNotFoundException;
+import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final FolderReader folderReader;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipReader projectMembershipReader;
 
@@ -29,6 +32,7 @@ public class DocumentService {
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, authorId);
+        validateFolderInSameProject(projectId, command.folderId());
 
         Document document = Document.builder()
                 .projectId(projectId)
@@ -37,6 +41,7 @@ public class DocumentService {
                 .content(command.content())
                 .authorId(authorId)
                 .meetingId(command.meetingId())
+                .folderId(command.folderId())
                 .build();
 
         return DocumentResult.from(documentRepository.save(document));
@@ -88,6 +93,13 @@ public class DocumentService {
     private void validateProjectExists(Long projectId) {
         if (!projectRepository.existsById(projectId)) {
             throw new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId);
+        }
+    }
+
+    // 다른 프로젝트의 폴더에 문서를 넣으면 어느 쪽 트리에도 제대로 안 걸린다
+    private void validateFolderInSameProject(Long projectId, UUID folderId) {
+        if (folderId != null && !folderReader.existsInProject(folderId, projectId)) {
+            throw new FolderNotFoundException(folderId);
         }
     }
 
