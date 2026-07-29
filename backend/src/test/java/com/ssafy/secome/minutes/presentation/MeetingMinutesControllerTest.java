@@ -140,42 +140,22 @@ class MeetingMinutesControllerTest {
     }
 
     @Test
-    @DisplayName("POST 는 201 과 생성된 회의록을 반환한다")
+    @DisplayName("POST 는 body 없이 201 과 생성된 회의록을 반환한다")
     void 생성_201() throws Exception {
-        when(meetingMinutesGenerationService.generate(any())).thenReturn(result());
+        when(meetingMinutesGenerationService.generate(eq(10L), any())).thenReturn(result());
 
-        mockMvc.perform(post("/meetings/10/minutes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"transcripts":[{"speaker":"김철수","content":"발화","spokenAt":"10:05"}]}
-                                """))
+        mockMvc.perform(post("/meetings/10/minutes"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("1차 회의록"));
     }
 
     @Test
-    @DisplayName("POST 는 transcripts가 비어 있으면 400 COMMON_001")
-    void 생성_transcripts_없음_400() throws Exception {
-        mockMvc.perform(post("/meetings/10/minutes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"transcripts":[]}
-                                """))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("COMMON_001"));
-    }
-
-    @Test
     @DisplayName("POST 는 이미 회의록이 있으면 409 MINUTES_003")
     void 생성_이미존재_409() throws Exception {
-        when(meetingMinutesGenerationService.generate(any()))
+        when(meetingMinutesGenerationService.generate(any(), any()))
                 .thenThrow(new MeetingMinutesAlreadyExistsException(10L));
 
-        mockMvc.perform(post("/meetings/10/minutes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"transcripts":[{"speaker":"김철수","content":"발화","spokenAt":"10:05"}]}
-                                """))
+        mockMvc.perform(post("/meetings/10/minutes"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MINUTES_003"));
     }
@@ -183,14 +163,10 @@ class MeetingMinutesControllerTest {
     @Test
     @DisplayName("POST 는 존재하지 않는 회의면 404 MEETING_001")
     void 생성_회의없음_404() throws Exception {
-        when(meetingMinutesGenerationService.generate(any()))
+        when(meetingMinutesGenerationService.generate(any(), any()))
                 .thenThrow(new MeetingNotFoundException());
 
-        mockMvc.perform(post("/meetings/10/minutes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"transcripts":[{"speaker":"김철수","content":"발화","spokenAt":"10:05"}]}
-                                """))
+        mockMvc.perform(post("/meetings/10/minutes"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("MEETING_001"));
     }
@@ -198,14 +174,10 @@ class MeetingMinutesControllerTest {
     @Test
     @DisplayName("POST 는 프로젝트 멤버가 아니면 403 MEETING_004")
     void 생성_권한없음_403() throws Exception {
-        when(meetingMinutesGenerationService.generate(any()))
+        when(meetingMinutesGenerationService.generate(any(), any()))
                 .thenThrow(new NotProjectMemberException(99L));
 
-        mockMvc.perform(post("/meetings/10/minutes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"transcripts":[{"speaker":"김철수","content":"발화","spokenAt":"10:05"}]}
-                                """))
+        mockMvc.perform(post("/meetings/10/minutes"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MEETING_004"));
     }

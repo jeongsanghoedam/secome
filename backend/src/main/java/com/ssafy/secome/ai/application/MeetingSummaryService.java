@@ -15,9 +15,11 @@ public class MeetingSummaryService {
 
     private final AiServerClient aiServerClient;
 
-    public String generateFinalSummary(String meetingTitle, List<TranscriptInput> transcripts) {
+    // 세션별 STT는 화자 구분 없이 세션 하나당 텍스트 한 덩어리라, 발화 단위인
+    // TranscriptInput이 아니라 (세션 제목, 텍스트) 쌍인 SectionSummaryData로 받는다.
+    public String generateFinalSummary(String meetingTitle, List<SectionSummaryData> sectionSummaries) {
         FinalSummaryRequest request = new FinalSummaryRequest(
-                meetingTitle, null, null, null, transcripts, null);
+                meetingTitle, null, null, sectionSummaries, null, null);
         return aiServerClient.finalSummary(request).finalSummary();
     }
 }

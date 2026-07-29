@@ -3,12 +3,14 @@ package com.ssafy.secome.minutes.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.ai.application.MeetingSummaryService;
+import com.ssafy.secome.ai.application.SectionSummaryData;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
@@ -42,6 +44,9 @@ class MeetingMinutesGenerationServiceTest {
     @Mock
     private MeetingSummaryService meetingSummaryService;
 
+    @Mock
+    private SessionTranscriptReader sessionTranscriptReader;
+
     @InjectMocks
     private MeetingMinutesGenerationService meetingMinutesGenerationService;
 
@@ -50,20 +55,22 @@ class MeetingMinutesGenerationServiceTest {
     }
 
     @Test
-    @DisplayName("정상 흐름이면 AI 요약을 받아 회의록을 생성한다")
+    @DisplayName("정상 흐름이면 세션별 STT를 모아 AI 요약을 받아 회의록을 생성한다")
     void 생성_성공() {
+        List<SectionSummaryData> sectionSummaries = List.of(new SectionSummaryData("안건", "STT 텍스트"));
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(sectionSummaries);
         given(meetingSummaryService.generateFinalSummary(anyString(), any()))
                 .willReturn("# 최종 회의록\n내용");
 
-        MeetingMinutesResult result = meetingMinutesGenerationService.generate(
-                new GenerateMeetingMinutesCommand(1L, 10L, List.of()));
+        MeetingMinutesResult result = meetingMinutesGenerationService.generate(1L, 10L);
 
         assertThat(result.meetingId()).isEqualTo(1L);
         assertThat(result.title()).isEqualTo("킥오프");
         assertThat(result.content()).isEqualTo("# 최종 회의록\n내용");
+        verify(meetingSummaryService).generateFinalSummary("킥오프", sectionSummaries);
         verify(meetingMinutesRepository).save(any(MeetingMinutes.class));
     }
 
@@ -74,8 +81,7 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingMinutesRepository.findByMeetingId(1L))
                 .willReturn(Optional.of(MeetingMinutes.create(1L, "킥오프", "기존 내용", 10L)));
 
-        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(
-                new GenerateMeetingMinutesCommand(1L, 10L, List.of())))
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
 
         verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
@@ -87,13 +93,13 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(List.of());
         given(meetingSummaryService.generateFinalSummary(anyString(), any()))
                 .willReturn("# 최종 회의록\n내용");
         given(meetingMinutesRepository.save(any(MeetingMinutes.class)))
                 .willThrow(new DataIntegrityViolationException("uk_meeting_minutes_meeting_id"));
 
-        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(
-                new GenerateMeetingMinutesCommand(1L, 10L, List.of())))
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
     }
 
@@ -102,8 +108,7 @@ class MeetingMinutesGenerationServiceTest {
     void 멤버_아님() {
         given(meetingParticipationReader.isProjectMember(1L, 99L)).willReturn(false);
 
-        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(
-                new GenerateMeetingMinutesCommand(1L, 99L, List.of())))
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 99L))
                 .isInstanceOf(NotProjectMemberException.class);
 
         verify(meetingMinutesRepository, never()).findByMeetingId(any());
@@ -116,8 +121,7 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(
-                new GenerateMeetingMinutesCommand(1L, 10L, List.of())))
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingNotFoundException.class);
 
         verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());

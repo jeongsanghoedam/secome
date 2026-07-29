@@ -32,15 +32,14 @@ public class MeetingMinutesController {
         return ResponseEntity.ok(meetingMinutesService.getMinutes(meetingId, requesterId));
     }
 
-    // STT 결과를 받아 AI로 최종 회의록을 처음 생성한다(승인 단계 없이 바로 저장).
+    // 세션별로 이미 저장된 STT를 서버가 내부에서 모아 AI로 최종 회의록을 처음
+    // 생성한다(승인 단계 없이 바로 저장). 요청 body 없음 — 호출자는 대화 로그를 모른다.
     @PostMapping
     public ResponseEntity<MeetingMinutesResult> generate(
             @AuthenticationPrincipal Long requesterId,
-            @PathVariable Long meetingId,
-            @Valid @RequestBody GenerateMeetingMinutesRequest request
+            @PathVariable Long meetingId
     ) {
-        MeetingMinutesResult result = meetingMinutesGenerationService.generate(
-                request.toCommand(meetingId, requesterId));
+        MeetingMinutesResult result = meetingMinutesGenerationService.generate(meetingId, requesterId);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
