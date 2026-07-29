@@ -5,9 +5,13 @@ import { useMemo } from 'react';
 
 import { Button } from '@/components/common';
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
+import { useMeetingChat } from '@/hooks/useMeetingChat';
 import { useMeetings } from '@/hooks/useMeetings';
+import { useMeetingChatStore } from '@/store/useMeetingChatStore';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
+import { ChatPanel } from './components/ChatPanel';
+import { ChatToggleButton } from './components/ChatToggleButton';
 import { MeetingControlBar } from './components/MeetingControlBar';
 import { MeetingHeader } from './components/MeetingHeader';
 import { MeetingStage } from './components/MeetingStage';
@@ -26,6 +30,7 @@ export default function MeetingRoomPage() {
   );
 
   const {
+    room,
     connected,
     participants,
     isMicOn,
@@ -48,6 +53,11 @@ export default function MeetingRoomPage() {
   });
 
   const isHost = role === 'HOST';
+
+  // 인스턴트 메시지는 입장 이후 LiveKit 데이터 채널로만 오간다 (백엔드 관여 없음)
+  const { send, canChat, isSyncing } = useMeetingChat(room, connected, meetingId);
+  const isChatOpen = useMeetingChatStore((state) => state.isOpen);
+  const closeChat = useMeetingChatStore((state) => state.setOpen);
 
   const handleLeave = () => {
     leave();
@@ -78,30 +88,47 @@ export default function MeetingRoomPage() {
   }
 
   return (
-    <div className="bg-bg-tertiary absolute inset-0 flex flex-col overflow-hidden">
-      <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
+    <div className="bg-bg-tertiary absolute inset-0 flex overflow-hidden">
+      {/* 중앙 섹션 — 헤더 + 회의 컨텐츠. 메시지 패널이 열리면 이 섹션 전체가 밀린다. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
 
-      {/* 메인 회의 섹션 */}
-      <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* 좌측 하단 연결 상태 오버레이 */}
-        <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
-          <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
-          <span className="text-text-secondary text-xs">{connected ? '연결됨' : '연결 중...'}</span>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* 좌측 하단 연결 상태 오버레이 */}
+          <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
+            <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
+            <span className="text-text-secondary text-xs">
+              {connected ? '연결됨' : '연결 중...'}
+            </span>
+          </div>
+
+          <MeetingControlBar
+            isMicOn={isMicOn}
+            isCamOn={isCamOn}
+            isScreenSharing={isScreenSharing}
+            isHost={isHost}
+            onToggleMic={toggleMic}
+            onToggleCamera={toggleCamera}
+            onToggleScreenShare={toggleScreenShare}
+            onLeave={handleLeave}
+          />
+
+          <ChatToggleButton />
+
+          <MeetingStage participants={participants} />
         </div>
-
-        <MeetingControlBar
-          isMicOn={isMicOn}
-          isCamOn={isCamOn}
-          isScreenSharing={isScreenSharing}
-          isHost={isHost}
-          onToggleMic={toggleMic}
-          onToggleCamera={toggleCamera}
-          onToggleScreenShare={toggleScreenShare}
-          onLeave={handleLeave}
-        />
-
-        <MeetingStage participants={participants} />
       </div>
+
+      {/* 우측 메시지 섹션 — 화면 전체 높이. 닫혀 있어도 마운트를 유지해 스크롤·초안을 보존한다. */}
+      <ChatPanel
+        isOpen={isChatOpen}
+        projectId={projectId}
+        localIdentity={room?.localParticipant.identity ?? null}
+        canChat={canChat}
+        isSyncing={isSyncing}
+        onSend={send}
+        onClose={() => closeChat(false)}
+      />
     </div>
   );
 }
