@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +18,7 @@ import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -175,6 +177,44 @@ class DocumentControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("목록 조회는 200 과 문서 목록을 반환하되 본문(content)은 싣지 않는다")
+    void 목록_조회_200() throws Exception {
+        when(documentService.getDocuments(any(), any(), any())).thenReturn(List.of(updatedDocument()));
+
+        mockMvc.perform(get("/projects/1/documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$[0].projectId").value(1))
+                .andExpect(jsonPath("$[0].category").value("RETROSPECTIVE"))
+                .andExpect(jsonPath("$[0].title").value("7월 회고"))
+                .andExpect(jsonPath("$[0].authorId").value(10))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-07-20T10:00:00Z"))
+                .andExpect(jsonPath("$[0].updatedAt").value("2026-07-25T15:30:00Z"))
+                .andExpect(jsonPath("$[0].content").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("목록 조회는 문서가 없으면 200 과 빈 배열을 반환한다")
+    void 목록_조회_빈결과_200() throws Exception {
+        when(documentService.getDocuments(any(), any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/projects/1/documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @DisplayName("목록 조회는 프로젝트 멤버가 아니면 403 DOC_004")
+    void 목록_조회_멤버_아님_403() throws Exception {
+        when(documentService.getDocuments(any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(get("/projects/1/documents"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
     }
 
     private DocumentResult updatedDocument() {
