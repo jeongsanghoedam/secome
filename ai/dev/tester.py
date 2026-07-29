@@ -171,15 +171,11 @@ def get_all_test_page():
                 }, null, 2),
                 
                 "/ai/meetings/final-summary": JSON.stringify({
+                    "memberId": 1,
+                    "projectId": 1,
                     "meetingTitle": "API 연동 규격 확정 회의",
                     "purpose": "RAG 및 요약 API 규격 합의",
                     "decisionGoal": "JSON 구조 및 엔드포인트 확정",
-                    "sessionSummaries": [
-                        {
-                            "title": "오프닝 및 안건 소개",
-                            "summary": "## 논의된 핵심\\n- 참석자 확인 및 오늘 의결할 API 연동 목표 공유.\\n\\n## 결정 사항\\n- 인증 방식은 이번 회의에서 확정하기로 함."
-                        }
-                    ],
                     "transcripts": [
                         {
                             "speaker": "김철수",
@@ -191,9 +187,6 @@ def get_all_test_page():
                             "content": "네, 그게 보안상 안전할 것 같네요.",
                             "spokenAt": "10:06:00"
                         }
-                    ],
-                    "referenceDocuments": [
-                        "기존 기획안: 유저 데이터 수집을 위해 소셜 로그인 기능을 추가해야 합니다."
                     ]
                 }, null, 2),
                 

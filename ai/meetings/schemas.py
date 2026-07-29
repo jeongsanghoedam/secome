@@ -10,13 +10,6 @@ class TranscriptInput(BaseModel):
     spokenAt: str
 
 
-class SessionSummaryData(BaseModel):
-    """세션 요약 회의록 1건. session-summary 결과를 백엔드가 보관했다가
-    최종 회의록 생성 시 입력으로 다시 넣는다. summary 는 여러 줄 마크다운이다."""
-    title: str
-    summary: str
-
-
 class SessionSummaryRequest(BaseModel):
     # memberId, projectId 는 RAG 문서 조회 인가에 필수
     memberId: int
@@ -28,10 +21,13 @@ class SessionSummaryRequest(BaseModel):
 
 
 class FinalMeetingSummaryRequest(BaseModel):
+    # memberId, projectId 는 프로젝트 문서 열람 인가에 필수
+    memberId: int
+    projectId: int
     meetingTitle: str
     purpose: Optional[str] = ""
     decisionGoal: Optional[str] = ""
-    sessionSummaries: List[SessionSummaryData] = []
+    # 회의 전체 대화 로그(STT). 최종 회의록의 주된 재료다.
     transcripts: List[TranscriptInput] = []
-    # 문서 ID 가 아니라 본문 텍스트 배열이다. 백엔드가 조회해 넣어야 한다.
-    referenceDocuments: List[str] = []
+    # 참고 자료로 쓸 프로젝트 문서는 요청으로 받지 않는다. AI 서버가 DB 에서 직접 읽는다.
+    # 세션 요약(session-summary 결과)도 더는 입력으로 받지 않는다.

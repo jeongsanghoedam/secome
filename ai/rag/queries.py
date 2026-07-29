@@ -172,6 +172,23 @@ async def fetch_latest_meeting_note(conn, project_id: int):
     return await conn.fetchrow(query, project_id, MEETING_NOTE_CATEGORY)
 
 
+async def fetch_all_documents(conn, project_id: int):
+    """
+    프로젝트의 모든 문서를 본문과 함께 가져온다. (최종 회의록 생성의 참고 자료)
+
+    회의록(MEETING_NOTE)도 포함한다 — 지난 회의의 결정을 이어서 쓰기 위해서다.
+    다만 이번 회의의 결정과 섞이면 안 되므로, 프롬프트에서 분류를 함께 알려주고
+    '지난 기록'임을 명시한다. (meetings/prompts/final_summary.py 참고)
+    """
+    query = """
+        SELECT id, category, title, content, updated_at
+        FROM documents
+        WHERE project_id = $1
+        ORDER BY created_at
+    """
+    return await conn.fetch(query, project_id)
+
+
 async def fetch_revisable_documents(conn, project_id: int):
     """
     갱신 제안 대상 문서를 본문과 함께 가져온다.
