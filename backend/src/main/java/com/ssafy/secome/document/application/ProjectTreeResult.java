@@ -12,12 +12,15 @@ import java.util.stream.Collectors;
 /**
  * 프로젝트 문서 트리의 한 칸. 폴더와 문서가 같은 모양으로 섞여 있어 프론트가 재귀 렌더 하나로 그릴 수 있다.
  * 문서는 자식을 갖지 않으므로 {@code children} 이 항상 비어 있다.
+ *
+ * <p>{@code folderId} 는 노드 종류와 무관하게 "나를 담고 있는 폴더"다. 문서는 자식을 갖지 않아 부모 자리에
+ * 폴더만 올 수 있으므로, 폴더의 상위 폴더와 문서의 소속 폴더가 같은 뜻이 된다.
  */
 public record ProjectTreeResult(
         String type,
         UUID id,
         String title,
-        UUID parentId,
+        UUID folderId,
         List<ProjectTreeResult> children
 ) {
 
