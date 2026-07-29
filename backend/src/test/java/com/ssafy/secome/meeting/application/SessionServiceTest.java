@@ -90,6 +90,7 @@ class SessionServiceTest {
         SessionPlanResult plan = sessionService.getSessions(10L, 1L);
 
         assertThat(plan.sessions()).extracting(SessionResult::topic).containsExactly("주제A");
+        assertThat(plan.sessions()).extracting(SessionResult::status).containsExactly("NOT_STARTED");
         assertThat(plan.endAt()).isEqualTo(START_AT.plusSeconds(20 * 60));
     }
 
