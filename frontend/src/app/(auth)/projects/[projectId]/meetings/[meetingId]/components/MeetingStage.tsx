@@ -45,7 +45,7 @@ export function MeetingStage({
           style={{ containerType: 'size' }}
         >
           <div
-            className="relative overflow-hidden bg-black rounded-xl flex items-center justify-center"
+            className="bg-stage-video shadow-card relative flex items-center justify-center overflow-hidden rounded-xl"
             style={{
               width: '100cqw',
               height: '100cqh',
@@ -54,7 +54,7 @@ export function MeetingStage({
             }}
           >
             <VideoTrack publication={screenShare.pub} />
-            <div className="absolute top-4 left-4 bg-black/60 px-2.5 py-1 rounded-md text-white text-xs font-medium z-10">
+            <div className="bg-stage-overlay text-stage-on-dark absolute top-4 left-4 z-10 rounded-md px-2.5 py-1 text-xs font-medium">
               {screenShare.participant.identity}님의 화면 공유
             </div>
           </div>
@@ -85,7 +85,7 @@ export function MeetingStage({
       ))}
       {participants.length === 0 && (
         <div className="flex items-center justify-center col-span-full h-full">
-          <p className="text-sm text-white/30">참가자를 기다리는 중...</p>
+          <p className="text-text-muted text-sm">참가자를 기다리는 중...</p>
         </div>
       )}
     </div>
