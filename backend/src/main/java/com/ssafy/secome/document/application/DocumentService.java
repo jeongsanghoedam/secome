@@ -84,6 +84,30 @@ public class DocumentService {
         return DocumentResult.from(document);
     }
 
+    /**
+     * 문서를 영구 삭제한다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     * 작성자 본인 또는 그 프로젝트의 리더만 지울 수 있다 — 수정(작성자만)보다 넓다.
+     */
+    @Transactional
+    public void deleteDocument(UUID id, Long memberId) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+        validateAuthorOrLeader(document, memberId);
+
+        documentRepository.delete(document);
+    }
+
+    private void validateAuthorOrLeader(Document document, Long memberId) {
+        if (document.isAuthor(memberId)) {
+            return;
+        }
+        if (!projectMembershipReader.isLeader(document.getProjectId(), memberId)) {
+            throw new NotDocumentAuthorException(document.getId(), memberId);
+        }
+    }
+
     private void validateProjectExists(Long projectId) {
         if (!projectRepository.existsById(projectId)) {
             throw new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId);

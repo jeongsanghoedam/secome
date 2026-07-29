@@ -29,6 +29,7 @@ class DocumentServiceTest {
 
     private static final Long PROJECT_ID = 1L;
     private static final Long AUTHOR_ID = 10L;
+    private static final Long LEADER_ID = 20L;
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     @Mock
@@ -191,6 +192,68 @@ class DocumentServiceTest {
 
         assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(orphanId);
         assertThat(tree.get(0).parentId()).isEqualTo(DOCUMENT_ID);
+    }
+
+    @Test
+    @DisplayName("작성자 본인은 자기 문서를 삭제할 수 있다")
+    void 문서_삭제_작성자() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID);
+
+        verify(documentRepository).delete(document);
+    }
+
+    @Test
+    @DisplayName("작성자가 아니어도 프로젝트 리더면 삭제할 수 있다")
+    void 문서_삭제_리더() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, LEADER_ID)).willReturn(true);
+        given(projectMembershipReader.isLeader(PROJECT_ID, LEADER_ID)).willReturn(true);
+
+        documentService.deleteDocument(DOCUMENT_ID, LEADER_ID);
+
+        verify(documentRepository).delete(document);
+    }
+
+    @Test
+    @DisplayName("작성자도 리더도 아닌 멤버는 삭제할 수 없다")
+    void 문서_삭제_권한_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(true);
+        given(projectMembershipReader.isLeader(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotDocumentAuthorException.class);
+
+        verify(documentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("문서가 없으면 DocumentNotFoundException")
+    void 문서_삭제_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentNotFoundException.class);
+
+        verify(documentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 권한을 따지기도 전에 막힌다")
+    void 문서_삭제_멤버_아님() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        verify(projectMembershipReader, never()).isLeader(any(), any());
+        verify(documentRepository, never()).delete(any());
     }
 
     private Document document() {
