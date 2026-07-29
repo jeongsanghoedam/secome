@@ -1,8 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from api.urls import api_router
-from core.database import init_db_pool, close_db_pool
+
+from chat.router import router as chat_router
+from core.config import ENABLE_TEST_UI
+from core.database import close_db_pool, init_db_pool
+from documents.router import router as documents_router
+from meetings.router import router as meetings_router
 
 logger = logging.getLogger("main")
 
@@ -21,7 +26,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SecomeAI Server",
-    description="Layered Architecture 기반의 AI 서버입니다.",
+    description="기능별(chat / meetings / documents) 패키지로 나뉜 AI 게이트웨이 서버입니다.",
     lifespan=lifespan,
 )
 
@@ -31,5 +36,12 @@ async def health_check():
     return {"status": "ok"}
 
 
-# 전체 API 라우터 연결 (내부적으로 api/urls.py가 관리)
-app.include_router(api_router)
+app.include_router(chat_router)
+app.include_router(meetings_router)
+app.include_router(documents_router)
+
+# 테스트용 브라우저 UI는 인증 없이 DB에 접근되므로 개발 환경에서만 등록한다.
+if ENABLE_TEST_UI:
+    from dev.tester import router as tester_router
+
+    app.include_router(tester_router)
