@@ -1,8 +1,10 @@
 package com.ssafy.secome.meeting.presentation;
 
+import com.ssafy.secome.meeting.application.CancelMeetingService;
 import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.HostTransferResult;
 import com.ssafy.secome.meeting.application.HostTransferService;
+import com.ssafy.secome.meeting.application.MeetingCancelResult;
 import com.ssafy.secome.meeting.application.MeetingDetailService;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
@@ -33,6 +35,7 @@ public class MeetingController {
     private final MeetingEndService meetingEndService;
     private final ConnectedMemberService connectedMemberService;
     private final HostTransferService hostTransferService;
+    private final CancelMeetingService cancelMeetingService;
     private final MeetingDetailService meetingDetailService;
 
     @PostMapping
@@ -88,5 +91,14 @@ public class MeetingController {
     ) {
         HostTransferResult result = hostTransferService.transfer(meetingId, memberId, participantId);
         return ResponseEntity.ok(HostTransferResponse.from(result));
+    }
+
+    @PostMapping("/{meetingId}/cancel")
+    public ResponseEntity<MeetingCancelResponse> cancel(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long meetingId
+    ) {
+        MeetingCancelResult result = cancelMeetingService.cancel(meetingId, memberId);
+        return ResponseEntity.ok(MeetingCancelResponse.from(result));
     }
 }

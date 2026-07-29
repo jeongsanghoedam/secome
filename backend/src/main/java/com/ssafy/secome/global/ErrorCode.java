@@ -31,6 +31,7 @@ public enum ErrorCode {
     MEETING_009(HttpStatus.BAD_REQUEST, "MEETING_009", "회의 시작 시각은 과거일 수 없습니다."),
     MEETING_010(HttpStatus.CONFLICT, "MEETING_010", "예약 상태의 회의만 변경할 수 있습니다."),
     MEETING_011(HttpStatus.CONFLICT, "MEETING_011", "아직 입장할 수 있는 시간이 아닙니다."),
+    MEETING_012(HttpStatus.PRECONDITION_FAILED, "MEETING_012", "다른 요청과 충돌했습니다. 새로고침 후 다시 시도해주세요."),
 
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
@@ -44,6 +45,9 @@ public enum ErrorCode {
     PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다."),
     PROJECT_006(HttpStatus.FORBIDDEN, "PROJECT_006", "해당 프로젝트의 멤버가 아닙니다."),
     PROJECT_007(HttpStatus.NOT_FOUND, "PROJECT_007", "존재하지 않는 프로젝트입니다."),
+
+    FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
+    FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),
 
     MINUTES_001(HttpStatus.NOT_FOUND, "MINUTES_001", "회의록이 아직 생성되지 않았습니다."),
     MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요.");

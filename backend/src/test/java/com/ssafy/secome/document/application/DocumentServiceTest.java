@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.folder.application.FolderNotFoundException;
+import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -31,6 +33,9 @@ class DocumentServiceTest {
 
     @Mock
     private DocumentRepository documentRepository;
+
+    @Mock
+    private FolderReader folderReader;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -147,8 +152,25 @@ class DocumentServiceTest {
         assertThatThrownBy(() -> documentService.createDocument(
                 PROJECT_ID,
                 AUTHOR_ID,
-                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
+                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null, null)
         )).isInstanceOf(NotProjectMemberException.class);
+
+        verify(documentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("다른 프로젝트의 폴더를 지정해 문서를 만들면 FolderNotFoundException")
+    void 문서_생성_다른_프로젝트_폴더() {
+        UUID otherProjectFolderId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(folderReader.existsInProject(otherProjectFolderId, PROJECT_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.createDocument(
+                PROJECT_ID,
+                AUTHOR_ID,
+                new DocumentCreateCommand(DocumentCategory.PLANNING, "제목", "내용", null, otherProjectFolderId)
+        )).isInstanceOf(FolderNotFoundException.class);
 
         verify(documentRepository, never()).save(any());
     }

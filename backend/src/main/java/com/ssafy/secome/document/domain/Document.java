@@ -50,6 +50,10 @@ public class Document {
     @Column(name = "meeting_id")
     private Long meetingId;
 
+    // 문서가 속한 폴더. null 이면 폴더에 속하지 않은 최상위 문서다(docs/adr/0012).
+    @Column(name = "folder_id")
+    private UUID folderId;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -66,7 +70,8 @@ public class Document {
             String title,
             String content,
             Long authorId,
-            Long meetingId
+            Long meetingId,
+            UUID folderId
     ) {
         this.projectId = projectId;
         this.category = category;
@@ -74,6 +79,7 @@ public class Document {
         this.content = content;
         this.authorId = authorId;
         this.meetingId = meetingId;
+        this.folderId = folderId;
     }
 
     public void update(DocumentCategory category, String title, String content) {
