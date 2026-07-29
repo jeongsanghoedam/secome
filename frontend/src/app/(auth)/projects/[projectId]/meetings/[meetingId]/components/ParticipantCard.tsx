@@ -56,11 +56,18 @@ export function ParticipantCard({
 
   return (
     <div
-      className="flex h-full w-full items-center justify-center p-1 min-h-0 min-w-0"
+      className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-1"
       style={{ containerType: 'size' }}
     >
+      {/*
+        카드는 트랙 비율과 무관하게 항상 16:9 — 컨테이너 안에 들어가는 최대 16:9 사각형이다.
+        영상은 object-cover 로 이 박스를 꽉 채우므로(넘치는 쪽은 잘림) 타일 배경이
+        영상 뒤로 비쳐 검은 자투리가 남는 일이 없다.
+        발화 표시는 ring 대신 outline + offset — offset 은 색을 칠하지 않아
+        카드와 테두리 사이가 배경으로 비면서 떨어져 보인다 (Discord 방식).
+      */}
       <div
-        className={`bg-stage-tile shadow-card relative flex items-center justify-center overflow-hidden rounded-xl transition-all duration-200 ${isLoud ? 'ring-success ring-2' : ''}`}
+        className={`bg-stage-tile shadow-card relative flex items-center justify-center overflow-hidden rounded-xl transition-all duration-200 ${isLoud ? 'outline-success outline-2 outline-offset-2' : ''}`}
         style={{
           width: '100cqw',
           height: '100cqh',
