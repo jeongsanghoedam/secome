@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DocumentControllerTest {
 
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID FOLDER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String PATH = "/projects/1/documents/11111111-1111-1111-1111-111111111111";
 
     private static final String VALID_BODY = """
@@ -191,6 +192,7 @@ class DocumentControllerTest {
                 .andExpect(jsonPath("$[0].category").value("RETROSPECTIVE"))
                 .andExpect(jsonPath("$[0].title").value("7월 회고"))
                 .andExpect(jsonPath("$[0].authorId").value(10))
+                .andExpect(jsonPath("$[0].folderId").value(FOLDER_ID.toString()))
                 .andExpect(jsonPath("$[0].createdAt").value("2026-07-20T10:00:00Z"))
                 .andExpect(jsonPath("$[0].updatedAt").value("2026-07-25T15:30:00Z"))
                 .andExpect(jsonPath("$[0].content").doesNotExist());
@@ -226,6 +228,7 @@ class DocumentControllerTest {
                 "회고 내용",
                 10L,
                 null,
+                FOLDER_ID,
                 LocalDateTime.parse("2026-07-20T10:00:00"),
                 LocalDateTime.parse("2026-07-25T15:30:00")
         );
