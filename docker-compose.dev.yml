@@ -37,10 +37,53 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_HOST: postgres
       DB_PORT: 5432
+      # env_file 보다 우선한다. 여기서 명시하는 이유: application-prod.yml 의
+      # ai.base-url 은 기본값이 없어서 .env.dev 에 값이 없으면 앱이 아예 안 뜨고,
+      # 반대로 낡은 값(prod 의 ai 나 localhost)이 남아 있으면 dev 가 엉뚱한 데를 부른다.
+      # dev 스택 네트워크의 ai 서비스를 가리켜야 한다. 경로(/ai/...)는 AiServerClient 가 붙인다.
+      AI_BASE_URL: http://ai:7777
     ports:
       - "127.0.0.1:13000:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 20s
+
+  ai:
+    build: ./ai
+    image: secome-ai-dev:latest
+    container_name: secome-ai-dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env.dev
+    environment:
+      # env_file 보다 우선한다. dev 스택의 postgres 를 쓴다 (prod 와 완전히 분리).
+      DB_HOST: postgres
+      DB_PORT: 5432
+      # text-embedding-3-small 의 차원. prod 와 같은 이유로 여기서 고정한다 —
+      # .env.dev 에 예전 로컬용 값(1024)이 남아 있으면 테이블이 그 차원으로 만들어져
+      # insert 가 깨지고, 에러 없이 키워드 검색으로 조용히 폴백해 버린다.
+      EMBEDDING_DIM: "1536"
+      # 테스트 UI 는 인증 없이 DB 를 들여다본다. 아래 ports 가 127.0.0.1 바인딩이라
+      # 외부에서 못 붙지만, 기본은 꺼 둔다. 필요하면 "true" 로 바꾼다.
+      ENABLE_TEST_UI: "false"
+      # dev 는 품질보다 토큰 단가가 중요해서 요약 모델을 nano 로 둔다
+      # (ai/core/config.py 의 권장값). 회의록 품질을 prod 와 같게 보려면 이 줄을 지운다.
+      GMS_SUMMARY_MODEL: gpt-5-nano
+      # 비어 있으면 모든 LLM 호출이 502 로 실패한다. 컨테이너는 정상 기동하고
+      # /health 도 통과하므로 배포가 성공으로 보인다 — 그래서 여기서 먼저 막는다.
+      GMS_KEY: ${GMS_KEY:?GMS_KEY 가 필요하다 (Jenkins secome-dev-env 크리덴셜에 추가)}
+    # dev 는 실사용자 데이터가 없어서 postgres 와 같은 이유로 호스트에 열어 둔다.
+    # 127.0.0.1 바인딩이라 SSH 터널 없이는 외부에서 못 붙는다 (Caddy 라우팅 대상도 아니다).
+    # prod 에서는 절대 열지 않는다 — 이유는 infra/README.md 참고.
+    ports:
+      - "127.0.0.1:17777:7777"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:7777/health"]
       interval: 5s
       timeout: 3s
       retries: 24
