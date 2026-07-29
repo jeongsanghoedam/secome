@@ -39,7 +39,7 @@ export default function DashboardPage() {
   return (
     <main className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
       <div className="bg-bg-primary shadow-card w-full max-w-md rounded-md p-8 text-center">
-        <h1 className="text-text-primary mb-6 text-2xl font-bold">Dashboard</h1>
+        <h1 className="text-text-primary mb-8 text-2xl font-bold">대시보드</h1>
 
         {members.length > 0 && (
           <div className="mb-8 flex justify-center -space-x-3">
@@ -82,7 +82,7 @@ export default function DashboardPage() {
           variant="danger"
           className="border-error text-error hover:bg-error/10 w-full border bg-transparent"
         >
-          Logout
+          로그아웃
         </Button>
       </div>
     </main>

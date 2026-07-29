@@ -37,8 +37,8 @@ export const handlers = [
     return HttpResponse.json(
       {
         projectId: 1,
-        projectName: 'Mock Project',
-        description: 'Mock Description',
+        projectName: '목 프로젝트',
+        description: '목 설명',
         role: 'LEADER',
         createdAt: new Date().toISOString(),
       },
@@ -62,10 +62,10 @@ export const handlers = [
     return HttpResponse.json([
       {
         id: 1,
-        title: 'Spec Session',
+        title: '스펙 세션',
         startAt: new Date().toISOString(),
         totalDurationMinutes: 50,
-        hostName: 'JaeHyeon Woo',
+        hostName: '우재현',
         participantsCount: 4,
         topics: ['지난 스프린트 회고', '이번 스프린트 목표'],
       },
