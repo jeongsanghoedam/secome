@@ -1,9 +1,11 @@
 package com.ssafy.secome.ai.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.util.List;
@@ -49,6 +51,17 @@ class AiServerClientTest {
         assertThat(response.result()).contains("## 최종 회의록", "## 문서 갱신 제안");
         assertThat(response.referencedDocuments())
                 .containsExactly(new ReferencedDocument("요구사항 정의서", "SPECIFICATION"));
+    }
+
+    @Test
+    @DisplayName("finalize()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void finalize_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/meetings/finalize"))
+                .andRespond(withServerError());
+
+        // RestClient 예외가 이 경계 밖으로 새지 않는지 확인 (ADR 0010)
+        assertThatThrownBy(() -> client.finalize(new FinalizeMeetingRequest(1L, 1L, "제목", null, null)))
+                .isInstanceOf(AiServerCommunicationException.class);
     }
 
     @Test
