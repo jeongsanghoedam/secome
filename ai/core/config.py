@@ -16,6 +16,7 @@ GMS_KEY = os.getenv("GMS_KEY", "")
 GMS_BASE_URL = os.getenv("GMS_BASE_URL", "https://gms.ssafy.io/gmsapi/api.openai.com/v1")
 GMS_CHAT_URL = f"{GMS_BASE_URL}/chat/completions"
 GMS_EMBEDDING_URL = f"{GMS_BASE_URL}/embeddings"
+GMS_TRANSCRIPTION_URL = f"{GMS_BASE_URL}/audio/transcriptions"
 
 # 하위 호환용 별칭 (기존 코드에서 GMS_API_URL 참조)
 GMS_API_URL = GMS_CHAT_URL
@@ -38,6 +39,10 @@ GMS_API_URL = GMS_CHAT_URL
 # ---------------------------------------------------------
 CHAT_MODEL = os.getenv("GMS_CHAT_MODEL", "gpt-4.1-nano")
 SUMMARY_MODEL = os.getenv("GMS_SUMMARY_MODEL", "gpt-5")
+
+# STT(음성→텍스트) 모델. 위 둘과 달리 환경변수로 빼지 않았다 —
+# GMS 프록시에 갈아 끼울 대안이 없어서 상수로 두는 게 낫다.
+STT_MODEL = "whisper-1"
 
 # ---------------------------------------------------------
 # RAG 임베딩 (GMS 프록시의 OpenAI 임베딩)

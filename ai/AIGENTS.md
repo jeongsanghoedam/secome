@@ -29,6 +29,7 @@
 | Light | `gpt-4.1-nano` | 실시간 챗봇 Q&A(Function Calling), 식순 즉시 요약 | `system` 역할 + `max_tokens`/`temperature` 사용 |
 | Heavy | `gpt-5` | 사전 회의록, 세션 요약, 최종 회의록, 문서 갱신안, 템플릿 추천 | `developer` 역할, `max_tokens`/`temperature` **미사용** |
 | Embedding | `text-embedding-3-small` (GMS, 1536차원) | 문서/질의 벡터화(RAG) | GMS 프록시 HTTP 호출 |
+| STT | `whisper-1` | 세션 녹음 → 발화 배열 | multipart 업로드. `response_format=verbose_json` 고정 |
 
 세 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
 
@@ -38,6 +39,10 @@
 
 모델명·차원·URL은 `core/config.py`에서 환경변수로 오버라이드할 수 있다. 모델을 바꿔 차원이 달라지면
 `EMBEDDING_DIM`과 함께 `document_embeddings` 테이블을 재생성해야 한다.
+
+예외는 `STT_MODEL`(`whisper-1`) 하나다. GMS 프록시에 갈아 끼울 대안이 없어 환경변수로 빼지 않고 상수로 뒀다.
+참고로 `timestamp_granularities[]`는 **GMS 프록시가 지원하지 않는다**(보내면 400). 구간 단위 시각은
+`response_format=verbose_json`의 `segments`에 기본 포함되므로 그걸 쓴다.
 
 ## 4. 코드 구조
 
@@ -63,7 +68,8 @@ ai/
   │   ├ service.py           # 도구 호출 루프 (nano)
   │   └ tools.py             # Function Calling 도구 정의·실행
   ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
-  │   └ router.py  schemas.py  service.py
+  │   ├ router.py  schemas.py  service.py
+  │   └ transcribe.py        # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
   ├ documents/               # POST /ai/documents/{template-recommend,generate}
   │   ├ router.py  schemas.py  service.py
   │   └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
@@ -99,5 +105,6 @@ ai/
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
 | `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
 | `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `POST /ai/meetings/session-transcribe` | whisper-1 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
 세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

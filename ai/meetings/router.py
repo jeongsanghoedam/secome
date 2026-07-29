@@ -1,12 +1,20 @@
 from fastapi import APIRouter
 
-from meetings import service
+from meetings import service, transcribe
 from meetings.schemas import (
     FinalMeetingSummaryRequest,
     SessionSummaryRequest,
+    SessionTranscribeRequest,
+    SessionTranscribeResponse,
 )
 
 router = APIRouter(prefix="/ai/meetings", tags=["Meetings"])
+
+
+@router.post("/session-transcribe", response_model=SessionTranscribeResponse)
+async def transcribe_session_audio_endpoint(req: SessionTranscribeRequest):
+    """세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 (whisper-1)"""
+    return await transcribe.transcribe_session_audio(req)
 
 
 @router.post("/session-summary")

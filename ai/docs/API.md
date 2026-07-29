@@ -94,6 +94,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `/ai/documents/revision-suggest` | gpt-5 | 없음 (DB 직접 조회) | **필수** | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
+| `/ai/meetings/session-transcribe` | whisper-1 | 없음 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
 > **응답 시간 감각** — `gpt-4.1-nano` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
 
@@ -585,6 +586,86 @@ LLM 은 줄 번호를 세지 못한다. 그래서 서버는 LLM 에게 **고칠 
 
 ---
 
+### 4.7 세션 녹음 STT 변환
+
+```
+POST /ai/meetings/session-transcribe
+```
+
+세션 녹음을 텍스트로 변환한다. **AI 서버가 `audioUrl` 을 직접 내려받아** whisper-1 로 보낸다. 파일을 백엔드가 중계할 필요는 없다.
+
+**요청**
+
+```json
+{
+  "audioUrl": "https://storage.example.com/recordings/session-42.m4a?X-Amz-Signature=...",
+  "language": "ko"
+}
+```
+
+| 필드 | 타입 | 필수 | 기본값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `audioUrl` | string | O | — | 서명된(pre-signed) 오디오 URL. **URL 경로에 확장자가 있어야 한다** (아래 참고) |
+| `language` | string | X | `"ko"` | ISO-639-1. 빈 문자열이면 whisper 가 자동 판별한다 |
+
+**응답**
+
+```json
+{
+  "utterances": [
+    { "startSeconds": 0.0, "endSeconds": 4.24, "text": "안녕하세요, 오늘 회의를 시작하겠습니다." },
+    { "startSeconds": 4.24, "endSeconds": 8.44, "text": "먼저 지난주 진행 상황부터 보겠습니다." }
+  ]
+}
+```
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `utterances[].startSeconds` | number | 녹음 시작 기준 초. 소수 2자리 |
+| `utterances[].endSeconds` | number | 구간 끝 |
+| `utterances[].text` | string | 해당 구간 텍스트 (앞뒤 공백 제거) |
+
+음성이 없거나 전부 공백이면 `200` + `{"utterances": []}` 다.
+
+#### 화자(speaker)는 알려주지 않는다 — 중요
+
+whisper-1 은 화자 분리를 하지 않는다. `utterances` 는 "누가 말했나" 가 아니라 **시간으로 잘린 구간**이다. 이름이 발화자별 묶음처럼 읽히지만 그렇지 않다.
+
+[3. 공통 타입](#3-공통-타입) 의 `TranscriptInput` 은 `speaker` 를 요구하므로, 이 응답을 요약 API(`session-summary` / `final-summary`)에 그대로 넣을 수 없다. 화자를 붙이는 건 백엔드 몫이다.
+
+**화자를 확정하려면 참가자별로 따로 녹음해 각각 호출한다.** 이 프로젝트에서는 LiveKit 참가자 identity 가 `memberId` 이므로(백엔드 `MeetingJoinService`), 트랙별 녹음 파일을 각각 이 API 로 보내면 화자가 정해진다. 한 파일에 여러 사람 목소리가 섞여 있으면 알아낼 방법이 없다.
+
+#### `audioUrl` 에 확장자가 있어야 한다
+
+whisper 는 **파일 이름의 확장자**로 오디오 포맷을 판별한다. 그래서 AI 서버는 URL 경로에서 확장자를 뽑아 쓴다 — 서명 쿼리스트링(`?X-Amz-Signature=...`)이 붙어 있어도 상관없다.
+
+확장자가 없으면 다운로드 응답의 `Content-Type` 으로 역추적하고, 그것도 실패하면 `400` 이다. 스토리지가 `application/octet-stream` 을 주는 설정이면 **URL 에 확장자를 넣는 쪽이 안전하다.**
+
+받는 확장자: `.mp3` `.mp4` `.mpeg` `.mpga` `.m4a` `.wav` `.webm`
+
+#### 25MB 상한
+
+whisper-1 의 제한이다. 넘으면 `400` 이고 실제 크기를 메시지에 담아준다. **긴 회의는 이걸 넘긴다** (32kbps m4a 로 대략 100분). 분할 변환은 아직 없다 — 세션 단위로 짧게 끊어 녹음하는 편이 안전하다.
+
+#### 오류
+
+| 상황 | 응답 |
+| --- | --- |
+| `audioUrl` 이 http/https 가 아님 | `400` |
+| 확장자·`Content-Type` 모두로 포맷 판별 실패 | `400` |
+| 25MB 초과 | `400` |
+| 다운로드 실패 (서명 만료 403, 404, 타임아웃) | `502` `"녹음 파일을 내려받지 못했습니다."` |
+| 내려받은 파일이 0바이트 | `502` |
+| whisper 호출 실패 | `502` `"STT 변환 중 오류가 발생했습니다."` (whisper 응답 본문은 서버 로그) |
+
+타임아웃은 다운로드 120초, 변환 300초다.
+
+#### 응답 시간
+
+`gpt-5` 계열만큼 느리지는 않지만 즉답도 아니다. 파일 다운로드 + 변환이라 **녹음 길이에 비례**한다. 프론트에서 동기 대기하게 만들지 말 것.
+
+---
+
 ## 5. 회의 라이프사이클 — 언제 무엇을 부르나
 
 실제 호출 순서. 괄호 안은 그 단계에서 쓰는 백엔드 API.
@@ -646,6 +727,12 @@ curl -X POST http://localhost:7777/ai/meetings/final-summary \
       {"speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05"}
     ]
   }'
+
+# 세션 녹음 STT (녹음 길이에 비례해 걸린다)
+curl -X POST http://localhost:7777/ai/meetings/session-transcribe \
+  -H "Content-Type: application/json" \
+  --max-time 400 \
+  -d '{"audioUrl": "https://storage.example.com/rec/session-42.m4a", "language": "ko"}'
 ```
 
 Swagger(`http://localhost:7777/docs`)에서 **Try it out** 으로 눌러보는 게 가장 빠르다.
