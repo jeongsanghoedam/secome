@@ -30,6 +30,13 @@ livekit:
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
 
+recording:
+  storage:
+    endpoint: ${RECORDING_S3_ENDPOINT}
+    bucket: ${RECORDING_S3_BUCKET}
+    access-key: ${RECORDING_S3_ACCESS_KEY}
+    secret-key: ${RECORDING_S3_SECRET_KEY}
+
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}
   failure-url: ${FRONTEND_FAILURE_URL}

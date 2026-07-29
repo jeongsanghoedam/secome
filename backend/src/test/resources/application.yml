@@ -57,6 +57,14 @@ webpush:
     subject: mailto:admin@secome.local
   reminder-lead-minutes: 5
 
+# 실제로 녹음하진 않지만, RecordingStorageProperties 가 빈 값을 거부하므로 값이 있어야 한다.
+recording:
+  storage:
+    endpoint: http://localhost:9000
+    bucket: test-recordings
+    access-key: test-access-key
+    secret-key: test-secret-key
+
 cors:
   allowed-origins: http://localhost:3000
 
