@@ -9,7 +9,7 @@
 | --- | --- |
 | [1](#1-연결-정보) | 연결 정보 · 인증 규약 · **임베딩 동기화(테이블 소유권)** |
 | [2](#2-엔드포인트-요약) | 엔드포인트 요약표 |
-| [3](#3-공통-타입) | 공통 타입 (`TranscriptInput` 등) |
+| [3](#3-공통-타입) | 공통 타입 (`TranscriptInput` · `Utterance`) |
 | [4](#4-엔드포인트-상세) | 엔드포인트 7개 상세 |
 | [5](#5-회의-라이프사이클--언제-무엇을-부르나) | 회의 라이프사이클 · 백엔드 데이터 출처 매핑 |
 | [6](#6-요청-방법) | 요청 방법 (curl · Spring · Next.js) |
@@ -90,7 +90,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | --- | --- | --- | --- | --- |
 | `/ai/chat/completions` | gpt-4.1-nano | 키워드 검색 | **필수** | 실시간 챗봇 Q&A |
 | `/ai/meetings/session-summary` | gpt-5 | **벡터** | **필수** | 세션 요약 회의록 |
-| `/ai/meetings/final-summary` | gpt-5 | 없음 (DB 직접 조회) | **필수** | 최종 회의록 생성 (프로젝트 문서 **전량** 참조) |
+| `/ai/meetings/final-summary` | gpt-5 | 없음 | **불필요** | 최종 회의록 생성 (**`transcripts` 하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `/ai/documents/revision-suggest` | gpt-5 | 없음 (DB 직접 조회) | **필수** | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
@@ -124,7 +124,23 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `content` | string | O | 발화 내용 |
 | `spokenAt` | string | O | **자유 형식 문자열.** 서버가 파싱하지 않고 프롬프트에 그대로 넣는다. `"10:05"` 도 ISO-8601 도 된다. 팀에서 하나로 통일할 것 |
 
-`TranscriptInput` 이 유일한 공통 타입이다. `session-summary` · `final-summary` · `revision-suggest` 세 곳이 같은 형태로 받는다.
+`TranscriptInput` 은 `session-summary` 와 `revision-suggest` 두 곳이 받는다.
+
+```json
+{ "startSeconds": 0.0, "endSeconds": 4.24, "text": "안녕하세요, 오늘 회의를 시작하겠습니다." }
+```
+
+**`Utterance`** — 녹음 구간 1건. **화자가 없다.**
+
+| 필드 | 타입 | 필수 | 비고 |
+| --- | --- | --- | --- |
+| `startSeconds` | number | O | 녹음 시작 기준 초. 소수 2자리 |
+| `endSeconds` | number | O | 구간 끝 |
+| `text` | string | O | 해당 구간 텍스트 |
+
+[4.7 세션 녹음 STT](#47-세션-녹음-stt-변환) 의 **응답 형식**이면서 [4.3 최종 회의록](#43-최종-회의록-생성) 의 **요청 형식**이다. 백엔드가 STT 결과를 저장해 두었다가 회의가 끝나면 그대로 되돌려 보내면 된다 — 변환이 필요 없다.
+
+> **두 타입을 섞지 말 것.** `final-summary` 만 `Utterance[]` 를 받고, `session-summary` · `revision-suggest` 는 화자가 있는 `TranscriptInput[]` 을 받는다. 잘못 보내면 `422` 다.
 
 ---
 
@@ -222,9 +238,9 @@ POST /ai/meetings/session-summary
 
 관련 문서는 AI 서버가 스스로 찾는다. 백엔드가 문서를 넣어줄 필요 없다.
 
-> **`final-summary` 의 입력이 아니다.** 예전에는 이 응답을 모아 최종 회의록에 넣었지만, 지금 `final-summary` 는 세션 요약을 받지 않고 프로젝트 문서를 직접 읽는다([4.3](#43-최종-회의록-생성)). 그래도 세션별 회의록 자체를 사용자에게 보여주려면 저장이 필요하다 — [8.3](#83-세션-요약을-저장할-곳이-없다) 참고.
+> **`final-summary` 의 입력이 아니다.** 예전에는 이 응답을 모아 최종 회의록에 넣었지만, 지금 `final-summary` 는 STT 배열 하나만 받는다([4.3](#43-최종-회의록-생성)). 그래도 세션별 회의록 자체를 사용자에게 보여주려면 저장이 필요하다 — [8.3](#83-세션-요약을-저장할-곳이-없다) 참고.
 
-> **비멤버 요청은 `403` 이 아니라 `500` 이다.** 이 엔드포인트만 그렇다(`final-summary` · `revision-suggest` 는 `403`). 호출 전에 백엔드가 멤버십을 검증할 것. ([7절](#7-오류-응답))
+> **비멤버 요청은 `403` 이 아니라 `500` 이다.** 이 엔드포인트만 그렇다(`revision-suggest` 는 `403`, `final-summary` 는 멤버십 검증 자체가 없다). 호출 전에 백엔드가 멤버십을 검증할 것. ([7절](#7-오류-응답))
 
 > **`response_model` 이 없다.** Swagger 응답 스키마가 비어 보이지만 실제로는 위 형태로 온다. `final-summary` 도 같다.
 
@@ -236,33 +252,40 @@ POST /ai/meetings/session-summary
 POST /ai/meetings/final-summary
 ```
 
-회의 전체 대화 로그 + **프로젝트 문서 전량**을 종합해 최종 회의록을 만든다. 참고 문서는 요청으로 받지 않는다 — AI 서버가 `projectId` 로 `documents` 를 직접 읽는다.
+**필드가 `transcripts` 하나뿐이다.** 백엔드가 저장해 둔 회의 전체 발화를 회의가 끝난 뒤 배열로 담아 보내면, AI 서버는 그것만 읽고 회의록을 쓴다. **DB 를 아예 보지 않는다** — 요청 본문만으로 완결되는 순수 생성 엔드포인트이고, `template-recommend` · `generate` 와 같은 성격이다.
 
-> **왜 문서를 요청으로 받지 않나** — 유사도 상위 N건만 고르는 RAG 와 달리 **전량**을 넣는다. 회의 결정이 어느 문서와 부딪히는지 놓치지 않기 위함이다. RAG 경로는 상위 `RAG_TOP_K`(기본 5)건으로 제한되고 문서당 2000자로 잘려서 "모든 서류를 참고" 라는 목적에는 역행한다. 백엔드가 본문을 조회해 넘길 필요도 없어져 [8.2](#82-문서-본문-조회-api가-없다) 의 공백을 우회한다.
+> **빠진 필드와 이유** — 예전 스펙에 있던 것들이 전부 없어졌다.
+> | 필드 | 왜 없앴나 |
+> | --- | --- |
+> | `memberId` · `projectId` | DB 를 보지 않게 되어 쓸 데가 없다. **멤버십 검증도 없고 `403` 도 없다** |
+> | `meetingTitle` · `purpose` · `decisionGoal` | 모델이 대화 내용에서 파악한다. 회의록 제목까지 직접 쓴다 |
+> | 프로젝트 문서 | 참조하지 않는다. 예전의 `documents` 전량 조회는 제거됐다 |
+> | `sessionSummaries` | 세션 요약을 입력으로 받지 않는다 |
+
+> **프로젝트 문서를 참조하지 않는다.** 회의록은 그 회의에서 **실제로 나온 말**만 근거로 삼는다. 문서를 함께 넣으면 모델이 문서에 적힌 내용을 이번 회의의 결정으로 옮겨 적는 일이 생긴다. 기존 문서와 부딪히는 지점을 찾는 일은 [4.6 문서 갱신 제안](#46-문서-갱신-제안) 이 따로 담당한다.
 
 **요청**
 
 ```json
 {
-  "memberId": 1,
-  "projectId": 1,
-  "meetingTitle": "API 규격 확정 회의",
-  "purpose": "로그인 방식 확정",
-  "decisionGoal": "소셜 로그인 단일화",
   "transcripts": [
-    { "speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05" }
+    { "startSeconds": 0.0, "endSeconds": 4.24, "text": "오늘은 로그인 방식을 정하겠습니다." },
+    { "startSeconds": 4.24, "endSeconds": 9.1, "text": "구글 로그인으로 단일화하는 게 좋겠습니다." }
   ]
 }
 ```
 
 | 필드 | 타입 | 필수 | 기본값 | 비고 |
 | --- | --- | --- | --- | --- |
-| `memberId` | int | O | — | 백엔드가 인증 정보에서 채운다. `project_member` 검증에 쓴다 |
-| `projectId` | int | O | — | 이 프로젝트의 문서를 **전량** 읽는다 |
-| `meetingTitle` | string | O | — | |
-| `purpose` | string | X | `""` | |
-| `decisionGoal` | string | X | `""` | |
-| `transcripts` | `TranscriptInput[]` | X | `[]` | 회의 전체 STT. **최종 회의록의 주된 재료다** |
+| `transcripts` | **`Utterance[]`** | **O** | 없음 | 회의 전체 STT. **유일한 입력이다.** `TranscriptInput` 이 아니다 |
+
+> **인증이 전혀 없다.** 이 엔드포인트는 프로젝트 데이터를 읽지 않으므로 남의 데이터가 새어 나갈 경로는 없다. 다만 아무나 호출하면 gpt-5 토큰을 소모시킬 수 있으므로, **AI 서버 포트를 외부에 열지 않는다**는 전제가 여전히 유효하다. 백엔드는 자기 엔드포인트에서 인증·멤버십을 검증한 뒤 이 API 를 부르면 된다.
+
+> **`transcripts` 타입이 다른 엔드포인트와 다르다.** 여기만 `Utterance[]`(`startSeconds`/`endSeconds`/`text`)이고, `session-summary` · `revision-suggest` 는 `TranscriptInput[]`(`speaker`/`content`/`spokenAt`)이다. [4.7 세션 녹음 STT](#47-세션-녹음-stt-변환) 응답을 저장해 두었다가 **그대로 되돌려 보내면 된다** — 변환이 필요 없다.
+
+> **화자가 회의록에 담기지 않는다.** `Utterance` 에는 `speaker` 가 없어서 "누가 무엇을 주장했는지" 를 쓸 수 없다. 프롬프트가 모델에게 **화자를 지어내지 말라고 명시**하므로 이름을 만들어 붙이지는 않지만, 대신 대립 의견은 "어떤 입장들이 있었는지" 로만 정리되고 후속 작업의 담당자는 대화에서 이름이 직접 불린 경우가 아니면 **'담당 미정'** 으로 남는다. 화자가 필요하면 백엔드가 참가자별로 따로 녹음해 [4.7](#47-세션-녹음-stt-변환) 을 각각 호출하고, 그 결과를 `TranscriptInput` 으로 바꿔 `session-summary` 를 쓰는 경로를 택해야 한다.
+
+> **시각은 `mm:ss` 로 변환해 프롬프트에 들어간다.** `startSeconds` 만 쓰고 `endSeconds` 는 쓰지 않는다. 한 시간을 넘으면 `h:mm:ss` 가 된다.
 
 **응답 `200`**
 
@@ -274,15 +297,20 @@ POST /ai/meetings/final-summary
 
 | 상태 | 상황 | `detail` |
 | --- | --- | --- |
-| `403` | 요청자가 프로젝트 멤버가 아님. **존재하지 않는 `projectId` 도 여기로 합류** | `해당 프로젝트에 접근할 권한이 없습니다.` |
-| `422` | `memberId`/`projectId`/`meetingTitle` 누락, 타입 불일치 | Pydantic 기본 형식 |
+| `422` | `transcripts` **누락** (빈 본문 `{}` 포함) | `Field required` (`type: missing`) |
+| `422` | `transcripts` 가 **빈 배열** `[]` | `List should have at least 1 item after validation, not 0` (`type: too_short`) |
+| `422` | `transcripts` 원소가 `Utterance` 형태가 아님 (예: `speaker`/`content` 를 보냄) | `Field required` — `startSeconds`/`endSeconds`/`text` 각각에 대해 |
 | `502` | GMS 호출 실패, 빈 응답 | `AI 요약 생성 중 오류가 발생했습니다.` |
 
-> **옛 필드 `sessionSummaries` · `sectionSummaries` · `referenceDocuments` 는 조용히 무시된다.** Pydantic 이 정의되지 않은 필드를 버리기 때문에 `422` 도 나지 않는다. 예전 스펙을 보고 만든 코드는 오류 없이 동작하지만 그 값들이 프롬프트에 전혀 들어가지 않는다. 연동 시 필드명을 반드시 확인할 것.
+**`403` 은 없다.** 멤버십을 검증하지 않기 때문이다.
 
-> **`transcripts` 를 비우면** 회의 내용 없이 문서만 보고 회의록을 쓴다. 스키마상 허용되는 입력이라 오류가 아니고, 결과는 빈 칸 템플릿에 가까워진다.
+> **옛 필드는 전부 조용히 무시된다.** `memberId` · `projectId` · `meetingTitle` · `purpose` · `decisionGoal` · `sessionSummaries` · `sectionSummaries` · `referenceDocuments` — Pydantic 이 정의되지 않은 필드를 버리므로 `422` 도 나지 않는다. **예전 스펙대로 만든 백엔드 코드는 오류 없이 동작하지만 그 값들이 프롬프트에 전혀 들어가지 않는다.** 회의 제목이 응답에 안 보이면 이 경우다.
 
-> **문서가 많으면 프롬프트가 커진다.** 전량을 넣으므로 프로젝트 문서가 늘어날수록 요청 토큰이 선형으로 증가한다. `session-summary` 와 달리 개수 제한이나 자르기가 없다.
+> **`transcripts` 는 필수이고 최소 1건이어야 한다.** 누락(`{}`)과 빈 배열(`[]`) **둘 다 `422`** 이고 gpt-5 호출은 나가지 않는다. 유일한 입력이라 자료 없이 호출되는 경로를 스키마에서 먼저 막는다 — 통과시키면 빈 양식만 담긴 회의록이 정상 응답(`200`)으로 저장돼 버린다.
+
+> **정의되지 않은 필드는 오류가 아니다.** `{"transcripts": [...], "memberId": 1, "meetingTitle": "..."}` 는 `200` 이고 `transcripts` 만 남는다. 위 "빠진 필드와 이유" 표의 함정이 여기서 드러난다 — 예전 스펙대로 만든 백엔드 코드는 **오류 없이 통과하지만 그 값들이 버려진다.**
+
+> **긴 회의는 발화가 잘린다.** 프롬프트에 실을 대화 기록 상한이 **30,000자**다(`meetings/prompts/final_summary.py` 의 `MAX_TRANSCRIPT_CHARS`). 넘으면 그 지점부터 버리고 `(대화가 길어 이후 발화는 생략되었습니다.)` 를 붙인다. 앞부분만 남으므로 회의 후반의 결정이 누락될 수 있다 — 긴 회의는 세션 단위로 끊어 `session-summary` 를 함께 쓰는 편이 안전하다.
 
 ---
 
@@ -624,7 +652,9 @@ POST /ai/meetings/session-transcribe
 
 whisper-1 은 화자 분리를 하지 않는다. `utterances` 는 "누가 말했나" 가 아니라 **시간으로 잘린 구간**이다. 이름이 발화자별 묶음처럼 읽히지만 그렇지 않다.
 
-[3. 공통 타입](#3-공통-타입) 의 `TranscriptInput` 은 `speaker` 를 요구하므로, 이 응답을 요약 API(`session-summary` / `final-summary`)에 그대로 넣을 수 없다. 화자를 붙이는 건 백엔드 몫이다.
+**`final-summary` 는 이 응답을 그대로 받는다.** `Utterance[]` 를 그대로 `transcripts` 에 넣으면 되므로 변환이 필요 없다 — 다만 그렇게 하면 최종 회의록에 화자가 담기지 않는다.
+
+**`session-summary` · `revision-suggest` 는 그대로 넣을 수 없다.** 이 둘은 `speaker` 를 요구하는 `TranscriptInput` 을 받으므로 화자를 붙이는 작업이 필요하다. 백엔드 몫이다.
 
 **화자를 확정하려면 참가자별로 따로 녹음해 각각 호출한다.** 이 프로젝트에서는 LiveKit 참가자 identity 가 `memberId` 이므로(백엔드 `MeetingJoinService`), 트랙별 녹음 파일을 각각 이 API 로 보내면 화자가 정해진다. 한 파일에 여러 사람 목소리가 섞여 있으면 알아낼 방법이 없다.
 
@@ -669,7 +699,7 @@ whisper-1 의 제한이다. 넘으면 `400` 이고 실제 크기를 메시지에
 
 **3단계 · 세션 종료** — 사용자가 버튼을 누르면 `session-summary` 를 호출한다 (gpt-5+RAG, 수십 초). 프로젝트 문서를 벡터 검색으로 참고해 세션 회의록을 만든다. 응답은 4단계 입력이 아니지만, 세션별 회의록을 사용자에게 보여주려면 보관해야 한다.
 
-**4단계 · 회의 종료** — `final-summary` 호출. `memberId`/`projectId`/`meetingTitle` 과 회의 전체 STT 만 보내면 된다. 세션 요약도 참고 문서도 넣지 않는다 — 프로젝트 문서는 AI 서버가 DB 에서 전량 읽는다. 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
+**4단계 · 회의 종료** — `final-summary` 호출. **백엔드가 저장해 둔 회의 전체 STT 를 `transcripts` 에 싹 담아 보내는 것이 전부다.** 다른 필드는 없다 — 회의 제목도, `memberId`/`projectId` 도 보내지 않는다. AI 서버는 DB 를 보지 않으므로 **백엔드가 자기 엔드포인트에서 인증·멤버십을 먼저 검증해야 한다.** 결과를 `POST /projects/{projectId}/documents` 에 `category: "MEETING_NOTE"`, `meetingId` 를 넣어 저장. 저장한 회의록은 **다음 RAG 호출 때 AI 서버가 자동으로 임베딩**하므로 추가 호출이 필요 없다. ([1.3](#13-임베딩-동기화-백엔드가-할-일-없음))
 
 **5단계 · 문서 갱신 검토 (선택)** — 최종 회의록이 저장된 뒤 사용자가 버튼을 누르면 `documents/revision-suggest` 호출. `memberId`/`projectId`/STT 만 보내면 되고, 회의록과 문서 본문은 AI 서버가 DB 에서 읽는다. 돌아온 `revisions` 를 사용자에게 보여주고 **고를 항목을 선택받은 뒤** 백엔드가 `PUT /projects/{projectId}/documents/{id}` 로 적용한다. 4단계가 먼저 끝나 회의록이 `documents` 에 있어야 동작한다(없으면 `404`).
 
@@ -685,10 +715,10 @@ AI 요청 필드를 어디서 가져오는지.
 | `projectId` | 경로 변수 / 회의의 `Meeting.projectId` |
 | `projectName` / `projectDescription` | `Project.projectName` / `Project.description` |
 | `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
-| `meetingTitle` | `Meeting.title` — `final-summary` / `session-summary` 전용 |
+| `meetingTitle` | `Meeting.title` — `session-summary` 전용 (`final-summary` 는 받지 않는다) |
 | `sessionTitle` | `Session.topic` |
 | `transcripts[]` | **소스 없음 ([8.1](#81-stt-대화-기록-저장소가-없다--가장-큰-공백) 참고)** |
-| `final-summary` · `revision-suggest` 의 문서 본문 | **백엔드가 보내지 않는다.** AI 서버가 `documents` 를 직접 읽는다 |
+| `revision-suggest` 의 회의록·문서 본문 | **백엔드가 보내지 않는다.** AI 서버가 `documents` 를 직접 읽는다 |
 
 ---
 
@@ -712,12 +742,9 @@ curl -X POST http://localhost:7777/ai/meetings/final-summary \
   -H "Content-Type: application/json" \
   --max-time 200 \
   -d '{
-    "memberId": 1,
-    "projectId": 1,
-    "meetingTitle": "API 규격 확정 회의",
-    "purpose": "로그인 방식 확정",
     "transcripts": [
-      {"speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05"}
+      {"startSeconds": 0.0, "endSeconds": 4.24, "text": "오늘은 로그인 방식을 정하겠습니다."},
+      {"startSeconds": 4.24, "endSeconds": 9.1, "text": "구글 로그인으로 단일화하죠."}
     ]
   }'
 
@@ -913,7 +940,7 @@ FastAPI 기본 형식이다.
 
 **`session-summary` 에 비멤버가 요청** — `memberId` 가 해당 프로젝트 멤버가 아니면 내부 `AuthorizationError` 가 HTTP 예외로 변환되지 않아 **`403` 이 아니라 `500`** 이 나간다. 백엔드가 호출 전에 멤버십을 검증해 이 상황 자체를 만들지 않는 게 현재 대응책이다.
 
-**이 엔드포인트만 그렇다.** `final-summary` 와 `revision-suggest` 는 서비스 코드가 멤버십을 먼저 확인하고 `403` JSON 을 내려준다. `session-summary` 만 `rag/retrieval.py` 의 예외를 그대로 올린다.
+**이 엔드포인트만 그렇다.** `revision-suggest` 는 서비스 코드가 멤버십을 먼저 확인하고 `403` JSON 을 내려준다. `final-summary` 는 DB 를 보지 않으므로 인가 검사 자체가 없다. `session-summary` 만 `rag/retrieval.py` 의 예외를 그대로 올린다.
 
 **챗봇의 권한 오류는 HTTP 오류가 아니다.** `chat/completions` 에서 권한 없는 데이터를 요청하면 `200` 과 함께 "접근 권한이 없습니다" 라는 **자연어 답변**이 온다. 상태 코드로 판별할 수 없다.
 
@@ -933,7 +960,7 @@ FastAPI 기본 형식이다.
 
 `DocumentController` 에 `POST` · `GET`(목록) · `PUT` 이 있지만 **본문을 주는 조회가 없다.** `GET /projects/{projectId}/documents` 의 `DocumentListResponse` 는 `id, category, title, authorId, createdAt` 뿐이고 단건 조회는 아예 없다.
 
-**AI 연동에는 더 이상 필요하지 않다.** 문서 본문을 필요로 하는 두 엔드포인트가 모두 AI 서버에서 DB 를 직접 읽도록 바뀌었다 — `final-summary` 는 프로젝트 문서를 전량, `revision-suggest` 는 검토 대상 문서와 근거 회의록을 각각 스스로 조회한다. 백엔드가 본문을 실어 보낼 일이 없다.
+**AI 연동에는 더 이상 필요하지 않다.** `final-summary` 는 문서를 아예 참조하지 않고, `revision-suggest` 는 검토 대상 문서와 근거 회의록을 AI 서버가 스스로 조회한다. 어느 쪽도 백엔드가 본문을 실어 보낼 일이 없다.
 
 다만 **프론트엔드에는 여전히 공백이다.** 사용자가 생성된 문서를 열어 보려면 단건 조회가 필요하다. `GET /projects/{projectId}/documents/{documentId}` 를 만들어야 한다. AI 연동과는 독립된 작업이다.
 

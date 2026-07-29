@@ -54,14 +54,14 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 | `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, 키워드 검색) |
 | `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 | `/ai/meetings/session-summary` | gpt-5 + **벡터 RAG** | 필수 | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
-| `/ai/meetings/final-summary` | gpt-5 | 필수 | 최종 회의록 생성 (회의 전체 STT + **프로젝트 문서 전량**) |
+| `/ai/meetings/final-summary` | gpt-5 | **불필요** | 최종 회의록 생성 (`transcripts` **하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `/ai/documents/revision-suggest` | gpt-5 | 필수 | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
 
 `memberId` 가 필요한 엔드포인트는 내부에서 `project_member` 로 프로젝트 멤버십을 검증합니다. AI 서버에는 인증 필터가 없으므로 **백엔드가 인증 정보에서 채운 값만** 넣어야 합니다.
 
-벡터 RAG를 쓰는 것은 `session-summary` 하나입니다. `final-summary` 와 `revision-suggest` 는 유사도 검색 없이 `documents` 를 직접 조회합니다. `pgvector` 가 없으면 벡터 검색은 키워드(ILIKE) 검색으로 폴백합니다.
+벡터 RAG를 쓰는 것은 `session-summary` 하나입니다. `revision-suggest` 는 유사도 검색 없이 `documents` 를 직접 조회하고, `final-summary` 는 **DB 를 아예 보지 않습니다**(요청 본문만으로 완결). `pgvector` 가 없으면 벡터 검색은 키워드(ILIKE) 검색으로 폴백합니다.
 
 **요청·응답 필드 전체 명세는 [`docs/API.md`](docs/API.md)** 에 있습니다. 이 문서는 실행·배포 가이드입니다.
 
@@ -151,20 +151,18 @@ curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
   -H "Content-Type: application/json" \
   --max-time 200 \
   -d '{
-    "memberId": 1,
-    "projectId": 1,
-    "meetingTitle": "API 규격 확정 회의",
-    "purpose": "로그인 방식 확정",
-    "decisionGoal": "소셜 로그인 단일화",
     "transcripts": [
-      {"speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05"},
-      {"speaker": "이영희", "content": "네 동의합니다.", "spokenAt": "10:06"}
+      {"startSeconds": 0.0, "endSeconds": 4.24, "text": "오늘은 로그인 방식을 정하겠습니다."},
+      {"startSeconds": 4.24, "endSeconds": 6.8, "text": "구글 로그인으로 단일화하죠."}
     ]
   }'
-# → {"finalSummary": "# 최종 회의록 ..."}
+# → {"finalSummary": "# 로그인 방식 확정 회의록 ..."}
 ```
-> `memberId`/`projectId` 는 **필수**입니다. 빠지면 `422`, 멤버가 아니면 `403` 입니다.
-> 참고 문서는 넣지 않습니다 — AI 서버가 `projectId` 로 `documents` 를 전량 읽습니다.
+> **필드는 `transcripts` 하나뿐이고, 필수이며 최소 1건이어야 합니다.** 누락(`{}`)과 빈 배열(`[]`) 모두 `422` 입니다.
+> `memberId`/`projectId`/`meetingTitle` 은 받지 않습니다 —
+> DB 를 보지 않으므로 멤버십 검증이 없고, 회의 제목은 모델이 대화에서 파악해 직접 씁니다.
+> 원소는 **`Utterance`**(`startSeconds`/`endSeconds`/`text`)라서 `session-transcribe` 응답을 그대로 넣으면 됩니다.
+> `session-summary`·`revision-suggest` 가 받는 `TranscriptInput`(화자 포함)과 다르니 섞지 마세요.
 > `gpt-5` 는 20초~2분이 걸리므로 `--max-time` 을 넉넉히 주세요.
 
 각 엔드포인트의 요청/응답 필드는 **[`docs/API.md`](docs/API.md)** 에 전부 정리돼 있습니다. 코드로 확인하려면 해당 기능 폴더의 `schemas.py` 또는 Swagger `/docs` 를 보세요.

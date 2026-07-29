@@ -2,27 +2,21 @@
 회의 요약 2종.
 
 - session-summary : 세션 종료 시 RAG 로 찾은 관련 문서까지 참조한 세션 회의록 (gpt-5 + pgvector)
-- final-summary   : 회의 종료 시 전체 대화 로그 + 프로젝트 문서 전체를 종합한 최종 회의록 (gpt-5)
+- final-summary   : 회의 종료 시 회의 전체 STT 만으로 만드는 최종 회의록 (gpt-5)
 
-두 엔드포인트는 서로 연결되지 않는다. final-summary 는 세션 요약을 입력으로 받지 않고
-전체 대화 로그를 직접 읽는다. session-summary 는 세션 단위로 독립해 남아 있다.
+두 엔드포인트는 서로 연결되지 않는다. final-summary 는 세션 요약도 프로젝트 문서도 받지 않고
+요청으로 넘어온 STT 배열만 읽는다 — **DB 를 아예 보지 않는다.**
+session-summary 는 세션 단위로 독립해 남아 있고, 이쪽만 DB(RAG)를 쓴다.
 
 프롬프트 문구는 meetings/prompts/ 에 있다. 여기서는 흐름(자료 조립 → 호출)만 다룬다.
 """
-import logging
-
-from fastapi import HTTPException
-
-from core import database
 from llm.client import call_summary_model
 from meetings.prompts import final_summary, session_summary
 from meetings.schemas import (
     FinalMeetingSummaryRequest,
     SessionSummaryRequest,
 )
-from rag import queries, retrieval
-
-logger = logging.getLogger("meetings.service")
+from rag import retrieval
 
 
 async def generate_session_summary(data: SessionSummaryRequest) -> dict:
@@ -47,30 +41,19 @@ async def generate_session_summary(data: SessionSummaryRequest) -> dict:
 
 async def generate_final_meeting_summary(data: FinalMeetingSummaryRequest) -> dict:
     """
-    전체 대화 로그 + 프로젝트 문서 전체를 종합해 최종 회의록을 만든다.
+    회의 전체 STT 만으로 최종 회의록을 만든다.
 
-    참고 문서는 요청으로 받지 않고 DB 에서 직접 읽는다. RAG(유사도 상위 N건)가 아니라
-    전량이라, 회의 결정이 어느 문서와 부딪히는지 놓치지 않는다.
+    입력이 transcripts 하나뿐이고 DB 도 보지 않는다 — 요청 본문만으로 완결되는 순수 생성
+    엔드포인트다(documents 의 template-recommend / generate 와 같은 성격). 그래서 멤버십
+    검증도 없다. 프로젝트 데이터를 읽지 않으므로 남의 데이터가 새어 나갈 경로가 없다.
+
+    회의 제목·목적·의결 목표도 받지 않는다. 모델이 대화 내용에서 추론한다.
+    기존 문서와 부딪히는 지점을 찾는 일은 revision-suggest 가 담당한다.
     """
-    async with database.get_db_connection() as conn:
-        if not await queries.is_project_member(conn, data.memberId, data.projectId):
-            # rag/retrieval.py 는 AuthorizationError 를 그대로 올려 500 이 되지만,
-            # 여기서는 처음부터 403 으로 내려준다.
-            logger.warning(
-                "최종 회의록 인가 거부: member=%s project=%s", data.memberId, data.projectId
-            )
-            raise HTTPException(status_code=403, detail="해당 프로젝트에 접근할 권한이 없습니다.")
-
-        rows = await queries.fetch_all_documents(conn, data.projectId)
-
-    documents = [dict(r) for r in rows]
-    print(
-        f"📊 [최종 회의록 생성(gpt-5) 시작] 회의 제목: {data.meetingTitle} · "
-        f"발화 {len(data.transcripts)}건 · 참고 문서 {len(documents)}건"
-    )
+    print(f"📊 [최종 회의록 생성(gpt-5) 시작] 발화 {len(data.transcripts)}건")
 
     result = await call_summary_model(
         final_summary.DEVELOPER_PROMPT,
-        final_summary.build(data, final_summary.build_documents_block(documents)),
+        final_summary.build(data),
     )
     return {"finalSummary": result}
