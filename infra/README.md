@@ -131,7 +131,7 @@ Jenkins 에이전트용 포트인데, 지금은 별도 에이전트 없이 컨�
 |---|---|---|---|
 | `jenkins` | `jenkins-with-docker:2.568.1` (자체 빌드) | `127.0.0.1:8080:8080` | bind: `/home/ubuntu/jenkins-data` |
 | `secome-api` | `secome-api:latest` (`backend/Dockerfile`) | `127.0.0.1:8081:8080` | 없음 (무상태) |
-| `secome-postgres` | `postgres:17` | 없음 | volume: `postgres-data` |
+| `secome-postgres` | `pgvector/pgvector:pg17` | 없음 | volume: `postgres-data` |
 
 `secome-api` 와 `secome-postgres` 는 `docker-compose.prod.yml` 로 함께 뜨며,
 compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `postgres` 로 찾는다.
