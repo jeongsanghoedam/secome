@@ -31,6 +31,7 @@ public enum ErrorCode {
     MEETING_009(HttpStatus.BAD_REQUEST, "MEETING_009", "회의 시작 시각은 과거일 수 없습니다."),
     MEETING_010(HttpStatus.CONFLICT, "MEETING_010", "예약 상태의 회의만 변경할 수 있습니다."),
     MEETING_011(HttpStatus.CONFLICT, "MEETING_011", "아직 입장할 수 있는 시간이 아닙니다."),
+    MEETING_014(HttpStatus.CONFLICT, "MEETING_014", "세션 상태가 유효하지 않습니다."),
 
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),

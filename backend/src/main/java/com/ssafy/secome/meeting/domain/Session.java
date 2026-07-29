@@ -4,6 +4,8 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,8 +13,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -44,6 +48,16 @@ public class Session {
     @OrderColumn(name = "goal_order")
     @Column(name = "goal", nullable = false)
     private List<String> goals = new ArrayList<>();
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private SessionStatus status = SessionStatus.NOT_STARTED;
+
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
 
     private Session(Long meetingId, String topic, int durationMinutes, List<String> goals) {
         this.meetingId = meetingId;
@@ -78,5 +92,21 @@ public class Session {
                 throw new IllegalArgumentException("세션 목표는 비어 있을 수 없습니다.");
             }
         }
+    }
+
+    public void start(Instant now) {
+        if (status != SessionStatus.NOT_STARTED) {
+            throw new SessionNotModifiableException();
+        }
+        this.status = SessionStatus.IN_PROGRESS;
+        this.startedAt = Objects.requireNonNull(now);
+    }
+
+    public void end(Instant now) {
+        if (status != SessionStatus.IN_PROGRESS) {
+            throw new SessionNotModifiableException();
+        }
+        this.status = SessionStatus.ENDED;
+        this.endedAt = Objects.requireNonNull(now);
     }
 }
