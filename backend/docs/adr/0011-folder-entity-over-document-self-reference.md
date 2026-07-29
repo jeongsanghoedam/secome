@@ -80,8 +80,13 @@
 **되돌리는 것**
 
 `V5`·`V6` 는 이미 머지되었으나 마이그레이션 파일은 수정하지 않는다([0007](0007-flyway-schema-migration.md)).
-`V7` 에서 `folders` 생성 · `documents.folder_id` 추가 · `documents.parent_id` 제거를 함께
+`V8` 에서 `folders` 생성 · `documents.folder_id` 추가 · `documents.parent_id` 제거를 함께
 수행한다. dev 데이터에 `parent_id` 를 쓴 문서가 거의 없어 데이터 손실은 사실상 없다.
+
+처음에는 `V7` 로 작성했으나, `feat/token-reissue-rotation-187` 이 같은 번호를 먼저 쓰고
+있어 `V8` 로 비켜 주었다. 파일명이 달라 깃이 충돌로 잡아 주지 않으므로 — 둘 다 머지되면
+Flyway 가 중복 버전으로 부팅에 실패한다 — 미머지 브랜치가 여럿일 때는 번호 선점 여부를
+직접 확인해야 한다.
 
 **살아남는 것**
 
@@ -117,4 +122,4 @@
 ## 관련 (Related)
 
 - [0001. 도메인 우선 패키지 구조](0001-domain-first-package-structure.md) — 폴더가 새 도메인으로 추가된다
-- [0007. 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시](0007-flyway-schema-migration.md) — V5·V6 를 고치지 않고 V7 로 재구성하는 근거, CASCADE 를 DB 제약으로 두는 근거
+- [0007. 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시](0007-flyway-schema-migration.md) — V5·V6 를 고치지 않고 V8 로 재구성하는 근거, CASCADE 를 DB 제약으로 두는 근거
