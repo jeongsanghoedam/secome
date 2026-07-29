@@ -33,4 +33,18 @@ public class AiServerClient {
             throw new AiServerCommunicationException(e);
         }
     }
+
+    // 최종 회의록만 생성(RAG 없음, ai/docs/API.md 4.4).
+    public FinalSummaryResponse finalSummary(FinalSummaryRequest request) {
+        try {
+            return restClient.post()
+                    .uri("/ai/meetings/final-summary")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(FinalSummaryResponse.class);
+        } catch (RestClientException e) {
+            throw new AiServerCommunicationException(e);
+        }
+    }
 }
