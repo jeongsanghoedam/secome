@@ -98,15 +98,17 @@ public class Session {
         if (status != SessionStatus.NOT_STARTED) {
             throw new SessionNotModifiableException();
         }
+        Objects.requireNonNull(now);
         this.status = SessionStatus.IN_PROGRESS;
-        this.startedAt = Objects.requireNonNull(now);
+        this.startedAt = now;
     }
 
     public void end(Instant now) {
         if (status != SessionStatus.IN_PROGRESS) {
             throw new SessionNotModifiableException();
         }
+        Objects.requireNonNull(now);
         this.status = SessionStatus.ENDED;
-        this.endedAt = Objects.requireNonNull(now);
+        this.endedAt = now;
     }
 }

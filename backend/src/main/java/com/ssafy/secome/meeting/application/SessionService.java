@@ -40,7 +40,7 @@ public class SessionService {
     public SessionPlanResult getSessions(Long meetingId, Long requesterId) {
         requireParticipant(meetingId, requesterId);
 
-        List<Session> sessions = sessionRepository.findByMeetingId(meetingId);
+        List<Session> sessions = sessionRepository.findByMeetingIdOrderById(meetingId);
         return SessionPlanResult.of(startAt(meetingId), sessions);
     }
 

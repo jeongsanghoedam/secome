@@ -83,7 +83,7 @@ class SessionServiceTest {
     void 조회() {
         given(meetingParticipantRepository.findByMeetingId(10L))
                 .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
-        given(sessionRepository.findByMeetingId(10L))
+        given(sessionRepository.findByMeetingIdOrderById(10L))
                 .willReturn(List.of(Session.create(10L, "주제A", 20, List.of("목표"))));
         givenMeeting();
 

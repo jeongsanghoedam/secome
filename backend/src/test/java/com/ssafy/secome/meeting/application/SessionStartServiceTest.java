@@ -51,6 +51,7 @@ class SessionStartServiceTest {
         SessionResult result = sessionStartService.start(10L, 1L, 1L);
 
         assertThat(result.status()).isEqualTo("IN_PROGRESS");
+        assertThat(result.startedAt()).isNotNull();
     }
 
     @Test

@@ -54,6 +54,7 @@ class SessionEndServiceTest {
         SessionResult result = sessionEndService.end(10L, 1L, 1L);
 
         assertThat(result.status()).isEqualTo("ENDED");
+        assertThat(result.endedAt()).isNotNull();
     }
 
     @Test
@@ -87,6 +88,16 @@ class SessionEndServiceTest {
 
         assertThatThrownBy(() -> sessionEndService.end(10L, 999L, 1L))
                 .isInstanceOf(SessionNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("호출자가 참가자가 아니면 NotHostException")
+    void 참가자_아님() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+
+        assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 999L))
+                .isInstanceOf(NotHostException.class);
     }
 
     @Test
