@@ -69,7 +69,7 @@ export default function GoogleLoginButton() {
           <path fill="none" d="M0 0h48v48H0z" />
         </svg>
       )}
-      {isLoading ? 'Loading...' : 'Continue with Google'}
+      {isLoading ? '로딩 중...' : 'Google로 계속하기'}
     </button>
   );
 }
