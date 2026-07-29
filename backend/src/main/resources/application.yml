@@ -44,11 +44,6 @@ jwt:
   access-token-expiry: ${JWT_ACCESS_TOKEN_EXPIRY:1800000}      # 30분
   refresh-token-expiry: ${JWT_REFRESH_TOKEN_EXPIRY:1209600000} # 14일
 
-refresh-token:
-  cookie:
-    # 기본값은 운영(https) 기준. 로컬(http)은 프로파일에서 false 로 덮는다.
-    secure: true
-
 management:
   endpoints:
     web:

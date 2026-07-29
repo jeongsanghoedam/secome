@@ -35,6 +35,12 @@ jwt:
   # HS256 이라 32바이트 이상이어야 한다. 로컬 전용 값이므로 운영에 재사용하지 말 것.
   secret: ${JWT_SECRET:local-development-only-secret-key-change-me}
 
+refresh-token:
+  cookie:
+    # http 라 true 로 두면 쿠키가 조용히 안 심긴다 — SameSite=None 이 아니라서 Secure 자체는
+    # 강제되지 않지만, 로컬은 아예 https 가 아니므로 false 여야 브라우저가 쿠키를 받는다.
+    secure: false
+
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 
