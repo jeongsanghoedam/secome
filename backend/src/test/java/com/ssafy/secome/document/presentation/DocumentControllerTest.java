@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -14,9 +15,11 @@ import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.application.DocumentResult;
+import com.ssafy.secome.document.application.DocumentTreeResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -173,6 +176,62 @@ class DocumentControllerTest {
         mockMvc.perform(put(PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    @Test
+    @DisplayName("트리 조회는 200 과 children 이 재귀로 중첩된 JSON 을 반환한다")
+    void 트리_조회_200() throws Exception {
+        UUID rootId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
+        UUID childId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
+        UUID grandChildId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
+        DocumentTreeResult grandChild = new DocumentTreeResult(grandChildId, "회원 가입", childId, List.of());
+        DocumentTreeResult child = new DocumentTreeResult(childId, "회원 기능 명세", rootId, List.of(grandChild));
+        when(documentService.getDocumentTree(any(), any()))
+                .thenReturn(List.of(new DocumentTreeResult(rootId, "요구사항 명세서", null, List.of(child))));
+
+        mockMvc.perform(get("/projects/1/documents/tree"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].documentId").value(rootId.toString()))
+                .andExpect(jsonPath("$[0].title").value("요구사항 명세서"))
+                .andExpect(jsonPath("$[0].parentId").doesNotExist())
+                .andExpect(jsonPath("$[0].children[0].documentId").value(childId.toString()))
+                .andExpect(jsonPath("$[0].children[0].parentId").value(rootId.toString()))
+                .andExpect(jsonPath("$[0].children[0].children[0].documentId").value(grandChildId.toString()))
+                .andExpect(jsonPath("$[0].children[0].children[0].children").isEmpty());
+
+        verify(documentService).getDocumentTree(eq(1L), any());
+    }
+
+    @Test
+    @DisplayName("트리 조회는 문서가 없으면 200 과 빈 배열을 반환한다")
+    void 트리_조회_빈결과_200() throws Exception {
+        when(documentService.getDocumentTree(any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get("/projects/1/documents/tree"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @DisplayName("트리 조회는 프로젝트 멤버가 아니면 403 DOC_004")
+    void 트리_조회_멤버_아님_403() throws Exception {
+        when(documentService.getDocumentTree(any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(get("/projects/1/documents/tree"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
+    }
+
+    @Test
+    @DisplayName("트리 조회는 프로젝트가 없으면 404 COMMON_004")
+    void 트리_조회_프로젝트_없음_404() throws Exception {
+        when(documentService.getDocumentTree(any(), any()))
+                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
+
+        mockMvc.perform(get("/projects/999/documents/tree"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
     }

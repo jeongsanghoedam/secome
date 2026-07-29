@@ -2,6 +2,7 @@ package com.ssafy.secome.document.presentation;
 
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
+import com.ssafy.secome.document.application.DocumentTreeResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -97,6 +98,35 @@ public class DocumentController {
     ) {
         List<DocumentResult> documents = documentService.getDocuments(projectId, memberId, category);
         return ResponseEntity.ok(documents.stream().map(DocumentListResponse::from).toList());
+    }
+
+    @Operation(
+            summary = "문서 트리 조회",
+            description = "프로젝트에 속한 전체 문서의 계층 구조를 조회합니다. 최상위 문서부터 자식 문서가 재귀적으로 중첩됩니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "문서 트리 조회 성공",
+                    content = @Content(schema = @Schema(implementation = DocumentTreeResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음"
+            )
+    })
+    @GetMapping("/{projectId}/documents/tree")
+    public ResponseEntity<List<DocumentTreeResponse>> getDocumentTree(
+            @Parameter(description = "프로젝트 ID", required = true)
+            @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        List<DocumentTreeResult> tree = documentService.getDocumentTree(projectId, memberId);
+        return ResponseEntity.ok(tree.stream().map(DocumentTreeResponse::from).toList());
     }
 
     @Operation(

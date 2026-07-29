@@ -29,6 +29,7 @@ public class DocumentService {
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, authorId);
+        validateParentInSameProject(projectId, command.parentId());
 
         Document document = Document.builder()
                 .projectId(projectId)
@@ -37,6 +38,7 @@ public class DocumentService {
                 .content(command.content())
                 .authorId(authorId)
                 .meetingId(command.meetingId())
+                .parentId(command.parentId())
                 .build();
 
         return DocumentResult.from(documentRepository.save(document));
@@ -50,6 +52,13 @@ public class DocumentService {
                 .stream()
                 .map(DocumentResult::from)
                 .toList();
+    }
+
+    public List<DocumentTreeResult> getDocumentTree(Long projectId, Long memberId) {
+        validateProjectExists(projectId);
+        validateProjectMember(projectId, memberId);
+
+        return DocumentTreeResult.treeOf(documentRepository.findTreeNodesByProjectId(projectId));
     }
 
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
@@ -78,6 +87,13 @@ public class DocumentService {
     private void validateProjectExists(Long projectId) {
         if (!projectRepository.existsById(projectId)) {
             throw new NotFoundException("존재하지 않는 프로젝트입니다: " + projectId);
+        }
+    }
+
+    // 다른 프로젝트의 문서를 부모로 붙이면 어느 쪽 트리에도 제대로 안 걸린다
+    private void validateParentInSameProject(Long projectId, UUID parentId) {
+        if (parentId != null && documentRepository.findByIdAndProjectId(parentId, projectId).isEmpty()) {
+            throw new DocumentNotFoundException(parentId);
         }
     }
 

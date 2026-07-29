@@ -15,12 +15,12 @@ function CallbackHandler() {
       const token = searchParams.get('accessToken');
 
       if (token) {
-        document.cookie = `accessToken=${token}; path=/; max-age=86400`;
+        document.cookie = `accessToken=${token}; path=/; max-age=1800`;
 
         try {
           // Token is already saved in the cookie above, so api.get will use it automatically.
           const projects = await api.get<any[]>('/api/projects/me');
-          
+
           if (Array.isArray(projects) && projects.length > 0) {
             router.push(`/projects/${projects[0].projectId}/dashboard`);
             return;
