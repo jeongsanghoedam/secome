@@ -18,10 +18,10 @@ public record DocumentCreateRequest(
 
         Long meetingId,
 
-        UUID parentId
+        UUID folderId
 ) {
 
     public DocumentCreateCommand toCommand() {
-        return new DocumentCreateCommand(category, title, content, meetingId, parentId);
+        return new DocumentCreateCommand(category, title, content, meetingId, folderId);
     }
 }

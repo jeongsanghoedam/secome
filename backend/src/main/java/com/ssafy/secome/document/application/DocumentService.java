@@ -3,6 +3,8 @@ package com.ssafy.secome.document.application;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
+import com.ssafy.secome.folder.application.FolderNotFoundException;
+import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
@@ -18,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final FolderReader folderReader;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipReader projectMembershipReader;
 
@@ -29,7 +32,7 @@ public class DocumentService {
     ) {
         validateProjectExists(projectId);
         validateProjectMember(projectId, authorId);
-        validateParentInSameProject(projectId, command.parentId());
+        validateFolderInSameProject(projectId, command.folderId());
 
         Document document = Document.builder()
                 .projectId(projectId)
@@ -38,7 +41,7 @@ public class DocumentService {
                 .content(command.content())
                 .authorId(authorId)
                 .meetingId(command.meetingId())
-                .parentId(command.parentId())
+                .folderId(command.folderId())
                 .build();
 
         return DocumentResult.from(documentRepository.save(document));
@@ -52,13 +55,6 @@ public class DocumentService {
                 .stream()
                 .map(DocumentResult::from)
                 .toList();
-    }
-
-    public List<DocumentTreeResult> getDocumentTree(Long projectId, Long memberId) {
-        validateProjectExists(projectId);
-        validateProjectMember(projectId, memberId);
-
-        return DocumentTreeResult.treeOf(documentRepository.findTreeNodesByProjectId(projectId));
     }
 
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
@@ -114,10 +110,10 @@ public class DocumentService {
         }
     }
 
-    // 다른 프로젝트의 문서를 부모로 붙이면 어느 쪽 트리에도 제대로 안 걸린다
-    private void validateParentInSameProject(Long projectId, UUID parentId) {
-        if (parentId != null && documentRepository.findByIdAndProjectId(parentId, projectId).isEmpty()) {
-            throw new DocumentNotFoundException(parentId);
+    // 다른 프로젝트의 폴더에 문서를 넣으면 어느 쪽 트리에도 제대로 안 걸린다
+    private void validateFolderInSameProject(Long projectId, UUID folderId) {
+        if (folderId != null && !folderReader.existsInProject(folderId, projectId)) {
+            throw new FolderNotFoundException(folderId);
         }
     }
 

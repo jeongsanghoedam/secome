@@ -10,11 +10,11 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
-import com.ssafy.secome.document.domain.DocumentTreeNode;
+import com.ssafy.secome.folder.application.FolderNotFoundException;
+import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +34,9 @@ class DocumentServiceTest {
 
     @Mock
     private DocumentRepository documentRepository;
+
+    @Mock
+    private FolderReader folderReader;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -157,41 +160,20 @@ class DocumentServiceTest {
     }
 
     @Test
-    @DisplayName("자식 문서는 부모 아래로 중첩되고, 부모가 없는 문서만 루트로 올라온다")
-    void 문서_트리_조회() {
-        UUID rootId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
-        UUID childId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
-        UUID otherRootId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
+    @DisplayName("다른 프로젝트의 폴더를 지정해 문서를 만들면 FolderNotFoundException")
+    void 문서_생성_다른_프로젝트_폴더() {
+        UUID otherProjectFolderId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
         given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
-        given(documentRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
-                new DocumentTreeNode(rootId, "요구사항 명세서", null),
-                new DocumentTreeNode(childId, "회원 기능 명세", rootId),
-                new DocumentTreeNode(otherRootId, "API 명세서", null)
-        ));
+        given(folderReader.existsInProject(otherProjectFolderId, PROJECT_ID)).willReturn(false);
 
-        List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
+        assertThatThrownBy(() -> documentService.createDocument(
+                PROJECT_ID,
+                AUTHOR_ID,
+                new DocumentCreateCommand(DocumentCategory.PLANNING, "제목", "내용", null, otherProjectFolderId)
+        )).isInstanceOf(FolderNotFoundException.class);
 
-        assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(rootId, otherRootId);
-        assertThat(tree.get(0).children()).extracting(DocumentTreeResult::id).containsExactly(childId);
-        assertThat(tree.get(0).children().get(0).children()).isEmpty();
-        assertThat(tree.get(1).children()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("부모가 이 프로젝트에 없는 문서는 루트로 올려서 트리에서 빠지지 않게 한다")
-    void 문서_트리_부모_없는_자식() {
-        UUID orphanId = UUID.fromString("dddddddd-0000-0000-0000-000000000000");
-        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
-        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
-        given(documentRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
-                new DocumentTreeNode(orphanId, "부모가 사라진 문서", DOCUMENT_ID)
-        ));
-
-        List<DocumentTreeResult> tree = documentService.getDocumentTree(PROJECT_ID, AUTHOR_ID);
-
-        assertThat(tree).extracting(DocumentTreeResult::id).containsExactly(orphanId);
-        assertThat(tree.get(0).parentId()).isEqualTo(DOCUMENT_ID);
+        verify(documentRepository, never()).save(any());
     }
 
     @Test
