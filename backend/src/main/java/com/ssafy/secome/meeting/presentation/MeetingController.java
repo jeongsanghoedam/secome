@@ -5,6 +5,7 @@ import com.ssafy.secome.meeting.application.CreateMeetingService;
 import com.ssafy.secome.meeting.application.HostTransferResult;
 import com.ssafy.secome.meeting.application.HostTransferService;
 import com.ssafy.secome.meeting.application.MeetingCancelResult;
+import com.ssafy.secome.meeting.application.MeetingDetailService;
 import com.ssafy.secome.meeting.application.MeetingEndResult;
 import com.ssafy.secome.meeting.application.MeetingEndService;
 import com.ssafy.secome.meeting.application.MeetingJoinResult;
@@ -35,6 +36,7 @@ public class MeetingController {
     private final ConnectedMemberService connectedMemberService;
     private final HostTransferService hostTransferService;
     private final CancelMeetingService cancelMeetingService;
+    private final MeetingDetailService meetingDetailService;
 
     @PostMapping
     public ResponseEntity<MeetingResponse> create(
@@ -62,6 +64,14 @@ public class MeetingController {
     ) {
         MeetingEndResult result = meetingEndService.end(meetingId, memberId);
         return ResponseEntity.ok(MeetingEndResponse.from(result));
+    }
+
+    @GetMapping("/{meetingId}")
+    public ResponseEntity<MeetingDetailResponse> detail(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long meetingId
+    ) {
+        return ResponseEntity.ok(MeetingDetailResponse.from(meetingDetailService.getDetail(meetingId, requesterId)));
     }
 
     @GetMapping("/{meetingId}/connected-members")

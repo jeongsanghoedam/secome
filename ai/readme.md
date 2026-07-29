@@ -51,13 +51,14 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 | 메서드/경로 | 모델 | 역할 |
 | --- | --- | --- |
 | `POST /ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
-| `POST /ai/meetings/pre-generate` | gpt-5 | 사전 회의록(가이드) 생성 |
+| `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
 | `POST /ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |
 | `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
 | `POST /ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 (유저 인풋 + RAG 핵심 문서) |
 | `POST /ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 (반환만) |
+| `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 
 RAG는 PostgreSQL `pgvector`로 프로젝트 문서를 의미 검색하며, `pgvector`가 없으면 키워드(ILIKE) 검색으로 폴백합니다.
 
@@ -194,4 +195,4 @@ docker exec secome-ai curl -fsS http://localhost:7777/health   # {"status":"ok"}
 ```
 
 기동 로그에 `✅ pgvector 스키마 준비 완료` 가 찍히면 벡터 검색이 활성화된 상태입니다.
-`⚠️ pgvector 미사용(키워드 검색 폴백)` 이 찍히면 확장 생성에 실패한 것이니 DB 이미지·권한을 확인하세요.
+`⚠️ pgvector 미사용(키워드 검색 폴백)` 이 찍히면 확장 생성에 실패한 것이니 DB 이미지·권한을 확인하세요.

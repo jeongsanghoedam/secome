@@ -1,6 +1,7 @@
 package com.ssafy.secome.project.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -63,5 +64,22 @@ class ProjectMemberRepositoryTest {
     @DisplayName("멤버가 없는 프로젝트는 0을 반환한다")
     void 멤버_수_없음() {
         assertThat(projectMemberRepository.countByProjectId(999L)).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("프로젝트의 멤버를 가입순으로 반환하고, 다른 프로젝트는 섞이지 않는다")
+    void 멤버_목록_가입순() {
+        projectMemberRepository.saveAndFlush(ProjectMember.leader(1L, 10L));
+        projectMemberRepository.saveAndFlush(ProjectMember.member(1L, 20L));
+        projectMemberRepository.saveAndFlush(ProjectMember.member(2L, 30L)); // 다른 프로젝트
+
+        List<ProjectMember> result = projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(1L);
+
+        assertThat(result)
+                .extracting(ProjectMember::getMemberId, ProjectMember::getRole)
+                .containsExactly(
+                        tuple(10L, ProjectRole.LEADER),
+                        tuple(20L, ProjectRole.MEMBER)
+                );
     }
 }

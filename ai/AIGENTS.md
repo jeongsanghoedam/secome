@@ -74,12 +74,13 @@ ai/
 | 메서드/경로 | 모델 | 설명 |
 | --- | --- | --- |
 | `POST /ai/chat/completions` | nano | 실시간 RAG 챗봇 Q&A |
-| `POST /ai/meetings/pre-generate` | gpt-5 | 사전 회의록 생성 |
+| `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | nano | 식순 즉시 중간 요약 |
 | `POST /ai/meetings/section-revision` | gpt-5 | 식순 요약 사후 교정 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
 | `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
 | `POST /ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 |
 | `POST /ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 문서 갱신 제안(반환만) |
+| `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 
 세부 요청/응답 필드는 `schemas/ai_schemas.py`를 기준으로 한다.
