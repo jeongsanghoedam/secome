@@ -35,7 +35,10 @@ livekit:
   api-secret: ${LIVEKIT_API_SECRET}
 
 ai:
-  base-url: ${AI_BASE_URL}
+  # 위 파일 전체 방침(기본값 없이 fail-fast)의 의도적 예외. AI 서버가 아직
+  # Jenkins/Caddy에 배포·연결되지 않아서, 임시로 기본값을 둬 부팅 실패를 막는다.
+  # AI 서버 배포가 정해지면 이 기본값을 지우고 AI_BASE_URL을 필수로 되돌릴 것.
+  base-url: ${AI_BASE_URL:http://ai:7777}
 
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}
