@@ -9,7 +9,7 @@ export class ApiError extends Error {
   path?: string;
 
   constructor(errorData: any, fallbackStatus?: number) {
-    super(errorData?.message || 'API request failed');
+    super(errorData?.message || 'API 요청에 실패했습니다.');
     this.name = 'ApiError';
     this.code = errorData?.code;
     this.status = errorData?.status ?? fallbackStatus;
