@@ -3,6 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
+import { Button } from '@/components/common';
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 import { useMeetings } from '@/hooks/useMeetings';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
@@ -65,30 +66,27 @@ export default function MeetingRoomPage() {
 
   if (error) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-[#111]">
+      <div className="bg-bg-tertiary flex min-h-full items-center justify-center">
         <div className="text-center">
-          <p className="mb-4 text-red-400">{error}</p>
-          <button
-            onClick={() => router.back()}
-            className="rounded-lg bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20"
-          >
+          <p className="text-error mb-4 text-sm">{error}</p>
+          <Button variant="outline" onClick={() => router.back()}>
             돌아가기
-          </button>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-[#111] overflow-hidden">
+    <div className="bg-bg-tertiary absolute inset-0 flex flex-col overflow-hidden">
       <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
 
       {/* 메인 회의 섹션 */}
       <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* 좌측 하단 연결 상태 오버레이 */}
-        <div className="absolute bottom-6 left-6 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-sm px-3 py-1.5 rounded-full pointer-events-none">
-          <span className={`h-2 w-2 rounded-full ${connected ? 'bg-green-400' : 'bg-yellow-400'}`} />
-          <span className="text-sm text-white/80">{connected ? '연결됨' : '연결 중...'}</span>
+        <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
+          <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
+          <span className="text-text-secondary text-xs">{connected ? '연결됨' : '연결 중...'}</span>
         </div>
 
         <MeetingControlBar

@@ -60,7 +60,7 @@ export function ParticipantCard({
       style={{ containerType: 'size' }}
     >
       <div
-        className={`relative flex items-center justify-center overflow-hidden rounded-xl bg-[#1e1e1e] transition-all duration-200 ${isLoud ? 'ring-2 ring-green-500' : ''}`}
+        className={`bg-stage-tile shadow-card relative flex items-center justify-center overflow-hidden rounded-xl transition-all duration-200 ${isLoud ? 'ring-success ring-2' : ''}`}
         style={{
           width: '100cqw',
           height: '100cqh',
@@ -73,18 +73,18 @@ export function ParticipantCard({
           <VideoTrack publication={displayPub} />
         ) : (
           <div
-            className={`flex items-center justify-center rounded-full bg-[#3a3a3a] font-bold text-white ${avatarSize}`}
+            className={`bg-stage-tile-empty text-stage-on-dark flex items-center justify-center rounded-full font-bold ${avatarSize}`}
           >
             {initial}
           </div>
         )}
 
         {/* 하단 이름 + 마이크 상태 */}
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 px-3 py-2">
-          <span className="truncate text-xs font-medium text-white/90">
+        <div className="from-stage-overlay absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t px-3 py-2">
+          <span className="text-stage-on-dark truncate text-xs font-medium">
             {participant.identity ?? '알 수 없음'}
           </span>
-          {!isMicOn && <MicOff size={12} className="shrink-0 text-red-400" />}
+          {!isMicOn && <MicOff size={12} className="text-error shrink-0" />}
         </div>
       </div>
     </div>
