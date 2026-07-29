@@ -50,7 +50,7 @@ public class Document {
     @Column(name = "meeting_id")
     private Long meetingId;
 
-    // 문서가 속한 폴더. null 이면 폴더에 속하지 않은 최상위 문서다(docs/adr/0011).
+    // 문서가 속한 폴더. null 이면 폴더에 속하지 않은 최상위 문서다(docs/adr/0012).
     @Column(name = "folder_id")
     private UUID folderId;
 

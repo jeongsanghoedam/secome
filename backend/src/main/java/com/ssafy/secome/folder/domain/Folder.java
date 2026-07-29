@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-/** 문서를 담는 디렉토리. 폴더는 중첩되고, 문서는 폴더를 가리키기만 한다(docs/adr/0011). */
+/** 문서를 담는 디렉토리. 폴더는 중첩되고, 문서는 폴더를 가리키기만 한다(docs/adr/0012). */
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

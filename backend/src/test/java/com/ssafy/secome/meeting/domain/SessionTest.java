@@ -44,4 +44,23 @@ class SessionTest {
         assertThatThrownBy(() -> Session.create(10L, "주제", 20, List.of("정상", " ")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("recordSummary()는 요약을 기록한다")
+    void 요약_기록() {
+        Session session = Session.create(10L, "주제", 20, List.of("목표"));
+
+        session.recordSummary("AI가 만든 요약");
+
+        assertThat(session.getSummary()).isEqualTo("AI가 만든 요약");
+    }
+
+    @Test
+    @DisplayName("recordSummary()는 빈 값이면 예외")
+    void 빈_요약() {
+        Session session = Session.create(10L, "주제", 20, List.of("목표"));
+
+        assertThatThrownBy(() -> session.recordSummary(" "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

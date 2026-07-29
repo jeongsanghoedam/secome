@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 프로젝트의 폴더와 문서를 하나의 트리로 조립한다.
- * 폴더가 계층을 갖고 문서는 폴더를 가리키기만 하므로(docs/adr/0011), 두 목록을 한 번씩 읽어 메모리에서 엮는다.
+ * 폴더가 계층을 갖고 문서는 폴더를 가리키기만 하므로(docs/adr/0012), 두 목록을 한 번씩 읽어 메모리에서 엮는다.
  */
 @Service
 @RequiredArgsConstructor
