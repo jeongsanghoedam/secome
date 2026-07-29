@@ -70,11 +70,9 @@ ai/
   ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
   │   ├ router.py  schemas.py  service.py
   │   └ transcribe.py        # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
-  ├ documents/               # POST /ai/documents/{template-recommend,generate}
-  │   ├ router.py  schemas.py  service.py
-  │   └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
-  └ dev/
-      └ tester.py            # 테스트용 브라우저 UI (ENABLE_TEST_UI 일 때만 등록)
+  └ documents/               # POST /ai/documents/{template-recommend,generate}
+      ├ router.py  schemas.py  service.py
+      └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
 ```
 
 ### 규칙

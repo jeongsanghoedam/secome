@@ -62,6 +62,3 @@ CHAT_TEMPERATURE = float(os.getenv("GMS_CHAT_TEMPERATURE", "0.3"))
 
 # RAG 검색 시 컨텍스트로 붙일 문서 청크 개수
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "5"))
-
-# 테스트용 브라우저 UI(HTML 테스터) 노출 여부. 운영 환경에서는 기본 비활성화.
-ENABLE_TEST_UI = os.getenv("ENABLE_TEST_UI", "false").lower() in ("1", "true", "yes")
