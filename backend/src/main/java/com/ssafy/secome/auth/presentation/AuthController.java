@@ -3,6 +3,7 @@ package com.ssafy.secome.auth.presentation;
 import com.ssafy.secome.auth.application.RefreshTokenMissingException;
 import com.ssafy.secome.auth.application.TokenReissueResult;
 import com.ssafy.secome.auth.application.TokenReissueService;
+import com.ssafy.secome.auth.infrastructure.RefreshTokenCookie;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;

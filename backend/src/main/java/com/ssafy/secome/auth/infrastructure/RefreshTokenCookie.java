@@ -1,4 +1,4 @@
-package com.ssafy.secome.auth.presentation;
+package com.ssafy.secome.auth.infrastructure;
 
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;

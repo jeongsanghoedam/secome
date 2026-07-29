@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.auth.application.TokenReissueResult;
 import com.ssafy.secome.auth.application.TokenReissueService;
+import com.ssafy.secome.auth.infrastructure.RefreshTokenCookie;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

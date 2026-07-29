@@ -1,7 +1,6 @@
 package com.ssafy.secome.auth.infrastructure;
 
 import com.ssafy.secome.auth.application.RefreshTokenStore;
-import com.ssafy.secome.auth.presentation.RefreshTokenCookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
