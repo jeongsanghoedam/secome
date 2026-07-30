@@ -52,6 +52,10 @@ public class SecurityConfig {
                         .requestMatchers("/oauth2/**", "/login/oauth2/**", "/auth/reissue", "/auth/logout", "/error").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        // 브라우저 WebSocket 은 핸드셰이크에 Authorization 헤더를 못 싣는다.
+                        // 인증은 직후 STOMP CONNECT 프레임에서 한다 — 핸드셰이크만 하고 CONNECT 를
+                        // 안 하면 아무것도 구독·전송할 수 없다.
+                        .requestMatchers("/ws").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2
