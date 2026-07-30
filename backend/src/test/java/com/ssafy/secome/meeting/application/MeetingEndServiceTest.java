@@ -194,8 +194,8 @@ class MeetingEndServiceTest {
     }
 
     @Test
-    @DisplayName("deleteRoom이 비정상 응답이면 LiveKitCommunicationException, 완료 저장은 호출되지 않는다")
-    void deleteRoom_실패() throws IOException {
+    @DisplayName("deleteRoom이 비정상 응답이어도 종료는 완료된다 — 룸 삭제는 뒷정리라 기록을 막지 않는다")
+    void deleteRoom_실패해도_종료_완료() throws IOException {
         Long meetingId = 1L;
         Meeting meeting = meeting(meetingId, Instant.now());
         when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
@@ -203,10 +203,13 @@ class MeetingEndServiceTest {
         stubHost(meetingId, 1L, 2L);
         stubDeleteRoom("1", serverError());
 
-        assertThatThrownBy(() -> meetingEndService.end(meetingId, 1L))
-                .isInstanceOf(LiveKitCommunicationException.class);
+        MeetingEndResult result = meetingEndService.end(meetingId, 1L);
 
-        verify(meetingRepository, times(1)).save(meeting);
+        assertThat(result.endedAt()).isNotNull();
+        // 선점 + 완료 두 번 저장됐다 = endStartedAt 만 남은 좀비가 되지 않았다
+        verify(meetingRepository, times(2)).save(meeting);
+        assertThat(meeting.isEnded()).isTrue();
+        assertThat(meeting.isEnding()).isFalse();
     }
 
     @Test
