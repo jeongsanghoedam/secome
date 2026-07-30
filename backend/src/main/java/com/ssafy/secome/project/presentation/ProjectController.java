@@ -18,6 +18,9 @@ import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -81,16 +84,20 @@ public class ProjectController {
         return ResponseEntity.ok(ProjectResponse.from(project, ProjectRole.LEADER));
     }
 
-    // 프로젝트원 추가 (리더만 가능, 최대 10명)
+    // 프로젝트원 추가 (리더만 가능, 최대 10명). 여러 명을 한 번에 추가하며 하나라도 실패하면 전체가 거부된다
     @PostMapping("/{projectId}/members")
-    public ResponseEntity<ProjectMemberResponse> addMember(
+    public ResponseEntity<List<ProjectMemberResponse>> addMembers(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long projectId,
             @Valid @RequestBody AddProjectMemberRequest request
     ) {
-        ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
-        MemberResult profile = memberQueryService.getMember(member.getMemberId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member, profile));
+        List<ProjectMember> added = projectMemberService.addMembers(request.toCommand(projectId, requesterId));
+        Map<Long, MemberResult> profiles = memberQueryService
+                .getMembers(added.stream().map(ProjectMember::getMemberId).toList()).stream()
+                .collect(Collectors.toMap(MemberResult::memberId, Function.identity()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(added.stream()
+                .map(member -> ProjectMemberResponse.from(member, profiles.get(member.getMemberId())))
+                .toList());
     }
 
     // 프로젝트 멤버 목록 조회 (역할·프로필 포함). 요청자도 이 프로젝트의 멤버여야 한다
