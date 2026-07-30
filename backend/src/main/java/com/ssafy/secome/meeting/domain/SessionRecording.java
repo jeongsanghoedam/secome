@@ -125,6 +125,14 @@ public class SessionRecording {
         return status == RecordingStatus.RECORDING;
     }
 
+    /**
+     * 결과가 확정된 녹음. 완료 소식은 우리가 요청해서 받는 것이 아니라 밖에서 밀려 들어오므로,
+     * 같은 소식이 두 번 왔는지 가리는 데 쓴다.
+     */
+    public boolean isFinished() {
+        return status == RecordingStatus.COMPLETED || status == RecordingStatus.FAILED;
+    }
+
     /** 변환할 파일이 준비됐는지. */
     public boolean isTranscribable() {
         return status == RecordingStatus.COMPLETED;
@@ -146,7 +154,7 @@ public class SessionRecording {
 
     // 끝난 녹음은 되돌아가지 않는다. 웹훅이 중복으로 와도 결과가 바뀌면 안 된다.
     private void requireNotFinished() {
-        if (status == RecordingStatus.COMPLETED || status == RecordingStatus.FAILED) {
+        if (isFinished()) {
             throw new IllegalStateException("이미 끝난 녹음입니다: " + status);
         }
     }
