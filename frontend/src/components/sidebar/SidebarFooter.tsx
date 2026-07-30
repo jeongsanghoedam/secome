@@ -1,6 +1,6 @@
 'use client';
 
-import { RefreshCw, Settings } from 'lucide-react';
+import { RefreshCw, Settings, User } from 'lucide-react';
 import { useState } from 'react';
 
 import { toast } from '@/components/common/Toast';
@@ -70,14 +70,16 @@ export default function SidebarFooter() {
     return null;
   }
 
+  const displayName = member.name || member.email || '이름 없음';
+
   return (
     <div className="flex items-center gap-2 border-t border-border px-3 py-2">
       <div className="relative shrink-0">
         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white text-sm font-bold overflow-hidden">
           {member.profileImageUrl ? (
-            <img src={member.profileImageUrl} alt={member.nickname || member.name} className="h-full w-full object-cover" />
+            <img src={member.profileImageUrl} alt={displayName} className="h-full w-full object-cover" />
           ) : (
-            (member.nickname || member.name).charAt(0).toUpperCase()
+            <User size={16} />
           )}
         </div>
         {/* Status Dot */}
@@ -86,7 +88,7 @@ export default function SidebarFooter() {
 
       <div className="flex grow flex-col items-start overflow-hidden">
         <span className="truncate w-full text-[12px] font-semibold text-text-primary">
-          {member.nickname || member.name}
+          {displayName}
         </span>
         <span className="truncate w-full text-[10px] font-medium text-text-secondary">
           {member.email}
