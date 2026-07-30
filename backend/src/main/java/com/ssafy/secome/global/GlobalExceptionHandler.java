@@ -52,6 +52,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ) {
         HttpServletRequest httpRequest = ((ServletWebRequest) request).getRequest();
 
+        if (status.is5xxServerError()) {
+            log.error("Spring MVC 예외가 {} 로 변환됐습니다: {} {}",
+                    status.value(), httpRequest.getMethod(), httpRequest.getRequestURI(), e);
+        }
+
         // 카테고리 오타는 DOC_003 으로 구분해준다 — 프론트가 "필수값 누락"과 섞이면 안내를 못 한다.
         // TODO: enum 검사하는 어노테이션을 만들고 제거
         if (e instanceof HttpMessageNotReadableException readError && isInvalidCategory(readError)) {
