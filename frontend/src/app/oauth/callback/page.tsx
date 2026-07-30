@@ -5,6 +5,7 @@ import { useEffect, Suspense } from 'react';
 
 import { Loader } from '@/components/common';
 import { api } from '@/lib/api';
+import { accessTokenCookieFromToken } from '@/lib/auth';
 
 function CallbackHandler() {
   const router = useRouter();
@@ -15,7 +16,8 @@ function CallbackHandler() {
       const token = searchParams.get('accessToken');
 
       if (token) {
-        document.cookie = `accessToken=${token}; path=/; max-age=1800`;
+        // RT 는 로그인 시 백엔드가 HttpOnly 쿠키로 이미 내려줬다 — 여기서 다룰 게 없다.
+        document.cookie = accessTokenCookieFromToken(token);
 
         try {
           // Token is already saved in the cookie above, so api.get will use it automatically.
