@@ -16,7 +16,6 @@ public record DocumentCreateRequest(
         @NotBlank(message = "내용은 필수 입력값입니다.")
         String content,
 
-
         UUID folderId
 ) {
 
