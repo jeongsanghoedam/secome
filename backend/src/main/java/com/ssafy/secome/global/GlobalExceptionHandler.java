@@ -65,6 +65,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         ErrorCode resolved = resolveErrorCode(status);
         if (resolved == null) {
+            if (!status.is5xxServerError()) {
+                log.warn("매핑되지 않은 상태로 응답합니다: {} {} → {}",
+                        httpRequest.getMethod(), httpRequest.getRequestURI(), status.value());
+            }
             return super.handleExceptionInternal(e, body, headers, status, request);
         }
         return toObjectResponse(build(resolved, httpRequest));
