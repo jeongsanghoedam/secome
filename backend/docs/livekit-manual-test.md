@@ -461,6 +461,150 @@ LiveKit CLI(`lk`)나 LiveKit REST API로 참가자 attributes를 직접 조작�
 
 ---
 
+## 시나리오: 세션 대화기록 변환 (LiveKit·웹훅 없이)
+
+**이 시나리오만 위의 공통 준비가 필요 없다.** 변환을 기동하는 것이 웹훅이 아니라
+스케줄러이기 때문이다 — 스케줄러는 "파일이 준비됐는데 대기열에 없는 녹음" 을 매 분 훑으므로,
+`session_recording` 에 `COMPLETED` 행을 손으로 넣으면 LiveKit 없이 전 구간이 돈다.
+JWT 도, 회의 입장도 필요 없다.
+
+확인되는 것: 서명 주소 발급 → `ai` 호출 → 발화 저장 → **절대 시각 환산**.
+확인 안 되는 것: 실제 녹음·업로드·웹훅, 그리고 `objectKey` 의 실제 형태(배포 후 별도 확인).
+
+아래 명령은 bash 기준(macOS/Linux). PowerShell 이면 여러 줄 문자열만 주의한다.
+
+### 1) 저장소와 DB 띄우기
+
+리포 루트에서:
+
+```bash
+docker compose up -d postgres minio minio-init
+docker compose logs minio-init      # 버킷 생성 + 익명 차단이 끝났는지 확인
+```
+
+`minio-init` 은 할 일을 마치면 종료된다. 콘솔은 `http://localhost:9001`
+(기본 계정 `secome` / `secome-secret`).
+
+익명 읽기가 정말 막혔는지는 서명 없이 받아 보면 안다 — `AccessDenied` 가 나와야 정상이다.
+
+```bash
+curl -s http://localhost:9000/secome-recordings/meetings/1/sessions/1.ogg | head -c 200
+```
+
+### 2) 한국어 음성 파일 올리기
+
+몇십 초짜리 한국어 음성이면 된다. 확장자는 반드시 `.ogg` — `ai` 서버가 확장자로 포맷을
+판별한다.
+
+```bash
+docker run --rm --network host -v "$PWD:/w" -w /w minio/mc sh -c \
+  "mc alias set local http://localhost:9000 secome secome-secret && \
+   mc cp sample.ogg local/secome-recordings/meetings/1/sessions/1.ogg"
+```
+
+`ffmpeg` 이 있으면 아무 오디오나 바꿔서 쓰면 된다:
+`ffmpeg -i sample.m4a -c:a libopus -b:a 32k sample.ogg`
+
+### 3) 녹음 행 직접 넣기
+
+`session_recording.session_id` 가 `meeting_session` 을 참조하고, 그게 다시
+`meeting → project → member` 로 이어진다. 빈 DB 라면 사슬을 통째로 만든다.
+
+```bash
+docker exec -i secome-postgres psql -U secome -d secome <<'SQL'
+INSERT INTO member (provider, oauth_id, email, name, created_at)
+VALUES ('GOOGLE', 'stt-local', 'stt@local', '변환테스트', now())
+ON CONFLICT (provider, oauth_id) DO NOTHING;
+
+INSERT INTO project (project_name, description, created_by, created_at)
+SELECT 'STT 로컬 확인', null, id, now() FROM member WHERE oauth_id = 'stt-local';
+
+INSERT INTO meeting (project_id, title, start_at, created_at)
+SELECT id, '변환 확인용 회의', now(), now() FROM project WHERE project_name = 'STT 로컬 확인';
+
+INSERT INTO meeting_session (meeting_id, topic, duration_minutes, status)
+SELECT id, '변환 확인용 세션', 10, 'ENDED' FROM meeting WHERE title = '변환 확인용 회의';
+
+-- 여기가 핵심. started_at 이 발화 시각 환산의 기준점이 된다.
+INSERT INTO session_recording (session_id, egress_id, status, object_key, started_at, ended_at, created_at)
+SELECT s.id, 'manual-stt-1', 'COMPLETED', 'meetings/1/sessions/1.ogg',
+       TIMESTAMP '2026-07-30 01:00:00', TIMESTAMP '2026-07-30 01:10:00', now()
+FROM meeting_session s WHERE s.topic = '변환 확인용 세션';
+SQL
+```
+
+### 4) `ai` 서버와 백엔드 띄우기
+
+`ai` 서버는 **호스트에서** 띄운다. 컨테이너 안이면 서명 주소의 `localhost:9000` 이 MinIO 가
+아니라 자기 자신을 가리켜 다운로드가 실패한다.
+
+```bash
+cd ai && source .venv/bin/activate && uvicorn main:app --reload --port 7777
+```
+
+`.env` 에 `GMS_KEY` 가 있어야 한다. 없으면 STT 호출이 5xx 로 떨어지고, 그건 재시도 대상이라
+1분마다 계속 다시 시도한다.
+
+새 터미널에서:
+
+```bash
+cd backend && ./gradlew bootRun
+```
+
+### 5) 기다렸다가 확인
+
+스케줄러는 1분 주기다. 일감을 찾으면 그때만 로그를 남긴다.
+
+```
+세션 변환을 시작합니다. 새로 등록 1건, 처리 대상 1건
+```
+
+```bash
+docker exec -i secome-postgres psql -U secome -d secome <<'SQL'
+SELECT id, status, attempts, last_error FROM session_transcription;
+SELECT spoken_at, ended_at, left(text, 40) FROM session_utterance ORDER BY spoken_at;
+SQL
+```
+
+봐야 할 것 세 가지.
+
+- `session_transcription.status` 가 `COMPLETED`
+- `session_utterance` 의 `spoken_at` 이 증가한다
+- **`spoken_at` 이 `01:00:00` + 오프셋과 맞는다.** 첫 발화가 오디오 3.2초 지점이면
+  `01:00:03.200` 이어야 한다. 이게 어긋나면 환산 기준점이 틀린 것이다
+
+### 6) 실패 경로도 본다
+
+두 갈래가 실제로 다르게 도는지 확인한다. 이 구분이 이번 작업의 핵심 중 하나다.
+
+**다시 해도 같은 실패(4xx) → 재시도하지 않는다.** 25MB 를 넘는 파일을 올리고 새 녹음 행을
+넣는다. `status` 가 `FAILED`, `attempts` 가 **1에서 멈춰야** 한다.
+
+**다시 하면 될 수도 있는 실패(5xx) → 재시도한다.** 없는 키로 녹음 행을 넣는다
+(`object_key = 'meetings/1/sessions/nope.ogg'`). `ai` 가 다운로드에 실패해 502 를 주고,
+`attempts` 가 1분마다 늘다가 5에서 `FAILED` 로 확정돼야 한다.
+
+```bash
+docker exec -i secome-postgres psql -U secome -d secome -c \
+  "SELECT status, attempts, left(last_error, 60) FROM session_transcription ORDER BY id;"
+```
+
+**버려진 선점 회수**도 여기서 볼 수 있다. 변환 중에 백엔드를 강제 종료하면 행이 `RUNNING`
+으로 남는데, 15분 뒤 다음 주기가 되찾아 `attempts` 를 하나 더 올린다. 급하면
+`SessionTranscriptionQueue.ABANDONED_AFTER` 를 잠깐 줄여서 본다.
+
+### 7) 정리
+
+```bash
+docker exec -i secome-postgres psql -U secome -d secome <<'SQL'
+DELETE FROM session_utterance;
+DELETE FROM session_transcription;
+DELETE FROM session_recording WHERE egress_id LIKE 'manual-stt-%';
+SQL
+```
+
+---
+
 ## Swagger UI로 테스트하기
 
 PowerShell 명령어 대신 브라우저에서 클릭으로 테스트하고 싶다면, 이 프로젝트엔 Swagger UI가
