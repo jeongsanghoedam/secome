@@ -11,6 +11,7 @@ import { useMeetingChatStore } from '@/store/useMeetingChatStore';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
 import { ChatPanel } from './components/ChatPanel';
+import { ChatPopupStack } from './components/ChatPopupStack';
 import { ChatToggleButton } from './components/ChatToggleButton';
 import { MeetingControlBar } from './components/MeetingControlBar';
 import { MeetingHeader } from './components/MeetingHeader';
@@ -98,14 +99,6 @@ export default function MeetingRoomPage() {
           {/* 원격 참가자 소리. 화면에 보이는 건 자동재생이 막혔을 때의 버튼뿐이다. */}
           <RoomAudio room={room} />
 
-          {/* 좌측 하단 연결 상태 오버레이 */}
-          <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
-            <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
-            <span className="text-text-secondary text-xs">
-              {connected ? '연결됨' : '연결 중...'}
-            </span>
-          </div>
-
           <MeetingControlBar
             isMicOn={isMicOn}
             isCamOn={isCamOn}
@@ -118,6 +111,9 @@ export default function MeetingRoomPage() {
           />
 
           <ChatToggleButton />
+
+          {/* 패널이 닫힌 동안 온 메시지를 토글 버튼 위에 쌓아 보여준다 */}
+          <ChatPopupStack projectId={projectId} />
 
           <MeetingStage participants={participants} />
         </div>

@@ -24,6 +24,9 @@ export interface SystemEntry {
 
 export type MeetingChatEntry = ChatEntry | SystemEntry;
 
+/** 화면에 동시에 띄우는 팝업 최대 개수. 넘으면 오래된 것부터 밀려난다. */
+const MAX_POPUPS = 3;
+
 interface MeetingChatState {
   meetingId: string | null;
   entries: MeetingChatEntry[];
@@ -33,6 +36,11 @@ interface MeetingChatState {
   seen: Record<string, true>;
   unreadCount: number;
   isOpen: boolean;
+  /**
+   * 패널이 닫힌 동안 도착한 메시지. 토글 버튼 위에 잠깐 쌓아 보여준다.
+   * unreadCount 와 같은 조건으로 채워지므로 백필·내가 보낸 메시지는 들어오지 않는다.
+   */
+  popups: ChatEntry[];
 
   enterRoom: (meetingId: string) => void;
   receive: (entry: ChatEntry, countUnread: boolean) => void;
@@ -40,6 +48,7 @@ interface MeetingChatState {
   addSystem: (actorId: string, action: SystemEntry['action']) => void;
   setOpen: (isOpen: boolean) => void;
   toggleOpen: () => void;
+  dismissPopup: (id: string) => void;
 }
 
 /**
@@ -92,12 +101,20 @@ export const useMeetingChatStore = create<MeetingChatState>()(
       seen: {},
       unreadCount: 0,
       isOpen: false,
+      popups: [],
 
       // 다른 회의로 들어왔으면 이전 로그를 버린다. 같은 회의면 새로고침 복구로 보고 그대로 쓴다.
       enterRoom: (meetingId) =>
         set((state) => {
           if (state.meetingId !== meetingId) {
-            return { meetingId, entries: [], watermarks: {}, seen: {}, unreadCount: 0 };
+            return {
+              meetingId,
+              entries: [],
+              watermarks: {},
+              seen: {},
+              unreadCount: 0,
+              popups: [],
+            };
           }
           const seen: Record<string, true> = {};
           for (const entry of state.entries) seen[entry.id] = true;
@@ -107,8 +124,13 @@ export const useMeetingChatStore = create<MeetingChatState>()(
       receive: (entry, countUnread) =>
         set((state) => {
           if (state.seen[entry.id]) return state;
-          const unread = countUnread && !state.isOpen ? state.unreadCount + 1 : state.unreadCount;
-          return { ...applyChat(state, entry), unreadCount: unread };
+          // 놓친 메시지 = 라이브 수신인데 패널이 닫혀 있었다. 배지와 팝업이 같은 판정을 쓴다.
+          const missed = countUnread && !state.isOpen;
+          return {
+            ...applyChat(state, entry),
+            unreadCount: missed ? state.unreadCount + 1 : state.unreadCount,
+            popups: missed ? [...state.popups, entry].slice(-MAX_POPUPS) : state.popups,
+          };
         }),
 
       // 백필은 입장 전 대화라 안 읽은 수에 넣지 않는다 (입장 직후 배지가 수백으로 튀는 것을 막는다).
@@ -135,9 +157,15 @@ export const useMeetingChatStore = create<MeetingChatState>()(
           return { entries: trim(insertByTime(state.entries, entry)) };
         }),
 
-      setOpen: (isOpen) => set(isOpen ? { isOpen, unreadCount: 0 } : { isOpen }),
+      // 패널을 열면 안 읽은 표시가 의미를 잃으므로 배지와 팝업을 함께 비운다.
+      setOpen: (isOpen) => set(isOpen ? { isOpen, unreadCount: 0, popups: [] } : { isOpen }),
       toggleOpen: () =>
-        set((state) => (state.isOpen ? { isOpen: false } : { isOpen: true, unreadCount: 0 })),
+        set((state) =>
+          state.isOpen ? { isOpen: false } : { isOpen: true, unreadCount: 0, popups: [] },
+        ),
+
+      dismissPopup: (id) =>
+        set((state) => ({ popups: state.popups.filter((popup) => popup.id !== id) })),
     }),
     {
       name: 'secome-meeting-chat',
