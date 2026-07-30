@@ -30,7 +30,8 @@ public class DocumentDeleteController {
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "문서 삭제 성공"),
             @ApiResponse(responseCode = "403", description = "DOC_002: 작성자도 리더도 아님 / DOC_004: 해당 프로젝트의 멤버가 아님"),
-            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음")
+            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "DOC_005: 회의 참고 문서로 등록되어 있어 삭제할 수 없음")
     })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocument(

@@ -6,6 +6,7 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import java.util.List;
@@ -21,6 +22,7 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final FolderReader folderReader;
+    private final MeetingReferenceReader meetingReferenceReader;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipReader projectMembershipReader;
 
@@ -91,8 +93,22 @@ public class DocumentService {
 
         validateProjectMember(document.getProjectId(), memberId);
         validateAuthorOrLeader(document, memberId);
+        validateNotReferencedByMeeting(id);
 
         documentRepository.delete(document);
+    }
+
+    /**
+     * meeting_reference_document 가 documents(id) 를 ON DELETE 옵션 없이 참조하므로, 참조된 문서를
+     * 그냥 지우면 FK 위반이 500 으로 새어 나간다. 삭제를 막고 어떤 상황인지 알려주는 편이 낫다.
+     *
+     * <p>회의가 "이 문서를 참고했다"는 기록은 사용자 모르게 사라지면 되돌릴 수 없다. 휴지통(soft delete)이
+     * 들어오면 행을 지우지 않게 되어 이 방어는 필요 없어진다.
+     */
+    private void validateNotReferencedByMeeting(UUID id) {
+        if (meetingReferenceReader.isReferencedByMeeting(id)) {
+            throw new DocumentReferencedByMeetingException(id);
+        }
     }
 
     private void validateAuthorOrLeader(Document document, Long memberId) {

@@ -13,6 +13,7 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import java.util.Optional;
@@ -37,6 +38,9 @@ class DocumentServiceTest {
 
     @Mock
     private FolderReader folderReader;
+
+    @Mock
+    private MeetingReferenceReader meetingReferenceReader;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -199,6 +203,19 @@ class DocumentServiceTest {
         documentService.deleteDocument(DOCUMENT_ID, LEADER_ID);
 
         verify(documentRepository).delete(document);
+    }
+
+    @Test
+    @DisplayName("회의 참고 문서로 등록되어 있으면 삭제를 막는다 — FK 위반이 500 으로 새는 것을 방지")
+    void 문서_삭제_회의_참조중() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(meetingReferenceReader.isReferencedByMeeting(DOCUMENT_ID)).willReturn(true);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentReferencedByMeetingException.class);
+
+        verify(documentRepository, never()).delete(any());
     }
 
     @Test

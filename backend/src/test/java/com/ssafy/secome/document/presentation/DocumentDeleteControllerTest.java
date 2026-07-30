@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.document.application.DocumentNotFoundException;
+import com.ssafy.secome.document.application.DocumentReferencedByMeetingException;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
@@ -74,5 +75,16 @@ class DocumentDeleteControllerTest {
         mockMvc.perform(delete(PATH))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("DOC_001"));
+    }
+
+    @Test
+    @DisplayName("회의 참고 문서로 등록되어 있으면 409 DOC_005")
+    void 삭제_회의_참조중_409() throws Exception {
+        doThrow(new DocumentReferencedByMeetingException(DOCUMENT_ID))
+                .when(documentService).deleteDocument(any(), any());
+
+        mockMvc.perform(delete(PATH))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DOC_005"));
     }
 }
