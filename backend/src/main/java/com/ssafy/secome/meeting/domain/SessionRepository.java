@@ -12,5 +12,7 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
 
     List<Session> findByMeetingIdIn(Collection<Long> meetingIds);
 
+    List<Session> findByMeetingIdAndStatus(Long meetingId, SessionStatus status);
+
     void deleteByMeetingId(Long meetingId);
 }

@@ -3,6 +3,7 @@ package com.ssafy.secome.meeting.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,11 +44,15 @@ class MeetingEndServiceTest {
     @Mock
     private RoomServiceClient roomServiceClient;
 
+    @Mock
+    private SessionEndService sessionEndService;
+
     private MeetingEndService meetingEndService;
 
     @BeforeEach
     void setUp() {
-        meetingEndService = new MeetingEndService(meetingRepository, meetingParticipantRepository, roomServiceClient);
+        meetingEndService = new MeetingEndService(
+                meetingRepository, meetingParticipantRepository, roomServiceClient, sessionEndService);
     }
 
     private Meeting meeting(Long meetingId, Instant startAt) {
@@ -191,6 +196,40 @@ class MeetingEndServiceTest {
         assertThatThrownBy(() -> meetingEndService.end(meetingId, 1L))
                 .isInstanceOf(MeetingNotFoundException.class);
         verify(roomServiceClient, never()).deleteRoom(any());
+        verify(sessionEndService, never()).endInProgress(any(), any());
+    }
+
+    @Test
+    @DisplayName("회의를 종료하면 진행 중이던 세션도 종료된다")
+    void 진행중_세션도_종료() throws IOException {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingRepository.save(meeting)).thenReturn(meeting);
+        stubHost(meetingId, 1L, 2L);
+        stubDeleteRoom("1", success());
+
+        meetingEndService.end(meetingId, 1L);
+
+        verify(sessionEndService).endInProgress(eq(meetingId), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("deleteRoom 실패 후 재호출돼도 세션 정리를 다시 시도한다")
+    void deleteRoom_실패_후_재호출시_세션_정리_재시도() throws IOException {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        meeting.beginEnding(Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingRepository.save(meeting)).thenReturn(meeting);
+        stubHost(meetingId, 1L, 2L);
+        stubDeleteRoom("1", success());
+
+        meetingEndService.end(meetingId, 1L);
+
+        // 선점(beginEnding)은 건너뛰었지만 세션 정리는 건너뛰지 않는다.
+        verify(meetingRepository, times(1)).save(meeting);
+        verify(sessionEndService).endInProgress(eq(meetingId), any(Instant.class));
     }
 
     @Test

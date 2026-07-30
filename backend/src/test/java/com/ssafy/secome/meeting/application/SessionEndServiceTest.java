@@ -9,6 +9,7 @@ import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.Session;
 import com.ssafy.secome.meeting.domain.SessionNotModifiableException;
 import com.ssafy.secome.meeting.domain.SessionRepository;
+import com.ssafy.secome.meeting.domain.SessionStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -110,5 +111,32 @@ class SessionEndServiceTest {
 
         assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 2L))
                 .isInstanceOf(NotHostException.class);
+    }
+
+    @Test
+    @DisplayName("진행 중인 세션을 모두 종료한다")
+    void 진행중_일괄_종료() {
+        Session first = session(1L);
+        Session second = session(2L);
+        first.start(Instant.now());
+        second.start(Instant.now());
+        given(sessionRepository.findByMeetingIdAndStatus(10L, SessionStatus.IN_PROGRESS))
+                .willReturn(List.of(first, second));
+
+        Instant endedAt = Instant.now();
+        sessionEndService.endInProgress(10L, endedAt);
+
+        assertThat(first.getStatus()).isEqualTo(SessionStatus.ENDED);
+        assertThat(first.getEndedAt()).isEqualTo(endedAt);
+        assertThat(second.getStatus()).isEqualTo(SessionStatus.ENDED);
+    }
+
+    @Test
+    @DisplayName("진행 중인 세션이 없으면 아무것도 하지 않는다")
+    void 진행중_없으면_무시() {
+        given(sessionRepository.findByMeetingIdAndStatus(10L, SessionStatus.IN_PROGRESS))
+                .willReturn(List.of());
+
+        sessionEndService.endInProgress(10L, Instant.now());
     }
 }

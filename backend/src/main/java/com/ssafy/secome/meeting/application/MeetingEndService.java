@@ -19,6 +19,7 @@ public class MeetingEndService {
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final RoomServiceClient roomServiceClient;
+    private final SessionEndService sessionEndService;
 
     public MeetingEndResult end(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
@@ -44,6 +45,9 @@ public class MeetingEndService {
                 throw new MeetingNotFoundException();
             }
         }
+
+        // 선점 이후에, 그리고 if 블록 밖에서 부른다 — deleteRoom 이 실패해 /end 가 재호출돼도 다시 정리된다.
+        sessionEndService.endInProgress(meetingId, Instant.now());
 
         deleteRoom(meetingId.toString());
 
