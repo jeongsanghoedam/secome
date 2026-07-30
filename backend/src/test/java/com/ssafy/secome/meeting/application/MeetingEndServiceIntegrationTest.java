@@ -1,7 +1,6 @@
 package com.ssafy.secome.meeting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -72,8 +71,8 @@ class MeetingEndServiceIntegrationTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    @DisplayName("deleteRoom 실패 후 재시도하면 선점 저장 없이 곧바로 완료까지 이어진다(실제 DB로 재현)")
-    void deleteRoom_실패_후_재시도로_완료() throws IOException {
+    @DisplayName("deleteRoom 이 실패해도 종료 중 상태로 남지 않고 완료된다(실제 DB로 재현)")
+    void deleteRoom_실패해도_종료_완료() throws IOException {
         Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now(), Instant.now()));
         Long meetingId = created.getId();
         Long initialVersion = created.getVersion();
@@ -82,23 +81,17 @@ class MeetingEndServiceIntegrationTest {
         Call<Void> failingCall = mock(Call.class);
         when(failingCall.execute())
                 .thenReturn(Response.error(500, ResponseBody.create("{}", MediaType.get("application/json"))));
-        Call<Void> succeedingCall = mock(Call.class);
-        when(succeedingCall.execute()).thenReturn(Response.success(null));
-        when(roomServiceClient.deleteRoom(meetingId.toString())).thenReturn(failingCall, succeedingCall);
-
-        assertThatThrownBy(() -> meetingEndService.end(meetingId, 1L))
-                .isInstanceOf(LiveKitCommunicationException.class);
-        Meeting afterFailure = meetingRepository.findById(meetingId).orElseThrow();
-        assertThat(afterFailure.isEnding()).isTrue();
-        assertThat(afterFailure.getEndedAt()).isNull();
-        assertThat(afterFailure.getVersion()).isEqualTo(initialVersion + 1);
+        when(roomServiceClient.deleteRoom(meetingId.toString())).thenReturn(failingCall);
 
         MeetingEndResult result = meetingEndService.end(meetingId, 1L);
 
+        assertThat(result.endedAt()).isNotNull();
         Meeting confirmed = meetingRepository.findById(meetingId).orElseThrow();
         assertThat(confirmed.isEnded()).isTrue();
-        assertThat(result.endedAt()).isNotNull();
+        // 이 단정이 좀비 방지의 핵심이다 — endStartedAt 만 채워진 상태로 멈추면 여기서 깨진다.
+        assertThat(confirmed.isEnding()).isFalse();
         assertThat(confirmed.getVersion()).isEqualTo(initialVersion + 2);
-        verify(roomServiceClient, times(2)).deleteRoom(meetingId.toString());
+        // 재시도가 필요 없으므로 한 번만 부른다
+        verify(roomServiceClient, times(1)).deleteRoom(meetingId.toString());
     }
 }
