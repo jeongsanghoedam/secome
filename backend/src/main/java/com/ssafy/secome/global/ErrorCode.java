@@ -35,6 +35,7 @@ public enum ErrorCode {
     MEETING_013(HttpStatus.NOT_FOUND, "MEETING_013", "세션을 찾을 수 없습니다."),
     MEETING_014(HttpStatus.CONFLICT, "MEETING_014", "이전 세션이 아직 종료되지 않았습니다."),
     MEETING_015(HttpStatus.CONFLICT, "MEETING_015", "세션 상태가 유효하지 않습니다."),
+    MEETING_016(HttpStatus.UNAUTHORIZED, "MEETING_016", "녹음 웹훅을 신뢰할 수 없습니다."),
 
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
     DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),

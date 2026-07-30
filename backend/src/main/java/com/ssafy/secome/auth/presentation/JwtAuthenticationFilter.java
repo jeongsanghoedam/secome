@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -25,14 +26,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final ErrorResponseWriter errorResponseWriter;
 
     /**
-     * 리이슈·로그아웃은 access 가 만료된 상태에서 부르는 요청이라, 프론트가 다른 요청과 똑같이
-     * Authorization 헤더를 붙여 보내면 이 필터가 만료 access 를 만나 컨트롤러 도달 전에
-     * 체인을 끊어 버린다. permitAll 은 인가만 열 뿐 이 커스텀 필터는 막지 못하므로 여기서 직접 뺀다.
+     * 우리 access 토큰이 아닌 Authorization 헤더가 오는 자리들. permitAll 은 인가만 열 뿐 이
+     * 커스텀 필터는 막지 못하므로 여기서 직접 뺀다.
+     *
+     * <ul>
+     *   <li>{@code /auth/reissue}, {@code /auth/logout} — access 가 만료된 상태에서 부르는
+     *       요청이라, 프론트가 다른 요청과 똑같이 헤더를 붙여 보내면 이 필터가 만료 access 를
+     *       만나 컨트롤러 도달 전에 체인을 끊어 버린다.
+     *   <li>{@code /webhooks/livekit} — LiveKit 이 자기 서명 토큰을 Authorization 에 담아 보낸다.
+     *       지금은 {@code Bearer } 접두어가 없어 우연히 통과하지만, 그 접두어 하나에 기대면
+     *       LiveKit 이 형식을 바꾸는 순간 웹훅 전체가 401 로 조용히 죽는다.
+     * </ul>
      */
+    private static final Set<String> UNFILTERED_PATHS =
+            Set.of("/auth/reissue", "/auth/logout", "/webhooks/livekit");
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getServletPath();
-        return "/auth/reissue".equals(path) || "/auth/logout".equals(path);
+        return UNFILTERED_PATHS.contains(request.getServletPath());
     }
 
     @Override
