@@ -3,17 +3,18 @@
 
 사용처 : POST /ai/meetings/final-summary  →  meetings/service.py 의 generate_final_meeting_summary()
 모델   : gpt-5 (llm/client.py 의 call_summary_model)
-입력   : FinalMeetingSummaryRequest (회의 정보 + 전체 대화 로그) + 프로젝트 문서 전체(DB 조회)
+입력   : FinalMeetingSummaryRequest — utterances(Utterance 배열) 하나뿐
 출력   : 마크다운 최종 회의록
 
 주의
-  - **세션 요약을 입력으로 받지 않는다.** 전체 대화 로그를 직접 읽고 쓴다.
-    (session-summary 엔드포인트 자체는 남아 있지만 이 경로와 연결되지 않는다)
-  - **참고 문서를 요청으로 받지 않는다.** 프로젝트의 모든 문서를 AI 서버가 DB 에서 직접 읽는다.
-    RAG(유사도 상위 N건)가 아니라 전량이다 — 상위 5건으로 좁히면 '모든 서류를 참고한다'는
-    목적에 어긋나고, 회의 결정이 어느 문서와 부딪히는지 놓친다.
-  - 회의록(MEETING_NOTE) 문서도 함께 들어온다. 지난 회의의 기록이므로 이번 회의의 결정으로
-    착각하지 않도록 프롬프트에서 분류를 밝히고 명시적으로 경고한다.
+  - **재료는 STT 하나뿐이다.** 백엔드가 저장해 둔 회의 전체 발화를 배열로 받아 그것만 읽는다.
+  - **회의 제목·목적·의결 목표를 받지 않는다.** 모델이 대화에서 파악해 제목까지 직접 쓴다.
+  - **화자 정보가 없다.** utterances 원소가 Utterance(startSeconds/endSeconds/text)라서
+    "누가 말했는지" 를 알 수 없다. 그래서 프롬프트에서 화자를 지어내지 말라고 못 박는다 —
+    이 경고가 없으면 모델이 그럴듯한 이름을 만들어 붙인다.
+  - **프로젝트 문서를 참조하지 않는다.** 예전에는 AI 서버가 documents 를 전량 조회해 함께
+    넣었지만 제거했다. 회의록은 그 회의에서 실제로 나온 말만 근거로 삼는다. 기존 문서와
+    부딪히는 지점을 찾는 일은 revision-suggest 엔드포인트가 따로 담당한다.
 """
 from meetings.prompts.base import MARKDOWN_DEVELOPER_PROMPT
 from meetings.schemas import FinalMeetingSummaryRequest
@@ -21,84 +22,68 @@ from meetings.schemas import FinalMeetingSummaryRequest
 DEVELOPER_PROMPT = MARKDOWN_DEVELOPER_PROMPT
 
 # 프롬프트에 실을 최대 길이.
-MAX_TRANSCRIPT_CHARS = 30000
-# 문서 1건당, 그리고 문서 전체 합계 상한. 문서가 많은 프로젝트에서 프롬프트가
-# 무한정 커지는 것을 막는다. 잘린 문서는 (이하 생략) 으로 표시한다.
-MAX_DOC_CHARS = 6000
-MAX_DOCS_TOTAL_CHARS = 60000
+#
+# 정상 회의를 거르는 선이 아니라 **폭주 입력 방어선**이다. 한국어 STT 는 타임스탬프
+# 접두사까지 합쳐 대략 분당 400~500자쯤 쌓이므로 5~6시간 분량이다. 여기 걸리는 요청은
+# 회의가 길어서가 아니라 뭔가 잘못된 것으로 본다.
+#
+# 예전 값은 30,000자(한 시간 남짓)였는데, 결정은 보통 회의 후반에 나므로 회의록
+# 생성이라는 목적과 정면으로 부딪혔다. 잘려도 응답은 200 이라 백엔드가 알 방법도 없다.
+#
+# 진짜 컨텍스트 한계는 GMS 프록시 뒤라 확인할 수 없다. 넉넉히 잡아두고, GMS 가
+# 400/502 로 거절하기 시작하면 그때 내린다.
+# ponytail: 실측 없이 잡은 값. GMS 가 거절하면 내리고, 잘림이 잦으면 응답에 플래그 추가.
+MAX_UTTERANCE_CHARS = 150000
 
 
-def build_documents_block(documents: list[dict]) -> str:
-    """프로젝트 문서 목록을 프롬프트에 실을 문자열로 만든다. 예산을 넘으면 자른다."""
-    if not documents:
-        return "(이 프로젝트에는 등록된 문서가 없습니다.)"
-
-    parts = []
-    used = 0
-    for doc in documents:
-        body = (doc.get("content") or "").strip()
-        if not body:
-            continue
-
-        remaining = MAX_DOCS_TOTAL_CHARS - used
-        if remaining <= 0:
-            parts.append("(문서가 많아 이후 문서는 생략되었습니다.)")
-            break
-
-        limit = min(MAX_DOC_CHARS, remaining)
-        clipped = body[:limit]
-        if len(body) > limit:
-            clipped += "\n(이하 생략)"
-
-        parts.append(f"### [{doc.get('category')}] {doc.get('title')}\n{clipped}")
-        used += len(clipped)
-
-    if not parts:
-        return "(이 프로젝트에는 본문이 있는 문서가 없습니다.)"
-    return "\n\n".join(parts)
+def _timestamp(seconds: float) -> str:
+    """녹음 시작 기준 초를 mm:ss 로. 한 시간을 넘으면 h:mm:ss 로 늘어난다."""
+    total = int(seconds)
+    if total >= 3600:
+        return f"{total // 3600}:{total // 60 % 60:02d}:{total % 60:02d}"
+    return f"{total // 60}:{total % 60:02d}"
 
 
-def build(data: FinalMeetingSummaryRequest, documents_block: str) -> str:
+def build(data: FinalMeetingSummaryRequest) -> str:
     prompt = (
-        f"다음은 방금 종료된 '{data.meetingTitle}' 회의의 전체 대화 기록과, "
-        "이 프로젝트에 등록된 문서 전체다. 둘을 종합해 완성된 '최종 회의록'을 "
-        "마크다운으로 작성해 줘.\n\n"
+        "다음은 방금 종료된 회의의 전체 대화 기록(STT)이다. "
+        "이것만을 근거로 완성된 '최종 회의록'을 마크다운으로 작성해 줘.\n"
+        "회의 제목과 목적은 따로 주어지지 않으니 대화 내용에서 파악할 것.\n"
     )
 
-    if data.purpose:
-        prompt += f"- 회의 목적: {data.purpose}\n"
-    if data.decisionGoal:
-        prompt += f"- 의결 목표: {data.decisionGoal}\n"
-
-    prompt += "\n## 전체 대화 기록(STT)\n"
-    if data.transcripts:
-        lines = []
-        used = 0
-        for t in data.transcripts:
-            line = f"[{t.spokenAt}] {t.speaker}: {t.content}"
-            if used + len(line) > MAX_TRANSCRIPT_CHARS:
-                lines.append("(대화가 길어 이후 발화는 생략되었습니다.)")
-                break
-            lines.append(line)
-            used += len(line)
-        prompt += "\n".join(lines) + "\n"
-    else:
-        prompt += "(대화 기록이 제공되지 않았습니다.)\n"
-
-    prompt += f"\n## 프로젝트 문서 전체\n{documents_block}\n"
+    prompt += (
+        "\n## 전체 대화 기록(STT)\n"
+        "각 줄은 `[녹음 시작 기준 시각] 발화` 형식이다. **화자 정보는 없다.**\n\n"
+    )
+    # 빈 배열은 여기 오지 않는다 — 스키마가 min_length=1 로 422 를 먼저 낸다.
+    lines = []
+    used = 0
+    for u in data.utterances:
+        line = f"[{_timestamp(u.startSeconds)}] {u.text}"
+        if used + len(line) > MAX_UTTERANCE_CHARS:
+            lines.append("(대화가 길어 이후 발화는 생략되었습니다.)")
+            break
+        lines.append(line)
+        used += len(line)
+    prompt += "\n".join(lines) + "\n"
 
     prompt += (
         "\n작성 규칙:\n"
-        "- 회의록의 근거는 **대화 기록**이다. 프로젝트 문서는 용어와 기존 결정을 맞추고, "
-        "이번 결정이 기존 문서와 어긋나는 지점을 짚는 데만 쓸 것.\n"
-        "- **문서에 적힌 내용을 이번 회의의 결정으로 옮겨 적지 말 것.** 특히 분류가 "
-        "MEETING_NOTE 인 문서는 **지난 회의의 기록**이다. 그 결정을 이번 회의 결정으로 "
-        "착각하지 말 것.\n"
+        "- **근거는 위 대화 기록뿐이다.** 대화에 없는 내용을 채워 넣지 말 것. "
+        "프로젝트 문서나 지난 회의 기록은 주어지지 않았으므로 추측하지 말 것.\n"
+        "- 첫 줄은 대화에서 파악한 회의 주제를 제목(`# ...`)으로 쓸 것. "
+        "주제를 특정할 수 없으면 `# 회의록` 으로 둘 것.\n"
+        "- 회의 목적과 의결 목표도 주어지지 않았다. 대화에서 드러나면 적고, "
+        "드러나지 않으면 그 항목을 만들지 말 것.\n"
         "- 대화에서 확정되지 않은 것을 결정 사항으로 쓰지 말 것. 논의만 있었다면 "
         "'논의'로 남기고, 미결이면 미결로 적을 것.\n"
-        "- 이번 결정으로 기존 문서를 고쳐야 한다면 어떤 문서의 무엇인지 함께 적을 것.\n"
-        "- 담당자와 기한이 대화에 나왔다면 후속 작업에 빠뜨리지 말 것.\n"
-        "- 대화 기록이 비어 있으면 내용을 지어내지 말고, 자료가 없다는 점을 밝힌 뒤 "
-        "빈 양식만 제시할 것.\n"
+        "- **화자를 지어내지 말 것.** 대화 기록에 화자 정보가 없으므로 사람 이름이나 "
+        "'A 참석자' 같은 표기를 만들어 붙이지 말고, 논의된 내용 중심으로 서술할 것. "
+        "대화 안에서 이름이 직접 불린 경우에만 그 이름을 쓸 수 있다.\n"
+        "- 담당자와 기한은 **대화에서 명시된 경우에만** 후속 작업에 적을 것. "
+        "누가 맡을지 드러나지 않으면 담당자를 비워 두고 '담당 미정'으로 남길 것.\n"
+        "- 대립하는 의견이 있었다면 누가 말했는지가 아니라 **어떤 입장들이 있었는지**로 정리할 것.\n"
+        "- 시각([mm:ss])은 근거 위치를 밝힐 때만 인용하고, 회의록 본문을 시간순 나열로 "
+        "만들지 말 것. 주제별로 묶을 것.\n"
     )
     return prompt

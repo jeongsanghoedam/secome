@@ -31,7 +31,7 @@ public class FolderService {
     }
 
     /**
-     * 폴더를 지우면 하위 폴더와 그 안의 문서가 함께 사라진다(V8 의 ON DELETE CASCADE).
+     * 폴더를 지우면 하위 폴더와 그 안의 문서가 함께 사라진다(V11 의 ON DELETE CASCADE).
      * 되돌릴 수 없으므로 호출하는 쪽에서 사용자 확인을 받아야 한다.
      */
     @Transactional

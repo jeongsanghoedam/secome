@@ -4,14 +4,22 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
+import com.ssafy.secome.meeting.application.SessionEndService;
+import com.ssafy.secome.meeting.application.SessionNotFoundException;
+import com.ssafy.secome.meeting.application.SessionOutOfOrderException;
 import com.ssafy.secome.meeting.application.SessionPlanResult;
+import com.ssafy.secome.meeting.application.SessionResult;
 import com.ssafy.secome.meeting.application.SessionService;
+import com.ssafy.secome.meeting.application.SessionStartService;
+import com.ssafy.secome.meeting.domain.SessionNotModifiableException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +40,12 @@ class SessionControllerTest {
 
     @MockitoBean
     private SessionService sessionService;
+
+    @MockitoBean
+    private SessionStartService sessionStartService;
+
+    @MockitoBean
+    private SessionEndService sessionEndService;
 
     private static final String VALID_BODY = """
             {
@@ -114,5 +128,69 @@ class SessionControllerTest {
         mockMvc.perform(get("/meetings/10/sessions"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_004"));
+    }
+
+    private SessionResult sessionResult(String status) {
+        return new SessionResult(1L, "주제A", 20, List.of("목표1"), status, null, null);
+    }
+
+    @Test
+    @DisplayName("POST start 정상이면 200과 세션을 반환한다")
+    void 시작_200() throws Exception {
+        when(sessionStartService.start(eq(10L), eq(1L), any())).thenReturn(sessionResult("IN_PROGRESS"));
+
+        mockMvc.perform(post("/meetings/10/sessions/1/start"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+    }
+
+    @Test
+    @DisplayName("POST start 호스트가 아니면 403 AUTH_005")
+    void 시작_호스트아님_403() throws Exception {
+        when(sessionStartService.start(eq(10L), eq(1L), any())).thenThrow(new NotHostException());
+
+        mockMvc.perform(post("/meetings/10/sessions/1/start"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTH_005"));
+    }
+
+    @Test
+    @DisplayName("POST start 순서 위반이면 409 MEETING_014")
+    void 시작_순서위반_409() throws Exception {
+        when(sessionStartService.start(eq(10L), eq(2L), any())).thenThrow(new SessionOutOfOrderException());
+
+        mockMvc.perform(post("/meetings/10/sessions/2/start"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEETING_014"));
+    }
+
+    @Test
+    @DisplayName("POST start 세션이 없으면 404 MEETING_013")
+    void 시작_세션없음_404() throws Exception {
+        when(sessionStartService.start(eq(10L), eq(999L), any())).thenThrow(new SessionNotFoundException());
+
+        mockMvc.perform(post("/meetings/10/sessions/999/start"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MEETING_013"));
+    }
+
+    @Test
+    @DisplayName("POST end 정상이면 200과 세션을 반환한다")
+    void 종료_200() throws Exception {
+        when(sessionEndService.end(eq(10L), eq(1L), any())).thenReturn(sessionResult("ENDED"));
+
+        mockMvc.perform(post("/meetings/10/sessions/1/end"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ENDED"));
+    }
+
+    @Test
+    @DisplayName("POST end 상태가 유효하지 않으면 409 MEETING_015")
+    void 종료_상태오류_409() throws Exception {
+        when(sessionEndService.end(eq(10L), eq(1L), any())).thenThrow(new SessionNotModifiableException());
+
+        mockMvc.perform(post("/meetings/10/sessions/1/end"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MEETING_015"));
     }
 }

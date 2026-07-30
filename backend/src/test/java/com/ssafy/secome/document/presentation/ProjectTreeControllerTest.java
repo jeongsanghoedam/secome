@@ -51,10 +51,10 @@ class ProjectTreeControllerTest {
                 .andExpect(jsonPath("$[0].type").value("FOLDER"))
                 .andExpect(jsonPath("$[0].id").value(PLANNING.toString()))
                 .andExpect(jsonPath("$[0].title").value("기획"))
-                .andExpect(jsonPath("$[0].parentId").doesNotExist())
+                .andExpect(jsonPath("$[0].folderId").doesNotExist())
                 .andExpect(jsonPath("$[0].children[0].type").value("FOLDER"))
                 .andExpect(jsonPath("$[0].children[0].title").value("MVP"))
-                .andExpect(jsonPath("$[0].children[0].parentId").value(PLANNING.toString()))
+                .andExpect(jsonPath("$[0].children[0].folderId").value(PLANNING.toString()))
                 .andExpect(jsonPath("$[0].children[0].children[0].type").value("DOCUMENT"))
                 .andExpect(jsonPath("$[0].children[0].children[0].id").value(SPEC_DOC.toString()))
                 .andExpect(jsonPath("$[0].children[0].children[0].children").isEmpty());

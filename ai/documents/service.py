@@ -1,9 +1,12 @@
 """
 프로젝트 서류 추천 / 생성 / 갱신 제안 (gpt-5).
 
-- template-recommend : 프로젝트 개요만 보고 만들 서류를 고른다 (RAG 미사용)
-- generate           : 서류 한 건을 만든다 (RAG 미사용)
-- revision-suggest   : 회의 결정을 반영해 기존 문서에서 고칠 곳을 찾는다 (DB 직접 조회)
+- template-recommend : 프로젝트 개요만 보고 만들 서류를 고른다 (DB 미접근)
+- generate           : 서류 한 건을 만든다 (DB 미접근)
+- revision-document  : 제목만 보고 고칠 문서를 추린다 (nano, DB 미접근)
+- revision-suggest   : 회의 결정을 반영해 문서 1건을 고쳐 전문으로 돌려준다 (DB 미접근)
+
+**네 엔드포인트 모두 DB 를 보지 않는다.** 필요한 자료는 전부 요청 본문으로 받는다.
 
 프롬프트 문구는 documents/prompts/ 에 있다. 여기서는 흐름(검증 → 호출 → 후처리)만 다룬다.
 """
@@ -13,16 +16,20 @@ import logging
 
 from fastapi import HTTPException
 
-from core import database
 from documents.catalog import resolve_catalog_title, resolve_title
-from documents.prompts import document_generate, revision_suggest, template_recommend
+from documents.prompts import (
+    document_generate,
+    revision_document,
+    revision_suggest,
+    template_recommend,
+)
 from documents.schemas import (
     DocumentGenerateRequest,
     DocumentRevisionSuggestRequest,
     DocumentTemplateRecommendRequest,
+    RevisionDocumentRequest,
 )
-from llm.client import call_summary_model, parse_json_object
-from rag import queries
+from llm.client import call_chat_model, call_summary_model, parse_json_object
 
 logger = logging.getLogger("documents.service")
 
@@ -31,8 +38,8 @@ logger = logging.getLogger("documents.service")
 # (Python 3.10+ 의 Semaphore 는 생성 시점에 이벤트 루프를 잡지 않아 모듈 레벨 생성이 안전하다)
 # 주의: uvicorn --workers 를 쓰면 프로세스마다 생겨 상한이 곱해진다.
 #
-# generate 는 백엔드가 서류 수만큼 동시에 부르고, revision-suggest 는 한 요청이 문서 수만큼
-# 팬아웃한다. 둘이 같은 게이트를 쓰므로 동시에 몰려도 GMS 로는 5건까지만 나간다.
+# generate 와 revision-suggest 는 둘 다 백엔드가 서류 수만큼 동시에 부른다. 같은 게이트를
+# 쓰므로 두 기능이 함께 몰려도 GMS 로는 5건까지만 나간다.
 GENERATE_CONCURRENCY = 5
 _generate_semaphore = asyncio.Semaphore(GENERATE_CONCURRENCY)
 
@@ -95,197 +102,111 @@ async def recommend_templates(data: DocumentTemplateRecommendRequest) -> dict:
     return {"recommendedTemplates": recommended, "additionalTemplates": additional}
 
 
-async def suggest_revisions(data: DocumentRevisionSuggestRequest) -> dict:
+async def select_revision_documents(data: RevisionDocumentRequest) -> dict:
     """
-    회의 결정을 반영해 프로젝트 문서에서 고쳐야 할 줄을 찾는다.
+    최종 회의록과 문서 **제목 목록**만 보고 고쳐야 할 문서를 추린다. (nano)
 
-    백엔드는 요청자·프로젝트·STT 만 준다. 근거가 되는 최종 회의록과 검토 대상 문서 본문은
-    AI 서버가 DB 에서 직접 읽는다.
-
-    문서 1건당 gpt-5 호출 1회. 문서 수만큼 팬아웃하되 _generate_semaphore 로 묶는다.
-    한 문서가 실패해도 전체를 실패시키지 않고 그 문서만 건너뛴다.
-
-    반환은 {"revisions": [...]} 다. 문서별로 나누지 않고 한 배열에 모으며, 각 항목이
-    documentId 를 들고 있다. 실제 수정·저장은 하지 않는다.
+    본문도 DB 도 보지 않는다 — 요청 본문만으로 완결된다. 본문을 전부 읽는
+    revision-suggest(gpt-5) 앞단에서 대상을 줄이는 용도라 가벼운 모델을 쓴다.
     """
-    async with database.get_db_connection() as conn:
-        if not await queries.is_project_member(conn, data.memberId, data.projectId):
-            # rag/retrieval.py 는 AuthorizationError 를 그대로 올려 500 이 되지만,
-            # 여기서는 처음부터 403 으로 내려준다.
-            logger.warning(
-                "문서 갱신 제안 인가 거부: member=%s project=%s", data.memberId, data.projectId
-            )
-            raise HTTPException(status_code=403, detail="해당 프로젝트에 접근할 권한이 없습니다.")
+    print(f"🗂️ [갱신 대상 문서 선별(nano) 시작] 후보 {len(data.documentTitles)}건")
 
-        note_row = await queries.fetch_latest_meeting_note(conn, data.projectId)
-        if note_row is None or not (note_row["content"] or "").strip():
-            raise HTTPException(
-                status_code=404, detail="이 프로젝트에는 최종 회의록이 없습니다."
-            )
-
-        rows = await queries.fetch_revisable_documents(conn, data.projectId)
-
-    # 본문이 빈 문서는 고칠 줄이 없으니 애초에 호출하지 않는다.
-    targets = [dict(r) for r in rows if (r["content"] or "").strip()]
-    if not targets:
-        raise HTTPException(status_code=404, detail="이 프로젝트에는 검토할 문서가 없습니다.")
-
-    meeting_note = note_row["content"]
-    transcript_text = "\n".join(
-        f"[{t.spokenAt}] {t.speaker}: {t.content}" for t in data.transcripts
+    raw = await call_chat_model(
+        revision_document.DEVELOPER_PROMPT,
+        revision_document.build(data.meetingNote, data.documentTitles),
+        json_mode=True,
     )
-
-    print(
-        f"🔎 [문서 갱신 제안(gpt-5) 시작] 프로젝트 {data.projectId} · 대상 문서 {len(targets)}건 "
-        f"· 근거 회의록 {note_row['title']!r}"
-    )
-
-    results = await asyncio.gather(
-        *(
-            _revisions_for_document(doc, meeting_note, transcript_text)
-            for doc in targets
-        ),
-        return_exceptions=True,
-    )
-
-    revisions: list = []
-    failed: list[str] = []
-    for doc, result in zip(targets, results):
-        if isinstance(result, BaseException):
-            logger.exception("문서 갱신 제안 실패: %s", doc["title"], exc_info=result)
-            failed.append(doc["title"])
-            continue
-        revisions.extend(result)
-
-    if failed:
-        # 응답 스키마에 실패 목록을 담지 않기로 했다. 로그로만 남는다.
-        logger.warning("갱신 제안을 만들지 못한 문서 %d건: %s", len(failed), failed)
-
-    print(f"✅ [문서 갱신 제안 완료] 제안 {len(revisions)}개 · 실패 {len(failed)}건")
-    return {"revisions": revisions}
-
-
-async def _revisions_for_document(
-    doc: dict, meeting_note: str, transcript_text: str
-) -> list:
-    """문서 1건에 대해 gpt-5 를 한 번 호출하고, 줄 위치가 확인된 제안만 남긴다."""
-    content = doc["content"]
-
-    async with _generate_semaphore:
-        raw = await call_summary_model(
-            revision_suggest.DEVELOPER_PROMPT,
-            revision_suggest.build(
-                document_title=doc["title"],
-                document_category=doc["category"],
-                document_content=content,
-                meeting_note=meeting_note,
-                transcript_text=transcript_text,
-            ),
-            json_mode=True,
-        )
 
     try:
         parsed = parse_json_object(raw)
     except (json.JSONDecodeError, TypeError, ValueError, IndexError):
-        logger.error("갱신 제안 JSON 파싱 실패 (%s): %r", doc["title"], (raw or "")[:500])
-        raise HTTPException(status_code=502, detail="AI 갱신 제안 결과를 해석하지 못했습니다.")
+        logger.error("갱신 대상 선별 JSON 파싱 실패: %r", (raw or "")[:500])
+        raise HTTPException(status_code=502, detail="AI 선별 결과를 해석하지 못했습니다.")
 
-    return _clean_revisions(parsed.get("revisions"), content, str(doc["id"]))
+    titles = _pick_known_titles(parsed.get("titles"), data.documentTitles)
+    print(f"✅ [갱신 대상 문서 선별 완료] {len(titles)}건")
+    return {"titles": titles}
 
 
-def _locate_line(content: str, quote: str):
+def _pick_known_titles(items, allowed: list[str]) -> list[str]:
     """
-    인용(quote)이 본문의 몇 번째 줄인지 찾는다.
-    정확히 한 줄에서만 찾을 때 (줄번호 1-based, 그 줄 전체)를 돌려주고, 0줄이거나
-    2줄 이상이면 None 이다.
+    LLM 이 고른 제목 중 요청에 실제로 있던 것만, 요청에 적힌 표기 그대로 남긴다.
 
-    LLM 이 인용을 옮기면서 앞뒤 공백이나 줄 안의 공백 개수가 달라지는 일이 잦아, 공백을
-    하나로 접어서 비교한다. 줄 전체가 일치하는 경우를 먼저 보고, 없으면 그 줄의 일부로
-    포함되는 경우를 본다.
-    """
-    norm_quote = " ".join(quote.split())
-    if not norm_quote:
-        return None
-
-    lines = content.splitlines()
-    exact = []
-    partial = []
-    for i, line in enumerate(lines, start=1):
-        norm_line = " ".join(line.split())
-        if not norm_line:
-            continue
-        if norm_line == norm_quote:
-            exact.append((i, line))
-        elif norm_quote in norm_line:
-            partial.append((i, line))
-
-    if len(exact) == 1:
-        return exact[0]
-    if not exact and len(partial) == 1:
-        # 줄의 일부만 인용한 경우. 줄 번호는 특정되므로 받아들이되, content 는 줄 전체를
-        # 대체하는 값으로 해석된다는 점이 프롬프트 지시와 어긋날 수 있어 기록해 둔다.
-        logger.info("인용이 줄의 일부라 줄 전체를 대상으로 잡음: %r", norm_quote[:60])
-        return partial[0]
-    return None
-
-
-def _clean_revisions(items, content: str, document_id: str) -> list:
-    """
-    LLM 이 준 제안 배열을 정리한다.
-
-    인용한 줄을 본문에서 유일하게 찾을 수 있는 것만 남긴다. 이 검증이 없으면 존재하지 않는
-    줄을 가리키는 제안이 그대로 올라간다. 줄 번호는 여기서 역산한 값이고, LLM 이 센 값은
-    쓰지 않는다.
+    없는 제목을 지어내면 백엔드가 매칭에 실패하므로 여기서 막는다. 모델이 앞뒤 공백이나
+    줄 안의 공백 개수를 바꿔 오는 일이 잦아 공백을 접어서 비교한다.
     """
     if not isinstance(items, list):
         return []
 
-    cleaned = []
-    seen_lines = set()
+    lookup = {" ".join(t.split()): t for t in allowed}
+    picked = []
+    seen = set()
     for item in items:
-        if not isinstance(item, dict):
+        if not isinstance(item, str):
             continue
-
-        quote = str(item.get("quote") or "")
-        if not quote.strip():
-            logger.warning("인용이 비어 제외: %r", item.get("description"))
+        canonical = lookup.get(" ".join(item.split()))
+        if canonical is None:
+            logger.warning("요청에 없던 제목이라 제외: %r", item[:80])
             continue
-
-        # 응답 계약이 줄 하나(anchorLine)이므로 여러 줄에 걸친 인용은 받을 수 없다.
-        if "\n" in quote or "\r" in quote:
-            logger.warning("인용이 여러 줄에 걸쳐 제외: %r", quote[:60])
+        if canonical in seen:
             continue
+        seen.add(canonical)
+        picked.append(canonical)
+    return picked
 
-        located = _locate_line(content, quote)
-        if located is None:
-            logger.warning("인용한 줄을 본문에서 유일하게 찾지 못해 제외: %r", quote[:80])
-            continue
 
-        line_no, _line_text = located
-        # 한 줄에 두 제안이 오면 둘 다 줄 전체를 교체하려 해 충돌한다. 먼저 온 것만 남긴다.
-        if line_no in seen_lines:
-            logger.warning("같은 줄(%d)에 제안이 중복돼 제외: %r", line_no, quote[:60])
-            continue
+async def suggest_revisions(data: DocumentRevisionSuggestRequest) -> dict:
+    """
+    회의 결정을 반영해 문서 1건을 고쳐 **전문**으로 돌려준다.
 
-        new_content = str(item.get("content") or "").strip()
-        if not new_content:
-            logger.warning("고친 문구가 비어 제외 (line %d): %r", line_no, quote[:60])
-            continue
+    DB 를 보지 않는다 — 제목·본문·회의록을 요청으로 받아 그것만 읽는다. 여러 문서가
+    필요하면 백엔드가 이 API 를 병렬로 부른다. 저장은 백엔드 몫이다.
+    """
+    if len(data.content) > revision_suggest.MAX_DOC_CHARS:
+        # 본문을 잘라 프롬프트에 넣으면 잘린 뒷부분이 응답(전문)에서 통째로 사라진다.
+        # 조용히 날리느니 거절한다.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"문서 본문이 너무 깁니다. {revision_suggest.MAX_DOC_CHARS}자 이하여야 합니다 "
+                f"(현재 {len(data.content)}자)."
+            ),
+        )
 
-        seen_lines.add(line_no)
-        cleaned.append({
-            "documentId": document_id,
-            "anchorLine": line_no,
-            "description": str(item.get("description") or "").strip(),
-            "content": new_content,
-        })
+    print(f"🔎 [문서 갱신(gpt-5) 시작] {data.title} ({len(data.content)}자)")
 
-        if len(cleaned) >= revision_suggest.MAX_REVISIONS:
-            break
+    async with _generate_semaphore:
+        revised = await call_summary_model(
+            revision_suggest.DEVELOPER_PROMPT,
+            revision_suggest.build(data.title, data.content, data.meetingNote),
+        )
 
-    # 같은 문서 안에서는 줄 번호 순으로 보여주는 편이 읽기 쉽다.
-    cleaned.sort(key=lambda r: r["anchorLine"])
-    return cleaned
+    revised = revised.strip()
+    if not _looks_complete(revised, data.content):
+        logger.error(
+            "갱신 결과가 원문보다 크게 짧음 (%s): 원문 %d자 → 결과 %d자",
+            data.title, len(data.content), len(revised),
+        )
+        raise HTTPException(status_code=502, detail="AI 가 문서 전문을 온전히 돌려주지 못했습니다.")
+
+    print(f"✅ [문서 갱신 완료] {data.title} ({len(data.content)}자 → {len(revised)}자)")
+    return {"title": data.title, "content": revised}
+
+
+# 갱신 결과로 인정할 최소 길이 비율. 이 값을 밑돌면 모델이 문서를 요약했거나
+# 고친 부분만 뽑아 보낸 것으로 본다.
+MIN_REVISED_RATIO = 0.5
+
+
+def _looks_complete(revised: str, original: str) -> bool:
+    """
+    갱신 결과가 원문을 통째로 다시 쓴 것처럼 보이는지 본다.
+
+    응답이 전문이라 가장 위험한 실패는 틀리게 고치는 것이 아니라 **말없이 빠뜨리는 것**이다.
+    모델이 "...(이하 동일)" 로 줄이거나 고친 부분만 뽑아 보내면 백엔드가 그대로 저장해
+    문서 대부분이 사라진다. 길이는 조잡한 신호지만 그 사고만은 확실히 잡는다.
+    """
+    return bool(revised) and len(revised) >= len(original) * MIN_REVISED_RATIO
 
 
 def _clean_template_list(items) -> list:

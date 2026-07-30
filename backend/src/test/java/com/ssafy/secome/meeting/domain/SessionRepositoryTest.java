@@ -43,4 +43,15 @@ class SessionRepositoryTest {
         assertThat(sessionRepository.findByMeetingId(10L)).isEmpty();
         assertThat(sessionRepository.findByMeetingId(11L)).hasSize(1);
     }
+
+    @Test
+    @DisplayName("id 오름차순(등록 순서)으로 정렬해 반환한다")
+    void id_순서로_정렬() {
+        Session first = sessionRepository.save(Session.create(10L, "주제A", 20, List.of("목표1")));
+        Session second = sessionRepository.save(Session.create(10L, "주제B", 30, List.of("목표2")));
+
+        List<Session> found = sessionRepository.findByMeetingIdOrderById(10L);
+
+        assertThat(found).extracting(Session::getId).containsExactly(first.getId(), second.getId());
+    }
 }

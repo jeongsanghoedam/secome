@@ -31,7 +31,7 @@
 | Embedding | `text-embedding-3-small` (GMS, 1536차원) | 문서/질의 벡터화(RAG) | GMS 프록시 HTTP 호출 |
 | STT | `whisper-1` | 세션 녹음 → 발화 배열 | multipart 업로드. `response_format=verbose_json` 고정 |
 
-세 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
+네 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
 
 임베딩도 예외가 아니다. 초기에는 로컬 `BAAI/bge-m3`(1024차원, `sentence-transformers`) 경로가 있었으나 제거했다 —
 `torch`가 CUDA 의존성까지 2GB를 넘고 모델이 RAM에 2.3GB를 상주하는데, 운영 EC2는 Jenkins/Spring/Node/Postgres를
@@ -59,7 +59,7 @@ ai/
   │   └ database.py          # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
   ├ llm/                     # GMS(외부 LLM) 호출 공용 계층
   │   └ client.py            # gpt-5 호출 + JSON 파싱, GMS 헤더/URL/타임아웃
-  ├ rag/                     # 검색 공용 계층 (session-summary 만 사용)
+  ├ rag/                     # 검색 공용 계층 (retrieval 은 현재 호출자 없음 — 재사용 대비 유지)
   │   ├ embedding.py         # GMS 임베딩 호출 + pgvector 직렬화
   │   ├ retrieval.py         # 임베딩 동기화 + 의미 검색(+키워드 폴백)
   │   └ queries.py           # DB 조회/인가 + 임베딩 SQL
@@ -70,11 +70,9 @@ ai/
   ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
   │   ├ router.py  schemas.py  service.py
   │   └ transcribe.py        # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
-  ├ documents/               # POST /ai/documents/{template-recommend,generate}
-  │   ├ router.py  schemas.py  service.py
-  │   └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
-  └ dev/
-      └ tester.py            # 테스트용 브라우저 UI (ENABLE_TEST_UI 일 때만 등록)
+  └ documents/               # POST /ai/documents/{template-recommend,generate,revision-document,revision-suggest}
+      ├ router.py  schemas.py  service.py
+      └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
 ```
 
 ### 규칙
@@ -103,8 +101,9 @@ ai/
 | `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | nano | 식순 즉시 중간 요약 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
-| `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
 | `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `POST /ai/documents/revision-document` | nano | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 |
+| `POST /ai/documents/revision-suggest` | gpt-5 | 최종 회의록을 근거로 문서 1건을 고쳐 전문으로 돌려준다 |
 | `POST /ai/meetings/session-transcribe` | whisper-1 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
 세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

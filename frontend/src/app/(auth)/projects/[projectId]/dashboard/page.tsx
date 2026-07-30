@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Plus, UserPlus } from 'lucide-react';
+import { Plus, User, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Tooltip } from '@/components/common';
@@ -43,17 +43,22 @@ export default function DashboardPage() {
 
         {members.length > 0 && (
           <div className="mb-8 flex justify-center -space-x-3">
-            {members.map((member) => (
-              <Tooltip key={member.memberId} content={`${member.nickname || member.name} (${member.email})`} position="top">
-                <div className="border-bg-primary bg-bg-secondary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition-transform hover:z-10 hover:scale-110">
-                  {member.profileImageUrl ? (
-                    <img src={member.profileImageUrl} alt={member.nickname || member.name} className="h-full w-full rounded-full object-cover" />
-                  ) : (
-                    (member.nickname || member.name).charAt(0).toUpperCase()
-                  )}
-                </div>
-              </Tooltip>
-            ))}
+            {members.map((member) => {
+              const displayName = member.name || member.email || '이름 없음';
+              const tooltipContent = member.email ? `${displayName} (${member.email})` : displayName;
+
+              return (
+                <Tooltip key={member.memberId} content={tooltipContent} position="top">
+                  <div className="border-bg-primary bg-bg-secondary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition-transform hover:z-10 hover:scale-110">
+                    {member.profileImageUrl ? (
+                      <img src={member.profileImageUrl} alt={displayName} className="h-full w-full rounded-full object-cover" />
+                    ) : (
+                      <User size={16} />
+                    )}
+                  </div>
+                </Tooltip>
+              );
+            })}
           </div>
         )}
 

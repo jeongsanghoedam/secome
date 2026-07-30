@@ -66,7 +66,9 @@ export default function SidebarHeader() {
                 {projectDetail && (
                   <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
                     {plMember && (
-                      <span className="truncate">PL: {plMember.nickname || plMember.name}</span>
+                      <span className="truncate">
+                        PL: {plMember.name || plMember.email || '이름 없음'}
+                      </span>
                     )}
                     <span>
                       멤버 {projectDetail.memberCount}명 / 생성:{' '}

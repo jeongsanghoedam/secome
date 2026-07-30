@@ -8,6 +8,8 @@ from documents.schemas import (
     DocumentRevisionSuggestResponse,
     DocumentTemplateRecommendRequest,
     DocumentTemplateRecommendResponse,
+    RevisionDocumentRequest,
+    RevisionDocumentResponse,
 )
 
 router = APIRouter(prefix="/ai/documents", tags=["Documents"])
@@ -25,15 +27,25 @@ async def generate_document_endpoint(req: DocumentGenerateRequest):
     return await service.generate_document(req)
 
 
+@router.post("/revision-document", response_model=RevisionDocumentResponse)
+async def select_revision_documents_endpoint(req: RevisionDocumentRequest):
+    """
+    최종 회의록과 문서 제목 목록만 보고 고쳐야 할 문서 제목을 추린다 (gpt-4.1-nano).
+
+    본문도 DB 도 보지 않는다. 응답 `titles` 는 요청 `documentTitles` 의 부분집합이며,
+    목록에 없던 제목은 서버가 걸러낸다. 무거운 revision-suggest 앞단에서 대상을 줄이는 용도.
+    """
+    return await service.select_revision_documents(req)
+
+
 @router.post("/revision-suggest", response_model=DocumentRevisionSuggestResponse)
 async def suggest_document_revisions_endpoint(req: DocumentRevisionSuggestRequest):
     """
-    회의 종료 후: 프로젝트 문서에서 고쳐야 할 줄을 찾아 revisions 배열로 돌려준다 (gpt-5).
+    회의 종료 후: 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 (gpt-5).
 
-    백엔드는 memberId / projectId / transcripts(STT) 만 보낸다. 근거가 되는 최종 회의록과
-    검토 대상 문서 본문은 AI 서버가 DB(documents)에서 직접 읽는다.
+    백엔드가 제목·현재 본문·최종 회의록을 보낸다. DB 를 보지 않는다. 여러 문서가 필요하면
+    이 API 를 병렬로 호출한다 (대상은 revision-document 로 먼저 추리면 된다).
 
-    줄 번호는 LLM 이 센 값이 아니다. LLM 이 인용한 원문을 서버가 본문에서 찾아 역산하고,
-    유일하게 찾지 못한 제안은 버린다. 실제 수정·저장은 하지 않는다.
+    저장은 하지 않는다. 돌아온 content 를 그대로 PUT 하면 된다.
     """
     return await service.suggest_revisions(req)

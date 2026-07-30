@@ -14,10 +14,10 @@ import com.ssafy.secome.global.ErrorCode;
 public class InvalidWebhookSignatureException extends BusinessException {
 
     public InvalidWebhookSignatureException(String message) {
-        super(ErrorCode.MEETING_013, message);
+        super(ErrorCode.MEETING_016, message);
     }
 
     public InvalidWebhookSignatureException(Throwable cause) {
-        super(ErrorCode.MEETING_013, "녹음 웹훅을 신뢰할 수 없습니다.", cause);
+        super(ErrorCode.MEETING_016, "녹음 웹훅을 신뢰할 수 없습니다.", cause);
     }
 }

@@ -20,16 +20,21 @@ public record MeetingDetailResult(
         List<Participant> participants
 ) {
 
-    public record Participant(Long memberId, String name, ParticipantRole role) {
+    public record Participant(Long memberId, String name, ParticipantRole role, String profileImageUrl) {
     }
 
     public static MeetingDetailResult of(
             Meeting meeting,
             List<MeetingParticipant> participants,
-            Map<Long, String> names
+            Map<Long, MemberProfile> profiles
     ) {
         List<Participant> participantViews = participants.stream()
-                .map(p -> new Participant(p.getMemberId(), names.get(p.getMemberId()), p.getRole()))
+                .map(p -> {
+                    MemberProfile profile = profiles.get(p.getMemberId());
+                    String name = profile != null ? profile.name() : null;
+                    String profileImageUrl = profile != null ? profile.profileImageUrl() : null;
+                    return new Participant(p.getMemberId(), name, p.getRole(), profileImageUrl);
+                })
                 .toList();
         Optional<Long> hostId = participants.stream()
                 .filter(p -> p.getRole() == ParticipantRole.HOST)
@@ -44,7 +49,7 @@ public record MeetingDetailResult(
                 status(meeting),
                 meeting.getEndedAt(),
                 hostId.orElse(null),
-                hostId.map(names::get).orElse(null),
+                hostId.map(id -> profiles.get(id) != null ? profiles.get(id).name() : null).orElse(null),
                 participantViews
         );
     }
