@@ -117,7 +117,6 @@ export const handlers = [
         memberId: 1,
         email: 'user@ssafy.com',
         name: 'secome',
-        nickname: '세콤',
         profileImageUrl: '',
         role: 'LEADER',
       },
@@ -125,7 +124,14 @@ export const handlers = [
         memberId: 2,
         email: 'member@ssafy.com',
         name: 'team_member',
-        nickname: '팀원1',
+        profileImageUrl: '',
+        role: 'MEMBER',
+      },
+      // 프로필 조회가 비어 있는 멤버 (구글 프로필에 name 없음) — null 안전 처리 회귀 테스트용
+      {
+        memberId: 3,
+        email: null,
+        name: null,
         profileImageUrl: '',
         role: 'MEMBER',
       },
@@ -138,7 +144,6 @@ export const handlers = [
       memberId: Number(memberId),
       email: 'user@ssafy.com',
       name: 'secome',
-      nickname: '세콤',
       profileImageUrl: '',
       createdAt: '2026-07-27T10:33:00Z',
     });
