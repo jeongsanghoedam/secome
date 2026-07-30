@@ -50,6 +50,9 @@ public class LiveKitWebhookVerifier {
         try {
             return webhookReceiver.receive(new String(body, StandardCharsets.UTF_8), authorization);
         } catch (Exception e) {
+            // 401 은 GlobalExceptionHandler 가 로그로 남기지 않는다. 여기서 안 남기면 기록이 없다.
+            // cause 를 실어야 서명 불일치인지 본문 파싱 실패인지 스택트레이스에 드러난다.
+            log.warn("녹음 웹훅을 신뢰할 수 없습니다.", e);
             throw new InvalidWebhookSignatureException(e);
         }
     }
