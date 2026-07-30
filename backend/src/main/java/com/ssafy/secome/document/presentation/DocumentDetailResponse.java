@@ -2,18 +2,19 @@ package com.ssafy.secome.document.presentation;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ssafy.secome.document.application.DocumentResult;
-import com.ssafy.secome.document.domain.DocumentCategory;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record DocumentDetailResponse(
         UUID id,
         Long projectId,
-        DocumentCategory category,
+        @Schema(description = "문서 카테고리",
+                allowableValues = {"PLANNING", "MEETING_NOTE", "SPECIFICATION", "RETROSPECTIVE", "OTHER"})
+        String category,
         String title,
         String content,
         Long authorId,
-        Long meetingId,
         UUID folderId,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
         LocalDateTime createdAt,
@@ -24,11 +25,10 @@ public record DocumentDetailResponse(
         return new DocumentDetailResponse(
                 document.id(),
                 document.projectId(),
-                document.category(),
+                document.category().name(),
                 document.title(),
                 document.content(),
                 document.authorId(),
-                document.meetingId(),
                 document.folderId(),
                 document.createdAt(),
                 document.updatedAt()

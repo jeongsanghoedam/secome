@@ -42,7 +42,6 @@ public class DocumentService {
                 .title(command.title())
                 .content(command.content())
                 .authorId(authorId)
-                .meetingId(command.meetingId())
                 .folderId(command.folderId())
                 .build();
 

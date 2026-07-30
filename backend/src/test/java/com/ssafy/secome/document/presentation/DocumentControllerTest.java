@@ -227,7 +227,6 @@ class DocumentControllerTest {
                 "7월 회고",
                 "회고 내용",
                 10L,
-                null,
                 FOLDER_ID,
                 LocalDateTime.parse("2026-07-20T10:00:00"),
                 LocalDateTime.parse("2026-07-25T15:30:00")

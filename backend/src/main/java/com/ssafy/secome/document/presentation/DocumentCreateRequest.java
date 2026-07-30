@@ -16,12 +16,10 @@ public record DocumentCreateRequest(
         @NotBlank(message = "내용은 필수 입력값입니다.")
         String content,
 
-        Long meetingId,
-
         UUID folderId
 ) {
 
     public DocumentCreateCommand toCommand() {
-        return new DocumentCreateCommand(category, title, content, meetingId, folderId);
+        return new DocumentCreateCommand(category, title, content, folderId);
     }
 }
