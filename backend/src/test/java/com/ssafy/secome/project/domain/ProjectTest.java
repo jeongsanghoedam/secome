@@ -37,4 +37,43 @@ class ProjectTest {
         assertThatThrownBy(() -> project.update(" ", "새 설명"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("issueInviteCode()는 초대 코드를 설정한다")
+    void 초대코드_발급_성공() {
+        Project project = Project.create(1L, "기존 이름", "기존 설명");
+
+        project.issueInviteCode("AB3D9F2K");
+
+        assertThat(project.getInviteCode()).isEqualTo("AB3D9F2K");
+    }
+
+    @Test
+    @DisplayName("issueInviteCode()는 재발급 시 기존 코드를 덮어쓴다")
+    void 초대코드_재발급_덮어씀() {
+        Project project = Project.create(1L, "기존 이름", "기존 설명");
+        project.issueInviteCode("AB3D9F2K");
+
+        project.issueInviteCode("XY7Q4H2M");
+
+        assertThat(project.getInviteCode()).isEqualTo("XY7Q4H2M");
+    }
+
+    @Test
+    @DisplayName("issueInviteCode()는 코드가 비어 있으면 IllegalArgumentException")
+    void 초대코드_발급_빈값() {
+        Project project = Project.create(1L, "기존 이름", "기존 설명");
+
+        assertThatThrownBy(() -> project.issueInviteCode(" "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("issueInviteCode()는 코드가 null이면 IllegalArgumentException")
+    void 초대코드_발급_null() {
+        Project project = Project.create(1L, "기존 이름", "기존 설명");
+
+        assertThatThrownBy(() -> project.issueInviteCode(null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
