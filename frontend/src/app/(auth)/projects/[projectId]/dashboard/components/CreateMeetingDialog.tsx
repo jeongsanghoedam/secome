@@ -1,11 +1,11 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
 import { MEETINGS_QUERY_KEY } from '@/hooks/useMeetings';
+import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { api } from '@/lib/api';
 
 export function CreateMeetingDialog({
@@ -19,7 +19,8 @@ export function CreateMeetingDialog({
   const [title, setTitle] = useState('');
   const [startAt, setStartAt] = useState(''); // datetime-local 원본값 유지
   const [participantIds, setParticipantIds] = useState<number[]>([]);
-  const [idInput, setIdInput] = useState('');
+  
+  const { data: members = [] } = useProjectMembers(projectId);
 
   const { mutate: createMeeting, isPending: loading } = useMutation({
     mutationFn: (data: {
@@ -39,29 +40,10 @@ export function CreateMeetingDialog({
     },
   });
 
-  const addParticipant = () => {
-    const id = Number(idInput.trim());
-    if (!idInput.trim() || isNaN(id) || id <= 0) {
-      toast.error('유효한 회원 ID를 입력해주세요.');
-      return;
-    }
-    if (participantIds.includes(id)) {
-      toast.error('이미 추가된 ID입니다.');
-      return;
-    }
-    setParticipantIds((prev) => [...prev, id]);
-    setIdInput('');
-  };
-
-  const removeParticipant = (id: number) => {
-    setParticipantIds((prev) => prev.filter((p) => p !== id));
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addParticipant();
-    }
+  const toggleParticipant = (memberId: number) => {
+    setParticipantIds((prev) =>
+      prev.includes(memberId) ? prev.filter((id) => id !== memberId) : [...prev, memberId],
+    );
   };
 
   const handleCreate = (e: React.FormEvent) => {
@@ -109,47 +91,46 @@ export function CreateMeetingDialog({
             />
           </div>
 
-          {/* 참가자 ID 입력 */}
+          {/* 참가자 선택 */}
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-text-primary">
-              참가자 추가
-              <span className="ml-1 font-normal text-text-secondary">(회원 ID 입력)</span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="number"
-                min={1}
-                placeholder="회원 ID"
-                value={idInput}
-                onChange={(e) => setIdInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                className="border-border text-text-primary placeholder:text-text-muted focus:border-text-primary min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus:outline-none"
-              />
-              <Button type="button" variant="secondary" size="sm" onClick={addParticipant}>
-                추가
-              </Button>
-            </div>
-
-            {/* 추가된 참가자 태그 목록 */}
-            {participantIds.length > 0 && (
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {participantIds.map((id) => (
-                  <span
-                    key={id}
-                    className="bg-bg-secondary text-text-primary flex items-center gap-1 rounded-full px-2.5 py-1 text-xs"
+            <label className="text-sm font-medium text-text-primary">참가자 선택</label>
+            <div className="border-border max-h-48 overflow-y-auto rounded-md border p-2 flex flex-col gap-1">
+              {members.length === 0 ? (
+                <p className="text-text-muted text-xs p-2">조회된 멤버가 없습니다.</p>
+              ) : (
+                members.map((member) => (
+                  <label
+                    key={member.memberId}
+                    className="flex cursor-pointer items-center gap-3 rounded-md p-2 hover:bg-bg-hover"
                   >
-                    ID: {id}
-                    <button
-                      type="button"
-                      onClick={() => removeParticipant(id)}
-                      className="text-text-muted hover:text-text-primary ml-0.5 transition-colors"
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
+                    <input
+                      type="checkbox"
+                      checked={participantIds.includes(member.memberId)}
+                      onChange={() => toggleParticipant(member.memberId)}
+                      className="h-4 w-4 rounded border-border text-text-primary focus:ring-text-primary"
+                    />
+                    {member.profileImageUrl ? (
+                      <img
+                        src={member.profileImageUrl}
+                        alt="profile"
+                        className="h-6 w-6 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="bg-bg-tertiary h-6 w-6 rounded-full" />
+                    )}
+                    <span className="flex items-center gap-1 text-sm text-text-primary">
+                      {member.name}
+                      {member.role === 'LEADER' && (
+                        <span title="프로젝트 리더" className="text-warning ml-1">
+                          👑
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-text-muted text-xs ml-auto">{member.email}</span>
+                  </label>
+                ))
+              )}
+            </div>
 
             {participantIds.length === 0 && (
               <p className="text-xs text-text-muted">참가자를 최소 1명 이상 추가해야 합니다.</p>

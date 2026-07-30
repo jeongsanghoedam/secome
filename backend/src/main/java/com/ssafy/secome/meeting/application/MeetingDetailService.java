@@ -27,10 +27,10 @@ public class MeetingDetailService {
         List<MeetingParticipant> participants = meetingParticipantRepository.findByMeetingId(meetingId);
         requireParticipant(participants, requesterId);
 
-        Map<Long, String> names = memberReader.namesOf(
+        Map<Long, MemberProfile> profiles = memberReader.profilesOf(
                 participants.stream().map(MeetingParticipant::getMemberId).collect(Collectors.toSet()));
 
-        return MeetingDetailResult.of(meeting, participants, names);
+        return MeetingDetailResult.of(meeting, participants, profiles);
     }
 
     private void requireParticipant(List<MeetingParticipant> participants, Long requesterId) {

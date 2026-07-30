@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
@@ -68,6 +70,53 @@ class SessionServiceTest {
     }
 
     @Test
+    @DisplayName("취소된 회의의 세션은 교체할 수 없다")
+    void 교체_취소된_회의() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+        Meeting canceled = Meeting.create(1L, "회의", START_AT, START_AT);
+        canceled.cancel(START_AT);
+        given(meetingRepository.findById(10L)).willReturn(Optional.of(canceled));
+
+        assertThatThrownBy(() -> sessionService.replace(
+                new SetSessionsCommand(10L, 1L, List.of(item("주제A"))))
+        ).isInstanceOf(MeetingNotModifiableException.class);
+
+        verify(sessionRepository, never()).deleteByMeetingId(any());
+    }
+
+    @Test
+    @DisplayName("종료된 회의의 세션은 교체할 수 없다")
+    void 교체_종료된_회의() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+        Meeting ended = Meeting.create(1L, "회의", START_AT, START_AT);
+        ended.beginEnding(START_AT);
+        ended.end(START_AT);
+        given(meetingRepository.findById(10L)).willReturn(Optional.of(ended));
+
+        assertThatThrownBy(() -> sessionService.replace(
+                new SetSessionsCommand(10L, 1L, List.of(item("주제A"))))
+        ).isInstanceOf(MeetingNotModifiableException.class);
+
+        verify(sessionRepository, never()).deleteByMeetingId(any());
+    }
+
+    @Test
+    @DisplayName("회의가 존재하지 않으면 교체 시 NotFoundException")
+    void 교체_회의없음() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+        given(meetingRepository.findById(10L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sessionService.replace(
+                new SetSessionsCommand(10L, 1L, List.of(item("주제A"))))
+        ).isInstanceOf(NotFoundException.class);
+
+        verify(sessionRepository, never()).deleteByMeetingId(any());
+    }
+
+    @Test
     @DisplayName("참가자가 아니면 교체 시 예외")
     void 교체_권한없음() {
         given(meetingParticipantRepository.findByMeetingId(10L))
@@ -83,13 +132,14 @@ class SessionServiceTest {
     void 조회() {
         given(meetingParticipantRepository.findByMeetingId(10L))
                 .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
-        given(sessionRepository.findByMeetingId(10L))
+        given(sessionRepository.findByMeetingIdOrderById(10L))
                 .willReturn(List.of(Session.create(10L, "주제A", 20, List.of("목표"))));
         givenMeeting();
 
         SessionPlanResult plan = sessionService.getSessions(10L, 1L);
 
         assertThat(plan.sessions()).extracting(SessionResult::topic).containsExactly("주제A");
+        assertThat(plan.sessions()).extracting(SessionResult::status).containsExactly("NOT_STARTED");
         assertThat(plan.endAt()).isEqualTo(START_AT.plusSeconds(20 * 60));
     }
 

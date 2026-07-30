@@ -11,6 +11,15 @@ spring:
       # 스키마는 Flyway(db/migration)가 관리한다. Hibernate 는 검증만 한다.
       ddl-auto: validate
 
+  flyway:
+    # prod DB는 Flyway 도입 전부터 Hibernate ddl-auto=update로 쌓여온 스키마라
+    # flyway_schema_history가 없다 — 첫 배포 시 "non-empty schema, no history
+    # table"로 거부당한다. baselineVersion 기본값(1)이 V1__init_schema.sql과
+    # 정확히 대응해서, V1은 실행하지 않고 "이미 적용됨"으로 기록만 남긴 뒤
+    # V2부터 실제로 적용한다. flyway_schema_history가 한 번 생기면 이후
+    # 배포에선 무시되는 설정이라 영구적으로 남겨둬도 안전하다.
+    baseline-on-migrate: true
+
   security:
     oauth2:
       client:
@@ -22,6 +31,10 @@ spring:
 jwt:
   secret: ${JWT_SECRET}
 
+refresh-token:
+  cookie:
+    secure: true
+
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS}
 
@@ -29,6 +42,19 @@ livekit:
   url: ${LIVEKIT_URL}
   api-key: ${LIVEKIT_API_KEY}
   api-secret: ${LIVEKIT_API_SECRET}
+
+ai:
+  # 위 파일 전체 방침(기본값 없이 fail-fast)의 의도적 예외. AI 서버가 아직
+  # Jenkins/Caddy에 배포·연결되지 않아서, 임시로 기본값을 둬 부팅 실패를 막는다.
+  # AI 서버 배포가 정해지면 이 기본값을 지우고 AI_BASE_URL을 필수로 되돌릴 것.
+  base-url: ${AI_BASE_URL:http://ai:7777}
+
+recording:
+  storage:
+    endpoint: ${RECORDING_S3_ENDPOINT}
+    bucket: ${RECORDING_S3_BUCKET}
+    access-key: ${RECORDING_S3_ACCESS_KEY}
+    secret-key: ${RECORDING_S3_SECRET_KEY}
 
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}

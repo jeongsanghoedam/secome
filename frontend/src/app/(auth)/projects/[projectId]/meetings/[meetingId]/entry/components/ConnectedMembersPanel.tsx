@@ -40,7 +40,7 @@ function ParticipantAvatar({
 
 export function ConnectedMembersPanel({ meetingId }: { meetingId: string }) {
   const { data } = useConnectedMembers(meetingId);
-  const participants = data?.participants ?? [];
+  const participants = data?.connectedMembers ?? [];
 
   return (
     <div className="bg-bg-primary shadow-card rounded-lg p-4">

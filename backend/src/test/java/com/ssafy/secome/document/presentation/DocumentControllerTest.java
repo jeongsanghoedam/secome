@@ -15,7 +15,6 @@ import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.application.DocumentResult;
-import com.ssafy.secome.document.application.DocumentTreeResult;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.global.NotFoundException;
 import java.time.LocalDateTime;
@@ -35,6 +34,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DocumentControllerTest {
 
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID FOLDER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String PATH = "/projects/1/documents/11111111-1111-1111-1111-111111111111";
 
     private static final String VALID_BODY = """
@@ -181,59 +181,42 @@ class DocumentControllerTest {
     }
 
     @Test
-    @DisplayName("트리 조회는 200 과 children 이 재귀로 중첩된 JSON 을 반환한다")
-    void 트리_조회_200() throws Exception {
-        UUID rootId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
-        UUID childId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
-        UUID grandChildId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
-        DocumentTreeResult grandChild = new DocumentTreeResult(grandChildId, "회원 가입", childId, List.of());
-        DocumentTreeResult child = new DocumentTreeResult(childId, "회원 기능 명세", rootId, List.of(grandChild));
-        when(documentService.getDocumentTree(any(), any()))
-                .thenReturn(List.of(new DocumentTreeResult(rootId, "요구사항 명세서", null, List.of(child))));
+    @DisplayName("목록 조회는 200 과 문서 목록을 반환하되 본문(content)은 싣지 않는다")
+    void 목록_조회_200() throws Exception {
+        when(documentService.getDocuments(any(), any(), any())).thenReturn(List.of(updatedDocument()));
 
-        mockMvc.perform(get("/projects/1/documents/tree"))
+        mockMvc.perform(get("/projects/1/documents"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].documentId").value(rootId.toString()))
-                .andExpect(jsonPath("$[0].title").value("요구사항 명세서"))
-                .andExpect(jsonPath("$[0].parentId").doesNotExist())
-                .andExpect(jsonPath("$[0].children[0].documentId").value(childId.toString()))
-                .andExpect(jsonPath("$[0].children[0].parentId").value(rootId.toString()))
-                .andExpect(jsonPath("$[0].children[0].children[0].documentId").value(grandChildId.toString()))
-                .andExpect(jsonPath("$[0].children[0].children[0].children").isEmpty());
-
-        verify(documentService).getDocumentTree(eq(1L), any());
+                .andExpect(jsonPath("$[0].id").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$[0].projectId").value(1))
+                .andExpect(jsonPath("$[0].category").value("RETROSPECTIVE"))
+                .andExpect(jsonPath("$[0].title").value("7월 회고"))
+                .andExpect(jsonPath("$[0].authorId").value(10))
+                .andExpect(jsonPath("$[0].folderId").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-07-20T10:00:00Z"))
+                .andExpect(jsonPath("$[0].updatedAt").value("2026-07-25T15:30:00Z"))
+                .andExpect(jsonPath("$[0].content").doesNotExist());
     }
 
     @Test
-    @DisplayName("트리 조회는 문서가 없으면 200 과 빈 배열을 반환한다")
-    void 트리_조회_빈결과_200() throws Exception {
-        when(documentService.getDocumentTree(any(), any())).thenReturn(List.of());
+    @DisplayName("목록 조회는 문서가 없으면 200 과 빈 배열을 반환한다")
+    void 목록_조회_빈결과_200() throws Exception {
+        when(documentService.getDocuments(any(), any(), any())).thenReturn(List.of());
 
-        mockMvc.perform(get("/projects/1/documents/tree"))
+        mockMvc.perform(get("/projects/1/documents"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
     }
 
     @Test
-    @DisplayName("트리 조회는 프로젝트 멤버가 아니면 403 DOC_004")
-    void 트리_조회_멤버_아님_403() throws Exception {
-        when(documentService.getDocumentTree(any(), any()))
+    @DisplayName("목록 조회는 프로젝트 멤버가 아니면 403 DOC_004")
+    void 목록_조회_멤버_아님_403() throws Exception {
+        when(documentService.getDocuments(any(), any(), any()))
                 .thenThrow(new NotProjectMemberException(1L, 99L));
 
-        mockMvc.perform(get("/projects/1/documents/tree"))
+        mockMvc.perform(get("/projects/1/documents"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("DOC_004"));
-    }
-
-    @Test
-    @DisplayName("트리 조회는 프로젝트가 없으면 404 COMMON_004")
-    void 트리_조회_프로젝트_없음_404() throws Exception {
-        when(documentService.getDocumentTree(any(), any()))
-                .thenThrow(new NotFoundException("존재하지 않는 프로젝트입니다: 999"));
-
-        mockMvc.perform(get("/projects/999/documents/tree"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_004"));
     }
 
     private DocumentResult updatedDocument() {
@@ -245,6 +228,7 @@ class DocumentControllerTest {
                 "회고 내용",
                 10L,
                 null,
+                FOLDER_ID,
                 LocalDateTime.parse("2026-07-20T10:00:00"),
                 LocalDateTime.parse("2026-07-25T15:30:00")
         );

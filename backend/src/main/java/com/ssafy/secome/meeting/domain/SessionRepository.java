@@ -8,6 +8,8 @@ public interface SessionRepository extends JpaRepository<Session, Long> {
 
     List<Session> findByMeetingId(Long meetingId);
 
+    List<Session> findByMeetingIdOrderById(Long meetingId);
+
     List<Session> findByMeetingIdIn(Collection<Long> meetingIds);
 
     void deleteByMeetingId(Long meetingId);

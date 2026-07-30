@@ -1,0 +1,66 @@
+package com.ssafy.secome.minutes.application;
+
+import com.ssafy.secome.ai.application.MeetingSummaryService;
+import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.meeting.application.MeetingNotFoundException;
+import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.NotProjectMemberException;
+import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingRepository;
+import com.ssafy.secome.minutes.domain.MeetingMinutes;
+import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class MeetingMinutesGenerationService {
+
+    private final MeetingRepository meetingRepository;
+    private final MeetingMinutesRepository meetingMinutesRepository;
+    private final MeetingParticipationReader meetingParticipationReader;
+    private final MeetingSummaryService meetingSummaryService;
+    private final SessionTranscriptReader sessionTranscriptReader;
+
+    // 세션별로 이미 저장된 STT를 모아 AI로 최종 회의록을 만들고 처음 저장한다. 호출자는
+    // 대화 로그를 몰라도 된다 — meetingId만 준다. 이후 수정은
+    // MeetingMinutesService.updateMinutes()로. AI 호출은 최대 3분 걸릴 수 있어
+    // 트랜잭션을 걸지 않는다(ai/docs/API.md 6.2) — 저장은 repository.save() 한 번뿐이라
+    // Spring Data JPA가 그 호출 자체를 알아서 트랜잭션으로 감싼다.
+    public MeetingMinutesResult generate(Long meetingId, Long requesterId) {
+        requireProjectMember(meetingId, requesterId);
+        requireNoExistingMinutes(meetingId);
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(MeetingNotFoundException::new);
+
+        List<SectionSummaryData> sectionSummaries = sessionTranscriptReader.readByMeetingId(meetingId);
+        String content = meetingSummaryService.generateFinalSummary(meeting.getTitle(), sectionSummaries);
+
+        MeetingMinutes minutes = MeetingMinutes.create(
+                meetingId, meeting.getTitle(), content, requesterId);
+        // 위 존재 확인과 여기 사이(AI 호출 구간)에 동시 요청이 끼어들면 둘 다 통과해서
+        // save()가 유니크 제약(uk_meeting_minutes_meeting_id)에 걸릴 수 있다. 그 경우
+        // DataIntegrityViolationException을 그대로 흘리면 500이 나가므로, 의도한
+        // 409(MINUTES_003)로 통일한다.
+        try {
+            meetingMinutesRepository.save(minutes);
+        } catch (DataIntegrityViolationException e) {
+            throw new MeetingMinutesAlreadyExistsException(meetingId);
+        }
+        return MeetingMinutesResult.from(minutes);
+    }
+
+    private void requireProjectMember(Long meetingId, Long requesterId) {
+        if (!meetingParticipationReader.isProjectMember(meetingId, requesterId)) {
+            throw new NotProjectMemberException(requesterId);
+        }
+    }
+
+    private void requireNoExistingMinutes(Long meetingId) {
+        if (meetingMinutesRepository.findByMeetingId(meetingId).isPresent()) {
+            throw new MeetingMinutesAlreadyExistsException(meetingId);
+        }
+    }
+}

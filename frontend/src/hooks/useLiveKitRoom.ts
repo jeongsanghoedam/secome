@@ -22,6 +22,9 @@ export function useLiveKitRoom(
   { initialMic = true, initialCam = false, onDisconnected }: UseLiveKitRoomOptions = {},
 ) {
   const roomRef = useRef<Room | null>(null);
+  // 데이터 채널(인스턴트 메시지)처럼 Room 객체를 직접 다뤄야 하는 기능에 넘겨주기 위한 상태.
+  // ref 는 변경이 렌더에 반영되지 않아 훅 사이로 전달할 수 없다.
+  const [activeRoom, setActiveRoom] = useState<Room | null>(null);
   const [joinInfo, setJoinInfo] = useState<JoinInfo | null>(null);
   const [participants, setParticipants] = useState<(LocalParticipant | RemoteParticipant)[]>([]);
   const [isMicOn, setIsMicOn] = useState(initialMic);
@@ -41,6 +44,7 @@ export function useLiveKitRoom(
 
         const room = new Room();
         roomRef.current = room;
+        setActiveRoom(room);
 
         const updateParticipants = () => {
           setParticipants([room.localParticipant, ...Array.from(room.remoteParticipants.values())]);
@@ -86,6 +90,7 @@ export function useLiveKitRoom(
     return () => {
       cancelled = true;
       roomRef.current?.disconnect();
+      setActiveRoom(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meetingId]);
@@ -140,6 +145,7 @@ export function useLiveKitRoom(
   }, [meetingId]);
 
   return {
+    room: activeRoom,
     connected,
     participants,
     isMicOn,

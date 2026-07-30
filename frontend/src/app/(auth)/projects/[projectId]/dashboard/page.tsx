@@ -5,6 +5,7 @@ import { Plus, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Tooltip } from '@/components/common';
+import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { api } from '@/lib/api';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
@@ -13,6 +14,7 @@ import { CreateMeetingDialog } from './components/CreateMeetingDialog';
 export default function DashboardPage() {
   const router = useRouter();
   const { projectId } = useParams<{ projectId: string }>();
+  const { data: members = [] } = useProjectMembers(projectId);
 
   const { mutate: logout } = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
@@ -37,7 +39,23 @@ export default function DashboardPage() {
   return (
     <main className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
       <div className="bg-bg-primary shadow-card w-full max-w-md rounded-md p-8 text-center">
-        <h1 className="text-text-primary mb-8 text-2xl font-bold">Dashboard</h1>
+        <h1 className="text-text-primary mb-8 text-2xl font-bold">대시보드</h1>
+
+        {members.length > 0 && (
+          <div className="mb-8 flex justify-center -space-x-3">
+            {members.map((member) => (
+              <Tooltip key={member.memberId} content={`${member.nickname || member.name} (${member.email})`} position="top">
+                <div className="border-bg-primary bg-bg-secondary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition-transform hover:z-10 hover:scale-110">
+                  {member.profileImageUrl ? (
+                    <img src={member.profileImageUrl} alt={member.nickname || member.name} className="h-full w-full rounded-full object-cover" />
+                  ) : (
+                    (member.nickname || member.name).charAt(0).toUpperCase()
+                  )}
+                </div>
+              </Tooltip>
+            ))}
+          </div>
+        )}
 
         <Tooltip
           content="새로운 음성/화상 회의를 개설합니다"
@@ -64,7 +82,7 @@ export default function DashboardPage() {
           variant="danger"
           className="border-error text-error hover:bg-error/10 w-full border bg-transparent"
         >
-          Logout
+          로그아웃
         </Button>
       </div>
     </main>

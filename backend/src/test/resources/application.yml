@@ -43,11 +43,19 @@ jwt:
   access-token-expiry: 1800000
   refresh-token-expiry: 1209600000
 
+refresh-token:
+  cookie:
+    secure: false
+
 # 실제로 LiveKit Cloud를 호출하진 않지만, LiveKitConfig 빈이 뜨려면 값이 있어야 한다.
 livekit:
   url: wss://test.livekit.cloud
   api-key: test-api-key
   api-secret: test-api-secret
+
+# 실제로 AI 서버를 호출하진 않지만, AiServerClient 빈이 뜨려면 값이 있어야 한다.
+ai:
+  base-url: http://ai-test.local
 
 # 실제로 push 를 쏘진 않지만, WebPushConfig(PushService) 빈이 뜨려면 유효한 VAPID 키가 있어야 한다.
 webpush:
@@ -56,6 +64,14 @@ webpush:
     private-key: emI3AHMwmhQFJB3YeaTUaA0jZirRF-oPcbxMKy4uPhc
     subject: mailto:admin@secome.local
   reminder-lead-minutes: 5
+
+# 실제로 녹음하진 않지만, RecordingStorageProperties 가 빈 값을 거부하므로 값이 있어야 한다.
+recording:
+  storage:
+    endpoint: http://localhost:9000
+    bucket: test-recordings
+    access-key: test-access-key
+    secret-key: test-secret-key
 
 cors:
   allowed-origins: http://localhost:3000

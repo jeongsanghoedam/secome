@@ -27,6 +27,20 @@
 | `--color-btn-danger-text` | `#FFFFFF` | 경고 버튼 텍스트 |
 | `--color-btn-outline` | `#E9E9E7` | 아웃라인 테두리 |
 
+### 회의 방 전용 (다크 표면 예외)
+
+회의 방은 라이트 chrome + 다크 영상 타일의 하이브리드다. 영상 대비를 지키기 위한 **유일한 다크 예외**이며,
+아래 토큰은 회의 방 스테이지(`meetings/[meetingId]/components/*`) 안에서만 쓴다.
+
+| Token | Value | 쓰임새 |
+|---|---|---|
+| `--color-stage-tile` | `#1E1E1E` | 참가자 타일 배경 |
+| `--color-stage-tile-empty` | `#3A3A3A` | 카메라 off 아바타 배경 |
+| `--color-stage-video` | `#000000` | 화면 공유 letterbox |
+| `--color-stage-overlay` | `rgba(0,0,0,.6)` | 타일 위 라벨 배경 |
+| `--color-stage-on-dark` | `#FFFFFF` | 타일 위 텍스트 |
+| `--color-stage-on-dark-muted` | `rgba(255,255,255,.6)` | 타일 위 보조 텍스트 |
+
 ## Typography
 
 - **Body**: 14px / 400 / `--color-text-primary` / line-height 1.6
@@ -35,7 +49,9 @@
 - **H3**: 15px / 600 / `--color-text-primary`
 - **Caption**: 12px / 400 / `--color-text-secondary`
 - **Code**: 13px / `--font-mono` (Fira Code / JetBrains Mono)
-- Font: `Inter` (Google Fonts) — `--font-sans`
+- Font: `Pretendard Variable` — `--font-sans`. 한글·영문을 한 벌로 커버하는 게 선정 이유다.
+  `pretendard` npm 패키지를 self-host 하며, dynamic subset(92 청크)이라 필요한 unicode-range만 내려받는다.
+  코드 블록만 `--font-mono` 예외이고, 그 밖의 모든 텍스트는 `--font-sans` 를 쓴다.
 
 ## Spacing
 

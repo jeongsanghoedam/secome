@@ -2,6 +2,7 @@
 
 import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { Button, toast } from '@/components/common';
 import { useMeetingSessions } from '@/hooks/useMeetingSessions';
@@ -59,35 +60,37 @@ export function SessionPlanPanel({ meetingId }: { meetingId: string }) {
     setEditingSessions((prev) => [...prev, { topic: '', durationMinutes: 10, goals: [] }]);
   };
 
+  const portalTarget = typeof document !== 'undefined' ? document.getElementById('session-action-portal') : null;
+
   return (
-    <div className="bg-bg-primary shadow-card flex-1 rounded-lg p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-text-primary text-sm font-semibold">
-          세션 계획
+    <div className="flex flex-col h-full flex-1 relative">
+      {portalTarget && createPortal(
+        <div className="flex items-center gap-3">
           {sessionsData && (
-            <span className="text-text-muted ml-2 font-normal">
+            <span className="text-text-muted text-xs font-normal mt-1">
               총 {sessionsData.sessions.reduce((s, t) => s + t.durationMinutes, 0)}분
             </span>
           )}
-        </h2>
-        <div className="flex gap-2">
-          {isEditing ? (
-            <>
-              {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
-              <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
-                취소
+          <div className="flex gap-2">
+            {isEditing ? (
+              <>
+                {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
+                <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
+                  취소
+                </Button>
+                <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
+                  저장
+                </Button>
+              </>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
+                편집
               </Button>
-              <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
-                저장
-              </Button>
-            </>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
-              편집
-            </Button>
-          )}
-        </div>
-      </div>
+            )}
+          </div>
+        </div>,
+        portalTarget
+      )}
 
       {editingSessions.length === 0 ? (
         <div className="py-8 text-center">

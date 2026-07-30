@@ -1,0 +1,129 @@
+package com.ssafy.secome.minutes.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+import com.ssafy.secome.ai.application.MeetingSummaryService;
+import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.meeting.application.MeetingNotFoundException;
+import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.NotProjectMemberException;
+import com.ssafy.secome.meeting.domain.Meeting;
+import com.ssafy.secome.meeting.domain.MeetingRepository;
+import com.ssafy.secome.minutes.domain.MeetingMinutes;
+import com.ssafy.secome.minutes.domain.MeetingMinutesRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+@ExtendWith(MockitoExtension.class)
+class MeetingMinutesGenerationServiceTest {
+
+    @Mock
+    private MeetingRepository meetingRepository;
+
+    @Mock
+    private MeetingMinutesRepository meetingMinutesRepository;
+
+    @Mock
+    private MeetingParticipationReader meetingParticipationReader;
+
+    @Mock
+    private MeetingSummaryService meetingSummaryService;
+
+    @Mock
+    private SessionTranscriptReader sessionTranscriptReader;
+
+    @InjectMocks
+    private MeetingMinutesGenerationService meetingMinutesGenerationService;
+
+    private Meeting meeting() {
+        return Meeting.create(1L, "킥오프", Instant.now().plusSeconds(3600), Instant.now());
+    }
+
+    @Test
+    @DisplayName("정상 흐름이면 세션별 STT를 모아 AI 요약을 받아 회의록을 생성한다")
+    void 생성_성공() {
+        List<SectionSummaryData> sectionSummaries = List.of(new SectionSummaryData("안건", "STT 텍스트"));
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(sectionSummaries);
+        given(meetingSummaryService.generateFinalSummary(anyString(), any()))
+                .willReturn("# 최종 회의록\n내용");
+
+        MeetingMinutesResult result = meetingMinutesGenerationService.generate(1L, 10L);
+
+        assertThat(result.meetingId()).isEqualTo(1L);
+        assertThat(result.title()).isEqualTo("킥오프");
+        assertThat(result.content()).isEqualTo("# 최종 회의록\n내용");
+        verify(meetingSummaryService).generateFinalSummary("킥오프", sectionSummaries);
+        verify(meetingMinutesRepository).save(any(MeetingMinutes.class));
+    }
+
+    @Test
+    @DisplayName("이미 회의록이 있으면 MeetingMinutesAlreadyExistsException, AI 호출은 안 한다")
+    void 이미_존재() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L))
+                .willReturn(Optional.of(MeetingMinutes.create(1L, "킥오프", "기존 내용", 10L)));
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
+                .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
+
+        verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("존재 확인 통과 후 동시 요청으로 먼저 저장되면 500 대신 MeetingMinutesAlreadyExistsException")
+    void 동시_생성_경합() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(List.of());
+        given(meetingSummaryService.generateFinalSummary(anyString(), any()))
+                .willReturn("# 최종 회의록\n내용");
+        given(meetingMinutesRepository.save(any(MeetingMinutes.class)))
+                .willThrow(new DataIntegrityViolationException("uk_meeting_minutes_meeting_id"));
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
+                .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
+    }
+
+    @Test
+    @DisplayName("프로젝트 멤버가 아니면 NotProjectMemberException")
+    void 멤버_아님() {
+        given(meetingParticipationReader.isProjectMember(1L, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        verify(meetingMinutesRepository, never()).findByMeetingId(any());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 회의면 MeetingNotFoundException")
+    void 회의_없음() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingRepository.findById(1L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
+                .isInstanceOf(MeetingNotFoundException.class);
+
+        verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
+    }
+}

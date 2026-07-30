@@ -1,0 +1,105 @@
+package com.ssafy.secome.ai.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TranscriptInput;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class AiServerClientTest {
+
+    // MockRestServiceServer는 builder에 mock factory를 심어야 해서, AiServerClient가
+    // 직접 build()하기 전에 먼저 bindTo()로 바인딩해야 한다 (AiRestClientConfig의
+    // 타임아웃 커스터마이저는 여기 없음 — 순서상 개입할 수 없어서 테스트에선 적용 안 됨).
+    private final RestClient.Builder builder = RestClient.builder();
+    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    private final AiServerClient client = new AiServerClient(builder, "http://ai-test");
+
+    @Test
+    @DisplayName("finalize()는 회의 종료 요청을 보내고 응답을 그대로 역직렬화한다")
+    void finalize_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/meetings/finalize"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andRespond(withSuccess("""
+                        {
+                          "meetingTitle": "API 규격 확정 회의",
+                          "result": "## 최종 회의록\\n내용\\n\\n## 문서 갱신 제안\\n내용",
+                          "referencedDocuments": [
+                            {"title": "요구사항 정의서", "category": "SPECIFICATION"}
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        FinalizeMeetingResponse response = client.finalize(new FinalizeMeetingRequest(
+                1L, 1L, "API 규격 확정 회의",
+                List.of(new SectionSummaryData("로그인 방식 논의", "구글 로그인 단일화 확정.")),
+                List.of(new TranscriptInput("김철수", "구글 로그인으로 단일화하죠.", "10:05"))));
+
+        server.verify();
+        assertThat(response.meetingTitle()).isEqualTo("API 규격 확정 회의");
+        assertThat(response.result()).contains("## 최종 회의록", "## 문서 갱신 제안");
+        assertThat(response.referencedDocuments())
+                .containsExactly(new ReferencedDocument("요구사항 정의서", "SPECIFICATION"));
+    }
+
+    @Test
+    @DisplayName("finalize()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void finalize_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/meetings/finalize"))
+                .andRespond(withServerError());
+
+        // RestClient 예외가 이 경계 밖으로 새지 않는지 확인 (ADR 0010)
+        assertThatThrownBy(() -> client.finalize(new FinalizeMeetingRequest(1L, 1L, "제목", null, null)))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("FinalizeMeetingRequest는 sectionSummaries/transcripts를 안 주면 빈 리스트로 채운다")
+    void 선택필드_기본값() {
+        FinalizeMeetingRequest request = new FinalizeMeetingRequest(1L, 1L, "제목", null, null);
+
+        assertThat(request.sectionSummaries()).isEmpty();
+        assertThat(request.transcripts()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("finalSummary()는 회의록 생성 요청을 보내고 응답을 그대로 역직렬화한다")
+    void finalSummary_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/meetings/final-summary"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {"finalSummary": "# 최종 회의록\\n## 결정 사항\\n..."}
+                        """, MediaType.APPLICATION_JSON));
+
+        FinalSummaryResponse response = client.finalSummary(new FinalSummaryRequest(
+                "API 규격 확정 회의", null, null, null,
+                List.of(new TranscriptInput("김철수", "구글 로그인으로 단일화하죠.", "10:05")), null));
+
+        server.verify();
+        assertThat(response.finalSummary()).contains("# 최종 회의록");
+    }
+
+    @Test
+    @DisplayName("finalSummary()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void finalSummary_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/meetings/final-summary"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.finalSummary(
+                new FinalSummaryRequest("제목", null, null, null, null, null)))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+}
