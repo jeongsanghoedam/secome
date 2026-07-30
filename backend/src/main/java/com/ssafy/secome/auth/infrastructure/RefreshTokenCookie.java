@@ -31,4 +31,15 @@ public class RefreshTokenCookie {
                 .sameSite("Lax") // 인프라가 단일 도메인(same-origin)이라 Lax 로 충분하다.
                 .build();
     }
+
+    /** 로그아웃용 만료 쿠키. 이름·Path 가 of() 와 같아야 브라우저가 지운다. */
+    public ResponseCookie expired() {
+        return ResponseCookie.from(COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(secure)
+                .path("/") // of() 와 동일해야 삭제됨 — 다르면 조용히 남는다.
+                .maxAge(Duration.ZERO) // 즉시 만료
+                .sameSite("Lax")
+                .build();
+    }
 }

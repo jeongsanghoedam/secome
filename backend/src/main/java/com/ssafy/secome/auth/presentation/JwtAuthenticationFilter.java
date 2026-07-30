@@ -25,13 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final ErrorResponseWriter errorResponseWriter;
 
     /**
-     * 리이슈는 access 가 만료된 상태에서 부르는 요청이라, 프론트가 다른 요청과 똑같이
+     * 리이슈·로그아웃은 access 가 만료된 상태에서 부르는 요청이라, 프론트가 다른 요청과 똑같이
      * Authorization 헤더를 붙여 보내면 이 필터가 만료 access 를 만나 컨트롤러 도달 전에
      * 체인을 끊어 버린다. permitAll 은 인가만 열 뿐 이 커스텀 필터는 막지 못하므로 여기서 직접 뺀다.
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "/auth/reissue".equals(request.getServletPath());
+        String path = request.getServletPath();
+        return "/auth/reissue".equals(path) || "/auth/logout".equals(path);
     }
 
     @Override

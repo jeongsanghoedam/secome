@@ -1,5 +1,6 @@
 package com.ssafy.secome.auth.presentation;
 
+import com.ssafy.secome.auth.application.LogoutService;
 import com.ssafy.secome.auth.application.RefreshTokenMissingException;
 import com.ssafy.secome.auth.application.TokenReissueResult;
 import com.ssafy.secome.auth.application.TokenReissueService;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final TokenReissueService tokenReissueService;
+    private final LogoutService logoutService;
     private final RefreshTokenCookie refreshTokenCookie;
 
     @PostMapping("/reissue")
@@ -31,5 +33,18 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.of(result.rotatedRefreshToken()).toString())
                 .body(new TokenReissueResponse(result.accessToken(), "Bearer", result.accessExpiresInSeconds()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<LogoutResponse> logout(
+            @CookieValue(value = "refreshToken", required = false) String refreshToken
+    ) {
+        if (refreshToken == null) {
+            throw new RefreshTokenMissingException();
+        }
+        logoutService.logout(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.expired().toString())
+                .body(new LogoutResponse("로그아웃 되었습니다."));
     }
 }
