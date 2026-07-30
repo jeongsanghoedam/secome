@@ -49,7 +49,9 @@
 - **H3**: 15px / 600 / `--color-text-primary`
 - **Caption**: 12px / 400 / `--color-text-secondary`
 - **Code**: 13px / `--font-mono` (Fira Code / JetBrains Mono)
-- Font: `Inter` (Google Fonts) — `--font-sans`
+- Font: `Pretendard Variable` — `--font-sans`. 한글·영문을 한 벌로 커버하는 게 선정 이유다.
+  `pretendard` npm 패키지를 self-host 하며, dynamic subset(92 청크)이라 필요한 unicode-range만 내려받는다.
+  코드 블록만 `--font-mono` 예외이고, 그 밖의 모든 텍스트는 `--font-sans` 를 쓴다.
 
 ## Spacing
 
