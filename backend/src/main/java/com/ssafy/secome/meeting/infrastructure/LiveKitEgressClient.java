@@ -28,8 +28,7 @@ public class LiveKitEgressClient implements RoomRecorder {
 
     /**
      * STT 모델의 파일 크기 상한이 25MB 라, LiveKit 기본값 128kbps 로는 약 27분이면 상한에 닿는다.
-     * 32kbps 면 약 110분까지 늘어난다. 회의 음성에는 충분하다 — 음악이 아니고, 모델은 어차피
-     * 내부적으로 16kHz 로 다운샘플링한다.
+     * 32kbps 면 약 110분까지 늘어난다. 회의 음성에는 충분하다
      */
     private static final int AUDIO_BITRATE_KBPS = 32;
 

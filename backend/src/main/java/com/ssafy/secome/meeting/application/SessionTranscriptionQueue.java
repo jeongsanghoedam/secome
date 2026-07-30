@@ -23,10 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>STT 호출은 분 단위라 트랜잭션 안에 둘 수 없다 — 커넥션 풀이 마르고, Postgres 에서는 오래
  * 열린 트랜잭션이 vacuum 기준선을 붙잡아 DB 전체의 죽은 튜플이 회수되지 않는다. 그래서
  * <b>선점 → (트랜잭션 밖) 호출 → 저장</b> 세 도막으로 나눈다.
- *
- * <p>이 클래스를 {@link SessionTranscriptionScheduler} 와 나눈 것은 그래서다. 같은 빈 안에서
- * 자기 메서드를 부르면 프록시를 타지 않아 {@code @Transactional} 이 걸리지 않는다 — 세 도막이
- * 실제로 나뉘려면 부르는 쪽이 다른 빈이어야 한다.
  */
 @Slf4j
 @Service
@@ -107,7 +103,7 @@ public class SessionTranscriptionQueue {
 
         sessionUtteranceRepository.deleteByTranscriptionId(transcriptionId);
         sessionUtteranceRepository.saveAll(utterances.stream()
-                // 내용 없는 발화는 버린다. 하나 때문에 세션 전체 저장이 깨질 이유가 없다.
+                // 내용 없는 발화는 버린다.
                 .filter(utterance -> utterance.text() != null && !utterance.text().isBlank())
                 .map(utterance -> SessionUtterance.of(
                         transcriptionId,

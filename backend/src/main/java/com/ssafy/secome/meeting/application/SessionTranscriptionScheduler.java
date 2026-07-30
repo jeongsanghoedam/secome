@@ -11,11 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 변환을 기동한다. 웹훅은 녹음 상태만 남기고, 일감을 찾아 도는 것은 여기다.
- *
- * <p>웹훅이 즉시 기동하지 않는 이유는 이벤트가 한 번 지나가면 없기 때문이다. 상태를 훑으면
- * 녹음이 어떤 경로로 완료됐든 결국 집히고, 서버가 내려갔다 올라와도 하던 일이 살아남는다
- * (spec/session-transcription.md).
+ * 변환을 기동한다.
  *
  * <p>변환 하나가 수 분 걸리지만 {@code fixedDelay} 는 실행이 겹치지 않으므로 이 스레드가 오래
  * 블로킹돼도 상관없다. 변환이 직렬로 돌 뿐이다.
