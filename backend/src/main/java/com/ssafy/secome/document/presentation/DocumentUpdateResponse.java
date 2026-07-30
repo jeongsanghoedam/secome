@@ -2,13 +2,12 @@ package com.ssafy.secome.document.presentation;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ssafy.secome.document.application.DocumentResult;
-import com.ssafy.secome.document.domain.DocumentCategory;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 public record DocumentUpdateResponse(
         UUID id,
-        DocumentCategory category,
+        String category,
         String title,
         String content,
         Long authorId,
@@ -20,7 +19,7 @@ public record DocumentUpdateResponse(
     public static DocumentUpdateResponse from(DocumentResult document) {
         return new DocumentUpdateResponse(
                 document.id(),
-                document.category(),
+                document.category().name(),
                 document.title(),
                 document.content(),
                 document.authorId(),
