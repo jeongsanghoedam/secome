@@ -1,6 +1,7 @@
 package com.ssafy.secome.global;
 
 import com.ssafy.secome.auth.presentation.StompAuthInterceptor;
+import com.ssafy.secome.chat.presentation.ChatDestinationInterceptor;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +25,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final StompAuthInterceptor stompAuthInterceptor;
+    private final ChatDestinationInterceptor chatDestinationInterceptor;
 
     @Value("${cors.allowed-origins}")   // SecurityConfig 와 같은 프로퍼티를 본다
     private List<String> allowedOrigins;
@@ -44,6 +46,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(stompAuthInterceptor);
+        // 인증 → 인가 순서. CONNECT 이후 프레임의 사용자는 Spring 이 인터셉터 실행 전에
+        // 세션에서 붙여주므로 지금은 순서를 뒤집어도 동작하지만, 읽는 순서를 실제 순서와
+        // 맞춰 둔다 — 인증 결과를 같은 프레임에서 읽어야 할 일이 생기면 그때 진짜 제약이 된다.
+        registration.interceptors(stompAuthInterceptor, chatDestinationInterceptor);
     }
 }
