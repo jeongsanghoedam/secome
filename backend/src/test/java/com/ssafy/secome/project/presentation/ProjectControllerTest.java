@@ -19,6 +19,7 @@ import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
@@ -63,6 +64,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectUpdateService projectUpdateService;
+
+    @MockitoBean
+    private ProjectInviteCodeService projectInviteCodeService;
 
     @MockitoBean
     private MemberQueryService memberQueryService;
@@ -316,6 +320,38 @@ class ProjectControllerTest {
         mockMvc.perform(delete("/projects/1/members/15"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROJECT_005"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 200 과 새로 발급된 코드를 반환한다")
+    void 초대코드_발급_200() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(1L), any())).thenReturn("AB3D9F2K");
+
+        mockMvc.perform(post("/projects/1/invite-code"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value("AB3D9F2K"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 요청자가 리더가 아니면 403 PROJECT_001")
+    void 초대코드_발급_리더_아님_403() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(1L), any()))
+                .thenThrow(new NotProjectLeaderException(1L));
+
+        mockMvc.perform(post("/projects/1/invite-code"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 존재하지 않는 프로젝트면 404 PROJECT_007")
+    void 초대코드_발급_없음_404() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(999L), any()))
+                .thenThrow(new ProjectNotFoundException(999L));
+
+        mockMvc.perform(post("/projects/999/invite-code"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
     }
 
     @Test

@@ -1,0 +1,55 @@
+package com.ssafy.secome.project.application;
+
+import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectRepository;
+import java.security.SecureRandom;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class ProjectInviteCodeService {
+
+    // 0/O, 1/I/L 처럼 헷갈리는 문자를 뺀 31자. 코드를 구두로 불러주거나 손으로
+    // 옮겨 적는 상황을 고려한 문자셋이다.
+    private static final String CODE_CHARSET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private static final int CODE_LENGTH = 8;
+    private static final int MAX_GENERATE_ATTEMPTS = 5;
+
+    private final SecureRandom random = new SecureRandom();
+
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberService projectMemberService;
+
+    // 리더가 초대 코드를 (재)발급한다. 호출할 때마다 새 코드로 덮어써 기존 코드는 즉시 무효화된다.
+    @Transactional
+    public String issueInviteCode(Long projectId, Long requesterId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException(projectId));
+        projectMemberService.requireLeader(projectId, requesterId);
+
+        project.issueInviteCode(generateUniqueCode());
+        return project.getInviteCode();
+    }
+
+    // exists 확인 후 할당이라 그 틈에 다른 요청이 같은 코드를 먼저 가져갈 수 있지만,
+    // UNIQUE 제약이 최종 방어선이다. 충돌 확률은 사실상 0에 가깝다(31^8 공간).
+    private String generateUniqueCode() {
+        for (int attempt = 0; attempt < MAX_GENERATE_ATTEMPTS; attempt++) {
+            String candidate = generateCode();
+            if (!projectRepository.existsByInviteCode(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("초대 코드 생성에 반복적으로 실패했습니다.");
+    }
+
+    String generateCode() {
+        StringBuilder code = new StringBuilder(CODE_LENGTH);
+        for (int i = 0; i < CODE_LENGTH; i++) {
+            code.append(CODE_CHARSET.charAt(random.nextInt(CODE_CHARSET.length())));
+        }
+        return code.toString();
+    }
+}
