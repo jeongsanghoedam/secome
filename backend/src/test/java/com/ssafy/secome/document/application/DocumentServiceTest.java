@@ -159,6 +159,38 @@ class DocumentServiceTest {
     }
 
     @Test
+    @DisplayName("문서 상세 조회는 프로젝트 ID 없이 문서 ID만으로 가능하다")
+    void 문서_상세_조회_성공() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        DocumentResult result = documentService.getDocument(DOCUMENT_ID, AUTHOR_ID);
+
+        assertThat(result.title()).isEqualTo("기존 제목");
+        assertThat(result.content()).isEqualTo("기존 내용");
+    }
+
+    @Test
+    @DisplayName("문서가 없으면 상세 조회도 DocumentNotFoundException")
+    void 문서_상세_조회_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.getDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 상세 조회도 NotProjectMemberException")
+    void 문서_상세_조회_멤버_아님() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.getDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
+    }
+
+    @Test
     @DisplayName("다른 프로젝트의 폴더를 지정해 문서를 만들면 FolderNotFoundException")
     void 문서_생성_다른_프로젝트_폴더() {
         UUID otherProjectFolderId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");

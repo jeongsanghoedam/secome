@@ -57,6 +57,16 @@ public class DocumentService {
                 .toList();
     }
 
+    // projectId 없이 문서 ID만으로 조회하므로, 멤버 검증은 문서에 달린 projectId 로 한다
+    public DocumentResult getDocument(UUID id, Long memberId) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+
+        return DocumentResult.from(document);
+    }
+
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
     @Transactional
     public DocumentResult updateDocument(
