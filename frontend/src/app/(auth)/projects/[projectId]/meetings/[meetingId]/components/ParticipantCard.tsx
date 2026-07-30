@@ -58,7 +58,11 @@ export function ParticipantCard({
     (member) => String(member.memberId) === participant.identity,
   );
 
-  const displayName = connectedMember?.name ?? participant.identity ?? '알 수 없음';
+  // 접속자를 찾았으면 프로필이 비어 있어도(탈퇴 등 name·email null) 코드베이스 공통 폴백을 따른다.
+  // 목록에 아직 없으면(방금 입장) identity 라도 보여줘야 사람이 구분된다.
+  const displayName = connectedMember
+    ? connectedMember.name || connectedMember.email || '이름 없음'
+    : (participant.identity ?? '알 수 없음');
   const profileUrl = connectedMember?.profileUrl;
   const initial = (displayName[0] ?? '?').toUpperCase();
 

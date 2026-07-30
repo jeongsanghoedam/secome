@@ -44,14 +44,6 @@ export function ChatPanel({
   const stickToBottomRef = useRef(true);
 
   const displayName = useMemberNames(projectId);
-  const { data: members = [] } = useProjectMembers(projectId);
-  const nameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const member of members) {
-      map.set(String(member.memberId), member.name ?? member.email ?? '이름 없음');
-    }
-    return map;
-  }, [members]);
 
   // 실제로 전송되는 길이는 trim 이후다 — 카운터도 같은 기준으로 세야 숫자가 맞는다.
   const bodyLength = draft.trim().length;

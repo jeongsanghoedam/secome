@@ -10,9 +10,11 @@ export interface ConnectedParticipant {
   micEnabled: boolean;
   camEnabled: boolean;
   connectedAt: string;
-  name: string;
+  // 탈퇴 등으로 프로필을 못 찾으면 백엔드가 세 필드를 null 로 내려준다 (ConnectedMemberService.withProfile).
+  name: string | null;
+  email: string | null;
   /** 와이어 필드명이 profileUrl 이다 (ProjectMember 는 profileImageUrl). */
-  profileUrl?: string | null;
+  profileUrl: string | null;
 }
 
 export interface ConnectedMembersResponse {
