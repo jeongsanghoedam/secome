@@ -13,6 +13,7 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import java.util.Optional;
@@ -29,6 +30,7 @@ class DocumentServiceTest {
 
     private static final Long PROJECT_ID = 1L;
     private static final Long AUTHOR_ID = 10L;
+    private static final Long LEADER_ID = 20L;
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     @Mock
@@ -36,6 +38,9 @@ class DocumentServiceTest {
 
     @Mock
     private FolderReader folderReader;
+
+    @Mock
+    private MeetingReferenceReader meetingReferenceReader;
 
     @Mock
     private ProjectRepository projectRepository;
@@ -159,6 +164,38 @@ class DocumentServiceTest {
     }
 
     @Test
+    @DisplayName("문서 상세 조회는 프로젝트 ID 없이 문서 ID만으로 가능하다")
+    void 문서_상세_조회_성공() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        DocumentResult result = documentService.getDocument(DOCUMENT_ID, AUTHOR_ID);
+
+        assertThat(result.title()).isEqualTo("기존 제목");
+        assertThat(result.content()).isEqualTo("기존 내용");
+    }
+
+    @Test
+    @DisplayName("문서가 없으면 상세 조회도 DocumentNotFoundException")
+    void 문서_상세_조회_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.getDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 상세 조회도 NotProjectMemberException")
+    void 문서_상세_조회_멤버_아님() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.getDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
+    }
+
+    @Test
     @DisplayName("다른 프로젝트의 폴더를 지정해 문서를 만들면 FolderNotFoundException")
     void 문서_생성_다른_프로젝트_폴더() {
         UUID otherProjectFolderId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
@@ -173,6 +210,81 @@ class DocumentServiceTest {
         )).isInstanceOf(FolderNotFoundException.class);
 
         verify(documentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("작성자 본인은 자기 문서를 삭제할 수 있다")
+    void 문서_삭제_작성자() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID);
+
+        verify(documentRepository).delete(document);
+    }
+
+    @Test
+    @DisplayName("작성자가 아니어도 프로젝트 리더면 삭제할 수 있다")
+    void 문서_삭제_리더() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, LEADER_ID)).willReturn(true);
+        given(projectMembershipReader.isLeader(PROJECT_ID, LEADER_ID)).willReturn(true);
+
+        documentService.deleteDocument(DOCUMENT_ID, LEADER_ID);
+
+        verify(documentRepository).delete(document);
+    }
+
+    @Test
+    @DisplayName("회의 참고 문서로 등록되어 있으면 삭제를 막는다 — FK 위반이 500 으로 새는 것을 방지")
+    void 문서_삭제_회의_참조중() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(meetingReferenceReader.isReferencedByMeeting(DOCUMENT_ID)).willReturn(true);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentReferencedByMeetingException.class);
+
+        verify(documentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("작성자도 리더도 아닌 멤버는 삭제할 수 없다")
+    void 문서_삭제_권한_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(true);
+        given(projectMembershipReader.isLeader(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotDocumentAuthorException.class);
+
+        verify(documentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("문서가 없으면 DocumentNotFoundException")
+    void 문서_삭제_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, AUTHOR_ID))
+                .isInstanceOf(DocumentNotFoundException.class);
+
+        verify(documentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 권한을 따지기도 전에 막힌다")
+    void 문서_삭제_멤버_아님() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.deleteDocument(DOCUMENT_ID, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        verify(projectMembershipReader, never()).isLeader(any(), any());
+        verify(documentRepository, never()).delete(any());
     }
 
     private Document document() {

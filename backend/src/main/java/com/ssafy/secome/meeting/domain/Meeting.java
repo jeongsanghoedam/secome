@@ -109,8 +109,12 @@ public class Meeting {
     }
 
     // 아직 시작·종료·취소되지 않은 예약 상태에서만 수정·취소가 가능하다.
+    public boolean isModifiable() {
+        return !isEnding() && !isEnded() && !isCanceled();
+    }
+
     private void requireScheduled() {
-        if (isEnding() || isEnded() || isCanceled()) {
+        if (!isModifiable()) {
             throw new MeetingNotModifiableException();
         }
     }
