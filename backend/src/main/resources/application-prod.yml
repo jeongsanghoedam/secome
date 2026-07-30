@@ -11,6 +11,15 @@ spring:
       # 스키마는 Flyway(db/migration)가 관리한다. Hibernate 는 검증만 한다.
       ddl-auto: validate
 
+  flyway:
+    # prod DB는 Flyway 도입 전부터 Hibernate ddl-auto=update로 쌓여온 스키마라
+    # flyway_schema_history가 없다 — 첫 배포 시 "non-empty schema, no history
+    # table"로 거부당한다. baselineVersion 기본값(1)이 V1__init_schema.sql과
+    # 정확히 대응해서, V1은 실행하지 않고 "이미 적용됨"으로 기록만 남긴 뒤
+    # V2부터 실제로 적용한다. flyway_schema_history가 한 번 생기면 이후
+    # 배포에선 무시되는 설정이라 영구적으로 남겨둬도 안전하다.
+    baseline-on-migrate: true
+
   security:
     oauth2:
       client:
