@@ -2,6 +2,7 @@ package com.ssafy.secome.meeting.presentation;
 
 import com.ssafy.secome.meeting.application.SessionEndService;
 import com.ssafy.secome.meeting.application.SessionPlanResult;
+import com.ssafy.secome.meeting.application.SessionProgressResult;
 import com.ssafy.secome.meeting.application.SessionResult;
 import com.ssafy.secome.meeting.application.SessionService;
 import com.ssafy.secome.meeting.application.SessionStartService;
@@ -41,6 +42,14 @@ public class SessionController {
             @PathVariable Long meetingId
     ) {
         return ResponseEntity.ok(sessionService.getSessions(meetingId, requesterId));
+    }
+
+    @GetMapping("/progress")
+    public ResponseEntity<SessionProgressResult> progress(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long meetingId
+    ) {
+        return ResponseEntity.ok(sessionService.getProgress(meetingId, requesterId));
     }
 
     @PostMapping("/{sessionId}/start")

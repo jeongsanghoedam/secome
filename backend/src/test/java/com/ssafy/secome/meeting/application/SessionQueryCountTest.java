@@ -42,6 +42,9 @@ class SessionQueryCountTest {
     // 참가자 확인 + 세션 목록 + 회의 + goals 배치 1회.
     private static final long GET_SESSIONS_QUERY_COUNT = 4;
 
+    // 참가자 확인 + 세션 목록 + current/next 두 건의 goals 배치 1회. 회의는 안 읽는다.
+    private static final long GET_PROGRESS_QUERY_COUNT = 3;
+
     // 호스트 확인 + 세션 조회 + 대상 세션의 goals + 상태 UPDATE.
     private static final long START_QUERY_COUNT = 4;
     private static final long END_QUERY_COUNT = 4;
@@ -96,6 +99,20 @@ class SessionQueryCountTest {
         sessionService.getSessions(meetingId, MEMBER_ID);
 
         assertThat(statistics().getPrepareStatementCount()).isEqualTo(GET_SESSIONS_QUERY_COUNT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 5, 10})
+    @DisplayName("진행 상태 조회는 세션이 몇 개든 같은 쿼리 수로 끝난다")
+    void 진행상태_쿼리수(int sessionCount) {
+        Long meetingId = givenMeetingWithHost();
+        Long firstSessionId = givenSessions(meetingId, sessionCount).get(0).getId();
+        sessionStartService.start(meetingId, firstSessionId, MEMBER_ID);
+
+        statistics().clear();
+        sessionService.getProgress(meetingId, MEMBER_ID);
+
+        assertThat(statistics().getPrepareStatementCount()).isEqualTo(GET_PROGRESS_QUERY_COUNT);
     }
 
     @Test
