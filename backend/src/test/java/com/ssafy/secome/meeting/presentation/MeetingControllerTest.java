@@ -405,7 +405,7 @@ class MeetingControllerTest {
         MeetingDetailResult result = new MeetingDetailResult(
                 1L, 10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"), "SCHEDULED", null,
                 1L, "김균호",
-                List.of(new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST)));
+                List.of(new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST, "url1")));
         when(meetingDetailService.getDetail(eq(1L), nullable(Long.class))).thenReturn(result);
 
         mockMvc.perform(get("/meetings/1"))
@@ -420,7 +420,8 @@ class MeetingControllerTest {
                 .andExpect(jsonPath("$.hostName").value("김균호"))
                 .andExpect(jsonPath("$.participants[0].memberId").value(1))
                 .andExpect(jsonPath("$.participants[0].name").value("김균호"))
-                .andExpect(jsonPath("$.participants[0].role").value("HOST"));
+                .andExpect(jsonPath("$.participants[0].role").value("HOST"))
+                .andExpect(jsonPath("$.participants[0].profileImageUrl").value("url1"));
     }
 
     @Test
