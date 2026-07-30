@@ -13,7 +13,7 @@ export interface ConnectedParticipant {
 }
 
 export interface ConnectedMembersResponse {
-  participants: ConnectedParticipant[];
+  connectedMembers: ConnectedParticipant[];
 }
 
 export const CONNECTED_MEMBERS_QUERY_KEY = (meetingId: string | number) => [
@@ -24,7 +24,8 @@ export const CONNECTED_MEMBERS_QUERY_KEY = (meetingId: string | number) => [
 export const useConnectedMembers = (meetingId: string | undefined) => {
   return useQuery({
     queryKey: CONNECTED_MEMBERS_QUERY_KEY(meetingId ?? ''),
-    queryFn: () => api.get<ConnectedMembersResponse>(`/api/meetings/${meetingId}/connected-member`),
+    queryFn: () =>
+      api.get<ConnectedMembersResponse>(`/api/meetings/${meetingId}/connected-members`),
     enabled: !!meetingId,
     refetchInterval: 5000,
   });
