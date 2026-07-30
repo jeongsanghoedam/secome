@@ -103,7 +103,7 @@ ai/
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
 | `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 | `POST /ai/documents/revision-document` | nano | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 |
-| `POST /ai/documents/revision-suggest` | gpt-5 | 문서 1건에서 회의 결정과 어긋난 줄을 찾아 수정안을 돌려준다 |
+| `POST /ai/documents/revision-suggest` | gpt-5 | 최종 회의록을 근거로 문서 1건을 고쳐 전문으로 돌려준다 |
 | `POST /ai/meetings/session-transcribe` | whisper-1 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
 세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

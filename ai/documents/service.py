@@ -4,7 +4,7 @@
 - template-recommend : 프로젝트 개요만 보고 만들 서류를 고른다 (DB 미접근)
 - generate           : 서류 한 건을 만든다 (DB 미접근)
 - revision-document  : 제목만 보고 고칠 문서를 추린다 (nano, DB 미접근)
-- revision-suggest   : 회의 결정을 반영해 문서 1건에서 고칠 줄을 찾는다 (DB 미접근)
+- revision-suggest   : 회의 결정을 반영해 문서 1건을 고쳐 전문으로 돌려준다 (DB 미접근)
 
 **네 엔드포인트 모두 DB 를 보지 않는다.** 필요한 자료는 전부 요청 본문으로 받는다.
 
@@ -133,7 +133,7 @@ def _pick_known_titles(items, allowed: list[str]) -> list[str]:
     LLM 이 고른 제목 중 요청에 실제로 있던 것만, 요청에 적힌 표기 그대로 남긴다.
 
     없는 제목을 지어내면 백엔드가 매칭에 실패하므로 여기서 막는다. 모델이 앞뒤 공백이나
-    줄 안의 공백 개수를 바꿔 오는 일이 잦아 공백을 접어서 비교한다. (_locate_line 과 같은 이유)
+    줄 안의 공백 개수를 바꿔 오는 일이 잦아 공백을 접어서 비교한다.
     """
     if not isinstance(items, list):
         return []
@@ -157,134 +157,56 @@ def _pick_known_titles(items, allowed: list[str]) -> list[str]:
 
 async def suggest_revisions(data: DocumentRevisionSuggestRequest) -> dict:
     """
-    회의 결정을 반영해 문서 1건에서 고쳐야 할 줄을 찾는다.
+    회의 결정을 반영해 문서 1건을 고쳐 **전문**으로 돌려준다.
 
     DB 를 보지 않는다 — 제목·본문·회의록을 요청으로 받아 그것만 읽는다. 여러 문서가
-    필요하면 백엔드가 이 API 를 병렬로 부른다. 실제 수정·저장은 하지 않는다.
-
-    줄 번호는 LLM 이 센 값이 아니다. LLM 이 인용한 원문을 본문에서 찾아 역산하고,
-    유일하게 찾지 못한 제안은 버린다.
+    필요하면 백엔드가 이 API 를 병렬로 부른다. 저장은 백엔드 몫이다.
     """
-    print(f"🔎 [문서 갱신 제안(gpt-5) 시작] {data.title} ({len(data.content)}자)")
-
     if len(data.content) > revision_suggest.MAX_DOC_CHARS:
-        # 프롬프트에는 앞부분만 들어간다. 응답이 줄 단위라 잘린 뒷부분은 "제안이 없는" 상태가
-        # 될 뿐 사라지지는 않지만, 그 구간을 검토하지 않았다는 사실은 남겨 둔다.
-        logger.warning(
-            "본문이 %d자라 앞 %d자만 검토함: %s",
-            len(data.content), revision_suggest.MAX_DOC_CHARS, data.title,
+        # 본문을 잘라 프롬프트에 넣으면 잘린 뒷부분이 응답(전문)에서 통째로 사라진다.
+        # 조용히 날리느니 거절한다.
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"문서 본문이 너무 깁니다. {revision_suggest.MAX_DOC_CHARS}자 이하여야 합니다 "
+                f"(현재 {len(data.content)}자)."
+            ),
         )
+
+    print(f"🔎 [문서 갱신(gpt-5) 시작] {data.title} ({len(data.content)}자)")
 
     async with _generate_semaphore:
-        raw = await call_summary_model(
+        revised = await call_summary_model(
             revision_suggest.DEVELOPER_PROMPT,
             revision_suggest.build(data.title, data.content, data.meetingNote),
-            json_mode=True,
         )
 
-    try:
-        parsed = parse_json_object(raw)
-    except (json.JSONDecodeError, TypeError, ValueError, IndexError):
-        logger.error("갱신 제안 JSON 파싱 실패 (%s): %r", data.title, (raw or "")[:500])
-        raise HTTPException(status_code=502, detail="AI 갱신 제안 결과를 해석하지 못했습니다.")
+    revised = revised.strip()
+    if not _looks_complete(revised, data.content):
+        logger.error(
+            "갱신 결과가 원문보다 크게 짧음 (%s): 원문 %d자 → 결과 %d자",
+            data.title, len(data.content), len(revised),
+        )
+        raise HTTPException(status_code=502, detail="AI 가 문서 전문을 온전히 돌려주지 못했습니다.")
 
-    revisions = _clean_revisions(parsed.get("revisions"), data.content)
-    print(f"✅ [문서 갱신 제안 완료] {data.title} · 제안 {len(revisions)}개")
-    return {"title": data.title, "revisions": revisions}
+    print(f"✅ [문서 갱신 완료] {data.title} ({len(data.content)}자 → {len(revised)}자)")
+    return {"title": data.title, "content": revised}
 
 
-def _locate_line(content: str, quote: str):
+# 갱신 결과로 인정할 최소 길이 비율. 이 값을 밑돌면 모델이 문서를 요약했거나
+# 고친 부분만 뽑아 보낸 것으로 본다.
+MIN_REVISED_RATIO = 0.5
+
+
+def _looks_complete(revised: str, original: str) -> bool:
     """
-    인용(quote)이 본문의 몇 번째 줄인지 찾는다.
-    정확히 한 줄에서만 찾을 때 (줄번호 1-based, 그 줄 전체)를 돌려주고, 0줄이거나
-    2줄 이상이면 None 이다.
+    갱신 결과가 원문을 통째로 다시 쓴 것처럼 보이는지 본다.
 
-    LLM 이 인용을 옮기면서 앞뒤 공백이나 줄 안의 공백 개수가 달라지는 일이 잦아, 공백을
-    하나로 접어서 비교한다. 줄 전체가 일치하는 경우를 먼저 보고, 없으면 그 줄의 일부로
-    포함되는 경우를 본다.
+    응답이 전문이라 가장 위험한 실패는 틀리게 고치는 것이 아니라 **말없이 빠뜨리는 것**이다.
+    모델이 "...(이하 동일)" 로 줄이거나 고친 부분만 뽑아 보내면 백엔드가 그대로 저장해
+    문서 대부분이 사라진다. 길이는 조잡한 신호지만 그 사고만은 확실히 잡는다.
     """
-    norm_quote = " ".join(quote.split())
-    if not norm_quote:
-        return None
-
-    lines = content.splitlines()
-    exact = []
-    partial = []
-    for i, line in enumerate(lines, start=1):
-        norm_line = " ".join(line.split())
-        if not norm_line:
-            continue
-        if norm_line == norm_quote:
-            exact.append((i, line))
-        elif norm_quote in norm_line:
-            partial.append((i, line))
-
-    if len(exact) == 1:
-        return exact[0]
-    if not exact and len(partial) == 1:
-        # 줄의 일부만 인용한 경우. 줄 번호는 특정되므로 받아들이되, content 는 줄 전체를
-        # 대체하는 값으로 해석된다는 점이 프롬프트 지시와 어긋날 수 있어 기록해 둔다.
-        logger.info("인용이 줄의 일부라 줄 전체를 대상으로 잡음: %r", norm_quote[:60])
-        return partial[0]
-    return None
-
-
-def _clean_revisions(items, content: str) -> list:
-    """
-    LLM 이 준 제안 배열을 정리한다.
-
-    인용한 줄을 본문에서 유일하게 찾을 수 있는 것만 남긴다. 이 검증이 없으면 존재하지 않는
-    줄을 가리키는 제안이 그대로 올라간다. 줄 번호는 여기서 역산한 값이고, LLM 이 센 값은
-    쓰지 않는다.
-    """
-    if not isinstance(items, list):
-        return []
-
-    cleaned = []
-    seen_lines = set()
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-
-        quote = str(item.get("quote") or "")
-        if not quote.strip():
-            logger.warning("인용이 비어 제외: %r", item.get("description"))
-            continue
-
-        # 응답 계약이 줄 하나(anchorLine)이므로 여러 줄에 걸친 인용은 받을 수 없다.
-        if "\n" in quote or "\r" in quote:
-            logger.warning("인용이 여러 줄에 걸쳐 제외: %r", quote[:60])
-            continue
-
-        located = _locate_line(content, quote)
-        if located is None:
-            logger.warning("인용한 줄을 본문에서 유일하게 찾지 못해 제외: %r", quote[:80])
-            continue
-
-        line_no, _line_text = located
-        # 한 줄에 두 제안이 오면 둘 다 줄 전체를 교체하려 해 충돌한다. 먼저 온 것만 남긴다.
-        if line_no in seen_lines:
-            logger.warning("같은 줄(%d)에 제안이 중복돼 제외: %r", line_no, quote[:60])
-            continue
-
-        new_content = str(item.get("content") or "").strip()
-        if not new_content:
-            logger.warning("고친 문구가 비어 제외 (line %d): %r", line_no, quote[:60])
-            continue
-
-        seen_lines.add(line_no)
-        cleaned.append({
-            "anchorLine": line_no,
-            "description": str(item.get("description") or "").strip(),
-            "content": new_content,
-        })
-
-        if len(cleaned) >= revision_suggest.MAX_REVISIONS:
-            break
-
-    # 줄 번호 순으로 보여주는 편이 읽기 쉽고, 백엔드가 역순으로 적용하기도 편하다.
-    cleaned.sort(key=lambda r: r["anchorLine"])
-    return cleaned
+    return bool(revised) and len(revised) >= len(original) * MIN_REVISED_RATIO
 
 
 def _clean_template_list(items) -> list:

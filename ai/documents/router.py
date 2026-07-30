@@ -41,12 +41,11 @@ async def select_revision_documents_endpoint(req: RevisionDocumentRequest):
 @router.post("/revision-suggest", response_model=DocumentRevisionSuggestResponse)
 async def suggest_document_revisions_endpoint(req: DocumentRevisionSuggestRequest):
     """
-    회의 종료 후: 문서 1건에서 고쳐야 할 줄을 찾아 revisions 배열로 돌려준다 (gpt-5).
+    회의 종료 후: 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 (gpt-5).
 
     백엔드가 제목·현재 본문·최종 회의록을 보낸다. DB 를 보지 않는다. 여러 문서가 필요하면
     이 API 를 병렬로 호출한다 (대상은 revision-document 로 먼저 추리면 된다).
 
-    줄 번호는 LLM 이 센 값이 아니다. LLM 이 인용한 원문을 서버가 본문에서 찾아 역산하고,
-    유일하게 찾지 못한 제안은 버린다. 실제 수정·저장은 하지 않는다.
+    저장은 하지 않는다. 돌아온 content 를 그대로 PUT 하면 된다.
     """
     return await service.suggest_revisions(req)

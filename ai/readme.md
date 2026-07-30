@@ -57,7 +57,7 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 | `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `/ai/documents/revision-document` | gpt-4.1-nano | 불필요 | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 (revision-suggest 앞단) |
-| `/ai/documents/revision-suggest` | gpt-5 | 불필요 | 문서 1건에서 회의 결정과 어긋난 **줄**을 찾아 수정안을 돌려준다 |
+| `/ai/documents/revision-suggest` | gpt-5 | 불필요 | 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 |
 
 `memberId` 가 필요한 엔드포인트는 내부에서 `project_member` 로 프로젝트 멤버십을 검증합니다. AI 서버에는 인증 필터가 없으므로 **백엔드가 인증 정보에서 채운 값만** 넣어야 합니다.
 

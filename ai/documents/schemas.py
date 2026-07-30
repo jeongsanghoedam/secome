@@ -54,9 +54,9 @@ class DocumentGenerateResponse(BaseModel):
 
 
 # ---------------------------------------------------------
-# 문서 갱신 제안 (회의 종료 후)
-#   문서 1건당 요청 1건. 백엔드가 제목·본문·최종 회의록을 주면 고칠 줄들을 돌려준다.
-#   DB 를 보지 않는다 — 요청 본문만으로 완결된다. 실제 수정·저장은 하지 않는다.
+# 문서 갱신 (회의 종료 후)
+#   문서 1건당 요청 1건. 백엔드가 제목·본문·최종 회의록을 주면 고친 전문을 돌려준다.
+#   DB 를 보지 않는다 — 요청 본문만으로 완결된다. 저장은 백엔드가 한다.
 #
 #   여러 건은 백엔드가 병렬로 호출한다. 대상 문서를 고르는 일은
 #   revision-document(nano)가 앞단에서 맡는다.
@@ -65,29 +65,19 @@ class DocumentGenerateResponse(BaseModel):
 class DocumentRevisionSuggestRequest(BaseModel):
     # 고칠 문서의 제목. 응답에 그대로 실려 돌아온다 — 병렬 호출에서 응답을 짝짓는 데 쓴다.
     title: str = Field(min_length=1)
-    # 고칠 문서의 현재 본문 전문(마크다운). anchorLine 은 이 문자열의 줄 번호다.
+    # 고칠 문서의 **현재 본문 전문**(마크다운). 응답이 전문이라 잘라 보내면 안 된다.
+    # 20,000자를 넘으면 422 다 (documents/prompts/revision_suggest.py 의 MAX_DOC_CHARS).
     content: str = Field(min_length=1)
     # 근거가 되는 최종 회의록 전문(마크다운).
     meetingNote: str = Field(min_length=1)
 
 
-class DocumentRevision(BaseModel):
-    """문서 한 줄에 대한 수정 제안 1건."""
-    # 바꿔야 할 줄 (1-based, 요청의 content 기준). LLM 이 센 값이 아니라, 서버가 LLM 이
-    # 인용한 원문을 본문에서 찾아 역산한 값이다. 한 줄 안에서 끝나는 제안만 남긴다.
-    anchorLine: int
-    # 왜 이렇게 바꾸는 것이 좋은지에 대한 근거. 변경 사실 서술이 아니라,
-    # 그 결정이 필요했던 문제·제약과 회의록 인용, 현재 문구를 두면 생기는 문제를 담는다.
-    description: str
-    # 고친 문구. 그 줄을 이 문구로 통째로 교체하면 된다.
-    content: str
-
-
 class DocumentRevisionSuggestResponse(BaseModel):
     # 요청의 title 을 그대로 돌려준다.
     title: str
-    # anchorLine 오름차순. 고칠 곳이 없으면 빈 배열.
-    revisions: List[DocumentRevision] = []
+    # 회의 결정을 반영해 고친 **문서 전문**. 그대로 저장하면 된다.
+    # 고칠 곳이 없으면 원문과 (거의) 같은 내용이 돌아온다.
+    content: str
 
 
 # ---------------------------------------------------------

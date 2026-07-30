@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from documents.service import _clean_revisions, _pick_known_titles  # noqa: E402
+from documents.service import _looks_complete, _pick_known_titles  # noqa: E402
 
 # ---------------------------------------------------------
 # revision-document : 없는 제목을 지어내는 것을 막는다
@@ -34,62 +34,32 @@ assert _pick_known_titles("API 명세서", ALLOWED) == []
 assert _pick_known_titles([{"title": "API 명세서"}, "화면 설계서"], ALLOWED) == ["화면 설계서"]
 
 # ---------------------------------------------------------
-# revision-suggest : anchorLine 은 LLM 이 센 값이 아니라 인용을 역산한 값이다.
-#   본문에서 유일하게 찾지 못한 인용은 버려야 한다 — 안 그러면 없는 줄을 가리키는
-#   제안이 그대로 올라가고 백엔드가 엉뚱한 줄을 덮어쓴다.
+# revision-suggest : 문서를 말없이 요약해 버리는 것을 막는다.
+#   응답이 전문이라 이걸 통과시키면 백엔드가 그대로 저장해 본문 대부분이 사라진다.
 # ---------------------------------------------------------
-DOC = (
-    "# API 명세서\n"          # 1
-    "\n"                       # 2
-    "## 인증\n"                # 3
-    "로그인은 구글 소셜 로그인만 지원한다.\n"   # 4
-    "\n"                       # 5
-    "## 응답 형식\n"           # 6
-    "모든 응답은 JSON 이다.\n"  # 7
-    "모든 응답은 JSON 이다.\n"  # 8  ← 4번과 달리 중복된 줄
-)
+LINES = [f"- {i}번 항목입니다. 이 줄은 원문에 있어야 합니다." for i in range(40)]
+ORIGINAL = "\n".join(LINES)
 
+# 한 줄만 고친 정상 응답
+assert _looks_complete(ORIGINAL.replace("0번 항목", "0번 항목(수정)"), ORIGINAL)
 
-def one(quote, content="고친 문구", description="근거"):
-    return [{"quote": quote, "content": content, "description": description}]
+# 고칠 곳이 없어 원문 그대로 돌아온 경우도 정상
+assert _looks_complete(ORIGINAL, ORIGINAL)
 
+# 절반 언저리는 통과한다 — 임계값이 어디인지 못박아 둔다
+assert _looks_complete("\n".join(LINES[:21]), ORIGINAL)
+assert not _looks_complete("\n".join(LINES[:19]), ORIGINAL)
 
-# 줄 전체를 인용하면 그 줄 번호로 역산된다
-assert _clean_revisions(one("로그인은 구글 소셜 로그인만 지원한다."), DOC) == [
-    {"anchorLine": 4, "description": "근거", "content": "고친 문구"}
-]
+# 모델이 요약해 버린 경우 → 거른다
+assert not _looks_complete("\n".join(LINES[:2] + ["...(이하 동일)"]), ORIGINAL)
 
-# 공백이 달라져도 찾는다 (LLM 이 인용을 옮기며 공백을 바꾸는 일이 잦다)
-assert _clean_revisions(one("  로그인은   구글 소셜 로그인만 지원한다.  "), DOC)[0]["anchorLine"] == 4
+# 고친 부분만 뽑아 보낸 경우 → 거른다
+assert not _looks_complete(LINES[0] + "(수정)", ORIGINAL)
 
-# 줄의 일부만 인용해도 그 줄이 유일하면 받아들인다
-assert _clean_revisions(one("구글 소셜 로그인만"), DOC)[0]["anchorLine"] == 4
+# 빈 응답 → 거른다
+assert not _looks_complete("", ORIGINAL)
 
-# 본문에 없는 인용(환각) → 버린다
-assert _clean_revisions(one("로그인은 카카오 로그인을 지원한다."), DOC) == []
-
-# 두 줄에서 발견되는 인용 → 위치 특정 불가라 버린다
-assert _clean_revisions(one("모든 응답은 JSON 이다."), DOC) == []
-
-# 여러 줄에 걸친 인용 → 응답 계약이 줄 하나라 버린다
-assert _clean_revisions(one("## 인증\n로그인은 구글 소셜 로그인만 지원한다."), DOC) == []
-
-# 고친 문구가 비면 적용할 것이 없으므로 버린다
-assert _clean_revisions(one("로그인은 구글 소셜 로그인만 지원한다.", content="  "), DOC) == []
-
-# 같은 줄에 두 제안 → 둘 다 줄 전체를 교체하려 해 충돌. 먼저 온 것만 남긴다
-dup = one("로그인은 구글 소셜 로그인만 지원한다.", content="첫 번째")
-dup += one("로그인은 구글 소셜 로그인만 지원한다.", content="두 번째")
-assert [r["content"] for r in _clean_revisions(dup, DOC)] == ["첫 번째"]
-
-# anchorLine 오름차순으로 정렬해 돌려준다 (백엔드가 역순으로 적용하기 편하도록)
-mixed = one("모든 응답은 JSON 이다.")  # 버려짐
-mixed += one("## 응답 형식")
-mixed += one("# API 명세서")
-assert [r["anchorLine"] for r in _clean_revisions(mixed, DOC)] == [1, 6]
-
-# 배열이 아니거나 원소가 dict 가 아닌 응답에도 죽지 않는다
-assert _clean_revisions(None, DOC) == []
-assert _clean_revisions(["로그인은 구글 소셜 로그인만 지원한다."], DOC) == []
+# 내용이 늘어나는 것은 막지 않는다 (회의 결정으로 문장이 길어질 수 있다)
+assert _looks_complete(ORIGINAL + "\n- 추가된 줄", ORIGINAL)
 
 print("OK")
