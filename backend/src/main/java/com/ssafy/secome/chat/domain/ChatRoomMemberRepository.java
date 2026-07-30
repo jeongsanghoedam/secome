@@ -8,4 +8,6 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     boolean existsByChatRoomIdAndMemberId(Long chatRoomId, Long memberId);
 
     List<ChatRoomMember> findByMemberId(Long memberId);
+
+    void deleteByChatRoomIdAndMemberId(Long chatRoomId, Long memberId);
 }

@@ -1,5 +1,6 @@
 package com.ssafy.secome.project.application;
 
+import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
@@ -16,6 +17,7 @@ public class ProjectMemberService {
 
     private final ProjectMemberRepository projectMemberRepository;
     private final MemberQueryService memberQueryService;
+    private final ChatRoomProvisioningService chatRoomProvisioningService;
 
     // 리더가 새 멤버를 추가한다. 리더 권한 → 대상 회원 존재 → 중복 → 정원 순으로 검증
     @Transactional
@@ -30,7 +32,10 @@ public class ProjectMemberService {
             throw new ProjectMemberLimitExceededException(command.projectId());
         }
 
-        return projectMemberRepository.save(ProjectMember.member(command.projectId(), command.newMemberId()));
+        ProjectMember added = projectMemberRepository.save(
+                ProjectMember.member(command.projectId(), command.newMemberId()));
+        chatRoomProvisioningService.addMember(command.projectId(), added.getMemberId());
+        return added;
     }
 
     // 리더가 멤버를 내보내거나, 본인이 탈퇴한다. 리더 자신은 대상이 될 수 없다
@@ -50,6 +55,7 @@ public class ProjectMemberService {
         }
 
         projectMemberRepository.delete(target);
+        chatRoomProvisioningService.removeMember(command.projectId(), command.targetMemberId());
     }
 
     // 요청자가 이 프로젝트의 리더인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
