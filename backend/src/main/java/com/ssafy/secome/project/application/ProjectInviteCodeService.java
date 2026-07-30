@@ -22,6 +22,18 @@ public class ProjectInviteCodeService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberService projectMemberService;
 
+    // 프로젝트 멤버라면 누구나 현재 초대 코드를 조회할 수 있다(리더가 자리에 없어도
+    // 다른 멤버가 코드를 꺼내 초대할 수 있도록). 재발급은 여전히 리더 전용.
+    // 미발급 상태면 null(404 아님 — 프로젝트의 정상 상태).
+    @Transactional(readOnly = true)
+    public String getInviteCode(Long projectId, Long requesterId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException(projectId));
+        projectMemberService.requireMember(projectId, requesterId);
+
+        return project.getInviteCode();
+    }
+
     // 리더가 초대 코드를 (재)발급한다. 호출할 때마다 새 코드로 덮어써 기존 코드는 즉시 무효화된다.
     @Transactional
     public String issueInviteCode(Long projectId, Long requesterId) {

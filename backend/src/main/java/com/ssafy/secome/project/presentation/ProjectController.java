@@ -114,6 +114,16 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
+    // 현재 초대 코드 조회 (리더만 가능). 미발급이면 inviteCode: null (404 아님)
+    @GetMapping("/{projectId}/invite-code")
+    public ResponseEntity<InviteCodeResponse> getInviteCode(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        String inviteCode = projectInviteCodeService.getInviteCode(projectId, requesterId);
+        return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
+    }
+
     // 초대 코드 재발급 (리더만 가능). 호출마다 새 코드로 교체, 기존 코드는 즉시 무효화
     @PostMapping("/{projectId}/invite-code")
     public ResponseEntity<InviteCodeResponse> issueInviteCode(
