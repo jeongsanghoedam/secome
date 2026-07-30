@@ -1,37 +1,35 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { Camera, CameraOff, Mic, MicOff, Video, XCircle } from 'lucide-react';
 import { useParams } from 'next/navigation';
 
-import { Button, dialog, toast, Tooltip } from '@/components/common';
-import { useCanJoin } from '@/hooks/useCanJoin';
-import { useCancelMeeting, MEETINGS_QUERY_KEY, MeetingParticipant } from '@/hooks/useMeetings';
+import { Button, dialog, Tooltip } from '@/components/common';
+import { MeetingParticipant, MeetingStatus } from '@/hooks/useMeetings';
 import { useCurrentMember } from '@/hooks/useMember';
-import { ApiError } from '@/lib/api';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
+import { CancelMeetingDialog } from './CancelMeetingDialog';
+
 interface EntryActionBarProps {
-  startAt: string | undefined;
+  // 입장 가능 여부는 페이지가 계산해서 내려준다 — 여기서 useCanJoin 을 또 부르면
+  // 10초짜리 타이머가 둘로 갈라져 배너와 버튼의 판단이 잠깐 어긋난다.
+  canJoin: boolean;
   participants: MeetingParticipant[];
-  meetingStatus: string | undefined;
+  meetingStatus: MeetingStatus | undefined;
   onJoin: () => void;
 }
 
 export function EntryActionBar({
-  startAt,
+  canJoin,
   participants,
   meetingStatus,
   onJoin,
 }: EntryActionBarProps) {
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
-  const queryClient = useQueryClient();
-  
+
   const { isMicOn, isCamOn, setMicOn, setCamOn } = useMeetingSettingsStore();
-  const { canJoin } = useCanJoin(startAt);
-  
+
   const { data: currentMember } = useCurrentMember();
-  const cancelMeetingMutation = useCancelMeeting();
 
   // 현재 유저가 호스트인지 확인
   const isHost = currentMember 
@@ -41,55 +39,7 @@ export function EntryActionBar({
   const isCanceled = meetingStatus === 'CANCELED';
 
   const handleCancelMeeting = () => {
-    dialog.open(
-      <>
-        <div className="p-6">
-          <h2 className="text-text-primary mb-2 text-lg font-semibold">회의 취소</h2>
-          <p className="text-text-secondary text-sm">
-            정말로 이 회의를 취소하시겠습니까? <br />
-            취소 후에는 다시 되돌릴 수 없습니다.
-          </p>
-        </div>
-        <div className="bg-bg-secondary flex justify-end gap-2 p-4">
-          <Button variant="secondary" onClick={() => dialog.close()}>
-            돌아가기
-          </Button>
-          <Button
-            variant="danger"
-            isLoading={cancelMeetingMutation.isPending}
-            onClick={() => {
-              cancelMeetingMutation.mutate(meetingId, {
-                onSuccess: () => {
-                  toast.success('회의가 취소되었습니다.');
-                  // 캐시 무효화로 화면 상태 즉시 업데이트
-                  queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
-                  queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
-                  dialog.close();
-                },
-                onError: (error) => {
-                  if (error instanceof ApiError) {
-                    if (error.status === 409) {
-                      toast.error('이미 종료 절차가 시작되었거나 종료/취소된 회의입니다.');
-                    } else if (error.status === 403) {
-                      toast.error('호스트만 회의를 취소할 수 있습니다.');
-                    } else if (error.status === 412) {
-                      toast.error('다른 요청과 충돌했습니다. 새로고침 후 다시 시도해주세요.');
-                    } else {
-                      toast.error('회의 취소에 실패했습니다.');
-                    }
-                  } else {
-                    toast.error('회의 취소에 실패했습니다.');
-                  }
-                  dialog.close();
-                },
-              });
-            }}
-          >
-            회의 취소
-          </Button>
-        </div>
-      </>
-    );
+    dialog.open(<CancelMeetingDialog projectId={projectId} meetingId={meetingId} />);
   };
 
   return (

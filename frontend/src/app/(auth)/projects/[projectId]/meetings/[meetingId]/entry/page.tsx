@@ -117,8 +117,8 @@ export default function MeetingEntryPage() {
         </div>
 
         {/* ── 하단: 액션 바 ── */}
-        <EntryActionBar 
-          startAt={startAt} 
+        <EntryActionBar
+          canJoin={canJoin}
           participants={meeting?.participants ?? []}
           meetingStatus={meeting?.status}
           onJoin={handleJoin} 

@@ -15,6 +15,7 @@ import { ChatToggleButton } from './components/ChatToggleButton';
 import { MeetingControlBar } from './components/MeetingControlBar';
 import { MeetingHeader } from './components/MeetingHeader';
 import { MeetingStage } from './components/MeetingStage';
+import { RoomAudio } from './components/RoomAudio';
 
 export default function MeetingRoomPage() {
   const router = useRouter();
@@ -94,6 +95,9 @@ export default function MeetingRoomPage() {
         <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* 원격 참가자 소리. 화면에 보이는 건 자동재생이 막혔을 때의 버튼뿐이다. */}
+          <RoomAudio room={room} />
+
           {/* 좌측 하단 연결 상태 오버레이 */}
           <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
             <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
