@@ -1,5 +1,8 @@
 package com.ssafy.secome.chat.application;
 
+import java.util.Collection;
+import java.util.Map;
+
 /**
  * chat 이 member 에서 읽는 것을 담는 경계 계약. 구현체는 member 도메인에서 제공한다.
  *
@@ -9,4 +12,7 @@ package com.ssafy.secome.chat.application;
 public interface SenderReader {
 
     SenderProfile profileOf(Long memberId);
+
+    /** 과거 내역 한 페이지의 발신자를 한 번에 — 건건이 읽으면 N 번 조회된다. */
+    Map<Long, SenderProfile> senderProfilesOf(Collection<Long> memberIds);
 }

@@ -53,6 +53,15 @@ public class MemberQueryService implements MemberReader, SenderReader {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Map<Long, SenderProfile> senderProfilesOf(Collection<Long> memberIds) {
+        return memberRepository.findAllById(memberIds).stream()
+                .collect(Collectors.toMap(
+                        Member::getId,
+                        m -> new SenderProfile(m.getId(), m.getName(), m.getProfileImageUrl())));
+    }
+
+    @Override
     public Map<Long, MemberProfile> profilesOf(Collection<Long> memberIds) {
         return memberRepository.findAllById(memberIds).stream()
                 .collect(Collectors.toMap(
