@@ -1,5 +1,7 @@
 package com.ssafy.secome.member.application;
 
+import com.ssafy.secome.chat.application.SenderProfile;
+import com.ssafy.secome.chat.application.SenderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.application.MemberProfile;
 import com.ssafy.secome.meeting.application.MemberReader;
@@ -15,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-public class MemberQueryService implements MemberReader {
+public class MemberQueryService implements MemberReader, SenderReader {
 
     private final MemberRepository memberRepository;
 
@@ -39,6 +41,24 @@ public class MemberQueryService implements MemberReader {
         return memberRepository.findAllById(memberIds).stream()
                 .filter(member -> member.getName() != null)
                 .collect(Collectors.toMap(Member::getId, Member::getName));
+    }
+
+    // chat 은 메시지 한 건마다 발신자 하나만 필요하다. 탈퇴·추방돼도 member 행은 남으므로 조회된다.
+    @Override
+    @Transactional(readOnly = true)
+    public SenderProfile profileOf(Long memberId) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new NotFoundException("존재하지 않는 멤버입니다: " + memberId));
+        return new SenderProfile(member.getId(), member.getName(), member.getProfileImageUrl());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, SenderProfile> senderProfilesOf(Collection<Long> memberIds) {
+        return memberRepository.findAllById(memberIds).stream()
+                .collect(Collectors.toMap(
+                        Member::getId,
+                        m -> new SenderProfile(m.getId(), m.getName(), m.getProfileImageUrl())));
     }
 
     @Override
