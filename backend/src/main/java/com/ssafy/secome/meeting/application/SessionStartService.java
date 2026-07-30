@@ -18,6 +18,7 @@ public class SessionStartService {
 
     private final SessionRepository sessionRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
+    private final SessionRecorder sessionRecorder;
 
     @Transactional
     public SessionResult start(Long meetingId, Long sessionId, Long requesterId) {
@@ -28,6 +29,7 @@ public class SessionStartService {
         requirePrecedingSessionsEnded(sessions, target);
 
         target.start(Instant.now());
+        sessionRecorder.start(meetingId, sessionId);
         return SessionResult.from(target);
     }
 

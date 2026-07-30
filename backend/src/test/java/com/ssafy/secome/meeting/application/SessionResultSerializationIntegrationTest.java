@@ -22,6 +22,7 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +49,9 @@ class SessionResultSerializationIntegrationTest {
 
     @Autowired
     private SessionEndService sessionEndService;
+
+    @MockitoBean
+    private SessionRecorder sessionRecorder;
 
     @Autowired
     private MeetingRepository meetingRepository;
