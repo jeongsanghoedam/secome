@@ -79,3 +79,4 @@
 | [0010](0010-exception-boundary-and-ceiling.md) | 예외 전략: 경계에서 변환하고, 레이어마다 상한을 둔다 | Proposed |
 | [0011](0011-core-document-draft-domain-boundary.md) | 핵심 문서·변경 초안(Draft)·변경 이력의 도메인 경계 | Proposed |
 | [0012](0012-folder-entity-over-document-self-reference.md) | 문서 자기참조 대신 폴더 엔티티로 계층을 표현한다 | Accepted |
+| [0013](0013-outbound-port-for-external-systems.md) | 외부 시스템 연결은 `application` 이 소유한 포트 뒤에 둔다 | Proposed |

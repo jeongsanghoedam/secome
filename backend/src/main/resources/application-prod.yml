@@ -40,6 +40,13 @@ ai:
   # AI 서버 배포가 정해지면 이 기본값을 지우고 AI_BASE_URL을 필수로 되돌릴 것.
   base-url: ${AI_BASE_URL:http://ai:7777}
 
+recording:
+  storage:
+    endpoint: ${RECORDING_S3_ENDPOINT}
+    bucket: ${RECORDING_S3_BUCKET}
+    access-key: ${RECORDING_S3_ACCESS_KEY}
+    secret-key: ${RECORDING_S3_SECRET_KEY}
+
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}
   failure-url: ${FRONTEND_FAILURE_URL}
