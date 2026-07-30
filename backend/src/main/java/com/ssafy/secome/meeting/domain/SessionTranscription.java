@@ -8,7 +8,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Duration;
@@ -63,7 +62,12 @@ public class SessionTranscription {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /** 선점이 버려졌는지 재는 기준이다. 상태가 바뀔 때마다 갱신된다. */
+    /**
+     * 선점이 버려졌는지 재는 기준이다. 상태가 바뀔 때마다 갱신된다.
+     *
+     * <p>JPA 콜백에 맡기지 않고 상태를 바꾸는 메서드가 직접 넣는다. 콜백은 flush 시점에야 돌아서,
+     * 같은 트랜잭션 안에서 방금 선점한 것을 다시 판단하면 낡은 값을 보게 된다.
+     */
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -81,11 +85,6 @@ public class SessionTranscription {
     void onPersist() {
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
-    }
-
-    @PreUpdate
-    void onUpdate() {
-        this.updatedAt = Instant.now();
     }
 
     /**
@@ -109,12 +108,14 @@ public class SessionTranscription {
         }
         this.status = TranscriptionStatus.RUNNING;
         this.attempts++;
+        this.updatedAt = now;
     }
 
     public void complete() {
         requireRunning();
         this.status = TranscriptionStatus.COMPLETED;
         this.lastError = null;
+        this.updatedAt = Instant.now();
     }
 
     /**
@@ -126,6 +127,7 @@ public class SessionTranscription {
         requireRunning();
         this.lastError = truncate(reason);
         this.status = attempts >= maxAttempts ? TranscriptionStatus.FAILED : TranscriptionStatus.PENDING;
+        this.updatedAt = Instant.now();
     }
 
     /**
@@ -138,6 +140,7 @@ public class SessionTranscription {
         requireRunning();
         this.lastError = truncate(reason);
         this.status = TranscriptionStatus.FAILED;
+        this.updatedAt = Instant.now();
     }
 
     public boolean isCompleted() {
