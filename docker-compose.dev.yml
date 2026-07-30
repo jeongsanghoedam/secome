@@ -116,5 +116,52 @@ services:
       retries: 24
       start_period: 20s
 
+  # 녹음 파일 저장소. prod 와 완전히 분리된 볼륨·포트·버킷을 쓴다.
+  # 버킷 이름이 곧 Caddy 라우팅 prefix 라서(infra/README.md), dev 와 prod 의
+  # RECORDING_S3_BUCKET 이 같으면 한 Caddy 가 둘을 갈라낼 수 없다.
+  minio:
+    # TODO: 실제로 기동해 본 뒤 RELEASE 태그로 고정한다.
+    image: minio/minio:latest
+    container_name: secome-minio-dev
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      # 127.0.0.1 바인딩. 외부 노출은 Caddy 를 통해서만 한다.
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
+    volumes:
+      - minio-data-dev:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # 버킷 생성 + 익명 접근 차단. 공개 노출되는 저장소라 기본값에 기대면 안 된다.
+  minio-init:
+    image: minio/mc:latest
+    container_name: secome-minio-init-dev
+    # 헬스체크가 아니라 스스로 기다린다. minio 서버 이미지에 mc 가 없는 버전이면
+    # 헬스체크가 영영 통과하지 못해 버킷이 만들어지지 않는데, 그때 증상이
+    # "변환이 조용히 안 돈다" 라서 원인을 찾기 어렵다.
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
+      BUCKET: ${RECORDING_S3_BUCKET:?RECORDING_S3_BUCKET 이 필요하다}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
+      do echo 'MinIO 를 기다린다'; sleep 2; done &&
+      mc mb --ignore-existing local/$$BUCKET &&
+      mc anonymous set none local/$$BUCKET
+      "
+    restart: "no"
+
 volumes:
   postgres-data-dev:
+  minio-data-dev:
