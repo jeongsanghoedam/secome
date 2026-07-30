@@ -3,11 +3,12 @@
 
 사용처 : POST /ai/documents/revision-suggest  →  documents/service.py 의 suggest_revisions()
 모델   : gpt-5, json_mode=True (응답을 JSON 객체로 강제)
-입력   : 최종 회의록(DB 에서 읽음) + STT + 문서 1건의 본문
+입력   : 문서 1건의 제목·본문 + 최종 회의록 (전부 요청 본문. DB 를 보지 않는다)
 출력   : {"revisions": [{quote, description, content}]}
 
 문서 1건당 호출 1회다. 한 번에 여러 문서를 담으면 모델이 분량을 배분해 뒤쪽 문서를
 건성으로 보고, 인용이 어느 문서 것인지도 섞인다. (documents/generate 와 같은 이유)
+여러 건은 백엔드가 이 API 를 병렬로 부른다.
 
 핵심 설계 — 줄 번호를 LLM 에게 세게 하지 않는다
   API 응답은 anchorLine(줄 번호)이지만, LLM 에게 줄 번호를 물어보지는 않는다.
@@ -25,19 +26,12 @@ DEVELOPER_PROMPT = JSON_DEVELOPER_PROMPT
 # 프롬프트에 실을 최대 길이. 넘으면 앞부분만 보고 판단한다.
 MAX_DOC_CHARS = 20000
 MAX_NOTE_CHARS = 12000
-MAX_TRANSCRIPT_CHARS = 8000
 
 # 문서 하나에서 받을 제안 개수 상한.
 MAX_REVISIONS = 8
 
 
-def build(
-    document_title: str,
-    document_category: str,
-    document_content: str,
-    meeting_note: str,
-    transcript_text: str,
-) -> str:
+def build(document_title: str, document_content: str, meeting_note: str) -> str:
     prompt = (
         f"방금 종료된 회의의 결정 사항을 반영해, 기존 문서 '{document_title}' 에서 "
         "고쳐야 할 줄을 찾아 줘.\n\n"
@@ -45,13 +39,9 @@ def build(
 
     prompt += f"[방금 작성된 최종 회의록]\n{meeting_note[:MAX_NOTE_CHARS]}\n\n"
 
-    if transcript_text:
-        prompt += f"[회의 전체 발화 기록(STT)]\n{transcript_text[:MAX_TRANSCRIPT_CHARS]}\n\n"
-
     prompt += (
         f"[검토 대상 문서]\n"
         f"- 제목: {document_title}\n"
-        f"- 분류: {document_category}\n"
         f"- 본문:\n{document_content[:MAX_DOC_CHARS]}\n\n"
     )
 
@@ -81,8 +71,8 @@ def build(
         "두세 문장, 250자 이내.\n"
         "    · 무엇이 바뀌었다는 서술만 반복하지 말 것. 그건 content 를 보면 이미 안다.\n"
         "    · 그 결정이 **왜 필요했는지**(어떤 문제·제약·불편 때문이었는지)를 쓸 것.\n"
-        "    · **근거가 된 대목 하나를 따옴표로 인용**할 것. 딱 하나만. 회의록 전체나 "
-        "여러 발화를 옮겨 적지 말 것.\n"
+        "    · **근거가 된 회의록의 대목 하나를 따옴표로 인용**할 것. 딱 하나만. "
+        "회의록 전체를 옮겨 적지 말 것.\n"
         "    · **이 줄과 관련된 결정만 다룰 것.** 회의에서 나온 다른 결정들을 여기에 "
         "나열하지 말 것. 그 결정들은 각자 해당하는 줄의 제안에서 다룬다.\n"
         "    · 나쁜 예 1: \"회의에서 인증 방식을 단일 방식에서 다중 방식으로 확장했다.\" "

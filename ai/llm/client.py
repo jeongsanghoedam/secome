@@ -11,7 +11,16 @@ from typing import IO, Optional
 import httpx
 from fastapi import HTTPException
 
-from core.config import GMS_KEY, GMS_CHAT_URL, GMS_TRANSCRIPTION_URL, STT_MODEL, SUMMARY_MODEL
+from core.config import (
+    CHAT_MAX_TOKENS,
+    CHAT_MODEL,
+    CHAT_TEMPERATURE,
+    GMS_KEY,
+    GMS_CHAT_URL,
+    GMS_TRANSCRIPTION_URL,
+    STT_MODEL,
+    SUMMARY_MODEL,
+)
 
 logger = logging.getLogger("llm.client")
 
@@ -61,6 +70,40 @@ async def call_summary_model(developer_prompt: str, user_prompt: str, json_mode:
         except Exception:
             logger.exception("GMS API(gpt-5) 호출 오류")
             raise HTTPException(status_code=502, detail="AI 요약 생성 중 오류가 발생했습니다.")
+
+    choices = data.get("choices") or []
+    if not choices:
+        raise HTTPException(status_code=502, detail="AI 응답이 비어 있습니다.")
+    return choices[0].get("message", {}).get("content", "") or ""
+
+
+async def call_chat_model(system_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
+    """
+    Light 모델(gpt-4.1-nano) 단발 호출. 도구(Function Calling)는 붙이지 않는다.
+
+    gpt-5 와 달리 'system' 역할을 쓰고 max_tokens/temperature 를 받는다.
+    도구 루프가 필요한 챗봇은 chat/service.py 가 따로 돈다.
+    """
+    payload = {
+        "model": CHAT_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": CHAT_MAX_TOKENS,
+        "temperature": CHAT_TEMPERATURE,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    async with httpx.AsyncClient(timeout=CHAT_TIMEOUT_SECONDS) as client:
+        try:
+            resp = await client.post(CHAT_URL, headers=GMS_HEADERS, json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception:
+            logger.exception("GMS API(nano) 호출 오류")
+            raise HTTPException(status_code=502, detail="AI 응답 생성 중 오류가 발생했습니다.")
 
     choices = data.get("choices") or []
     if not choices:
