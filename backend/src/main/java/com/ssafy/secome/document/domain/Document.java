@@ -47,9 +47,6 @@ public class Document {
     @Column(name = "author_id", nullable = false)
     private Long authorId;
 
-    @Column(name = "meeting_id")
-    private Long meetingId;
-
     // 문서가 속한 폴더. null 이면 폴더에 속하지 않은 최상위 문서다(docs/adr/0012).
     @Column(name = "folder_id")
     private UUID folderId;
@@ -70,7 +67,6 @@ public class Document {
             String title,
             String content,
             Long authorId,
-            Long meetingId,
             UUID folderId
     ) {
         this.projectId = projectId;
@@ -78,7 +74,6 @@ public class Document {
         this.title = title;
         this.content = content;
         this.authorId = authorId;
-        this.meetingId = meetingId;
         this.folderId = folderId;
     }
 

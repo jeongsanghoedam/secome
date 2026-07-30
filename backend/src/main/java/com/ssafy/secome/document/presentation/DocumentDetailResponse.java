@@ -13,7 +13,6 @@ public record DocumentDetailResponse(
         String title,
         String content,
         Long authorId,
-        Long meetingId,
         UUID folderId,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
         LocalDateTime createdAt,
@@ -28,7 +27,6 @@ public record DocumentDetailResponse(
                 document.title(),
                 document.content(),
                 document.authorId(),
-                document.meetingId(),
                 document.folderId(),
                 document.createdAt(),
                 document.updatedAt()

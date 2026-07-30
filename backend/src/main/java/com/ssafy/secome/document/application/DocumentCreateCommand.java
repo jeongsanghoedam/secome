@@ -7,7 +7,6 @@ public record DocumentCreateCommand(
         DocumentCategory category,
         String title,
         String content,
-        Long meetingId,
         UUID folderId
 ) {
 }

@@ -157,7 +157,7 @@ class DocumentServiceTest {
         assertThatThrownBy(() -> documentService.createDocument(
                 PROJECT_ID,
                 AUTHOR_ID,
-                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null, null)
+                new DocumentCreateCommand(DocumentCategory.RETROSPECTIVE, "7월 회고", "회고 내용", null)
         )).isInstanceOf(NotProjectMemberException.class);
 
         verify(documentRepository, never()).save(any());
@@ -206,7 +206,7 @@ class DocumentServiceTest {
         assertThatThrownBy(() -> documentService.createDocument(
                 PROJECT_ID,
                 AUTHOR_ID,
-                new DocumentCreateCommand(DocumentCategory.PLANNING, "제목", "내용", null, otherProjectFolderId)
+                new DocumentCreateCommand(DocumentCategory.PLANNING, "제목", "내용", otherProjectFolderId)
         )).isInstanceOf(FolderNotFoundException.class);
 
         verify(documentRepository, never()).save(any());

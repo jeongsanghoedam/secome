@@ -79,7 +79,6 @@ class DocumentDetailControllerTest {
                 "새코미 MVP 기획서 초안",
                 "본문 내용",
                 10L,
-                null,
                 FOLDER_ID,
                 LocalDateTime.parse("2026-07-16T15:30:00"),
                 LocalDateTime.parse("2026-07-27T10:00:00")

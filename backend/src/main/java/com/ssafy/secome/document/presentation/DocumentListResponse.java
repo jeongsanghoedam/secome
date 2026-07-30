@@ -16,7 +16,6 @@ public record DocumentListResponse(
         DocumentCategory category,
         String title,
         Long authorId,
-        Long meetingId,
         UUID folderId,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'")
         LocalDateTime createdAt,
@@ -30,7 +29,6 @@ public record DocumentListResponse(
                 document.category(),
                 document.title(),
                 document.authorId(),
-                document.meetingId(),
                 document.folderId(),
                 document.createdAt(),
                 document.updatedAt()
