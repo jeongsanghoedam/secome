@@ -4,9 +4,12 @@ import com.ssafy.secome.chat.domain.ChatRoom;
 import com.ssafy.secome.chat.domain.ChatRoomMember;
 import com.ssafy.secome.chat.domain.ChatRoomMemberRepository;
 import com.ssafy.secome.chat.domain.ChatRoomRepository;
+import com.ssafy.secome.global.WebSocketSessionRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * project 가 부르는 동기화 창구. 방 멤버를 명시적 테이블로 두기로 한 대가가 여기 모여 있다 —
@@ -21,6 +24,7 @@ public class ChatRoomProvisioningService {
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Transactional
     public void createFor(Long projectId, Long leaderId) {
@@ -41,8 +45,22 @@ public class ChatRoomProvisioningService {
     @Transactional
     public void removeMember(Long projectId, Long memberId) {
         chatRoomRepository.findByProjectId(projectId)
-                .ifPresent(chatRoom ->
-                        chatRoomMemberRepository.deleteByChatRoomIdAndMemberId(chatRoom.getId(), memberId));
+                .ifPresent(chatRoom -> {
+                    chatRoomMemberRepository.deleteByChatRoomIdAndMemberId(chatRoom.getId(), memberId);
+                    closeSessionsAfterCommit(memberId);
+                });
+    }
+
+    // 행만 지우면 브로커에 이미 등록된 구독이 남는다 — 강퇴됐는데 계속 읽는다(도청). 커밋 후에
+    // 끊는 이유: 롤백됐는데 끊거나, 행이 남은 채 재구독에 성공하는 역전을 막는다. 다른 방 세션도
+    // 같이 끊기지만 프론트 자동 재연결이 즉시 복구한다 — 방 단위 세션 관리보다 훨씬 단순하다.
+    private void closeSessionsAfterCommit(Long memberId) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                webSocketSessionRegistry.closeAll(memberId);
+            }
+        });
     }
 
     // 프로젝트에는 기본 방이 반드시 하나 있다(생성 시 만들고, 기존 프로젝트는 마이그레이션에서 백필).

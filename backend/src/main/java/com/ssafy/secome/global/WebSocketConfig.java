@@ -11,6 +11,7 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 /**
  * 실시간 채팅용 STOMP 설정. 클라이언트가 {@code /app/...} 으로 보내면 컨트롤러가 받고,
@@ -26,6 +27,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final StompAuthInterceptor stompAuthInterceptor;
     private final ChatDestinationInterceptor chatDestinationInterceptor;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Value("${cors.allowed-origins}")   // SecurityConfig 와 같은 프로퍼티를 본다
     private List<String> allowedOrigins;
@@ -34,6 +36,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns(allowedOrigins.toArray(String[]::new));
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registry) {
+        // 강퇴·탈퇴 시 세션을 찾아 끊을 수 있도록 열림/닫힘을 레지스트리에 알린다.
+        registry.addDecoratorFactory(webSocketSessionRegistry.decoratorFactory());
     }
 
     @Override
