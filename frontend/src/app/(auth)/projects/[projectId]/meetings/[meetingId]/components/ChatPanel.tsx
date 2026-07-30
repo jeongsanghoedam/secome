@@ -46,7 +46,9 @@ export function ChatPanel({
   const { data: members = [] } = useProjectMembers(projectId);
   const nameById = useMemo(() => {
     const map = new Map<string, string>();
-    for (const member of members) map.set(String(member.memberId), member.nickname ?? member.name);
+    for (const member of members) {
+      map.set(String(member.memberId), member.name ?? member.email ?? '이름 없음');
+    }
     return map;
   }, [members]);
 
