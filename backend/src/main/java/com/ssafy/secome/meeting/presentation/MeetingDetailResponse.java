@@ -17,7 +17,7 @@ public record MeetingDetailResponse(
         List<ParticipantView> participants
 ) {
 
-    public record ParticipantView(Long memberId, String name, ParticipantRole role) {
+    public record ParticipantView(Long memberId, String name, ParticipantRole role, String profileImageUrl) {
     }
 
     public static MeetingDetailResponse from(MeetingDetailResult result) {
@@ -25,7 +25,7 @@ public record MeetingDetailResponse(
                 result.id(), result.projectId(), result.title(), result.startAt(),
                 result.status(), result.endedAt(), result.hostId(), result.hostName(),
                 result.participants().stream()
-                        .map(p -> new ParticipantView(p.memberId(), p.name(), p.role()))
+                        .map(p -> new ParticipantView(p.memberId(), p.name(), p.role(), p.profileImageUrl()))
                         .toList());
     }
 }

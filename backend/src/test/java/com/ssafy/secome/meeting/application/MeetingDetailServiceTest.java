@@ -74,7 +74,9 @@ class MeetingDetailServiceTest {
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(List.of(
                 MeetingParticipant.host(meetingId, 1L),
                 MeetingParticipant.participant(meetingId, 2L)));
-        given(memberReader.namesOf(Set.of(1L, 2L))).willReturn(Map.of(1L, "김균호", 2L, "이영희"));
+        given(memberReader.profilesOf(Set.of(1L, 2L))).willReturn(Map.of(
+                1L, new MemberProfile(1L, "김균호", "1@a.com", "url1"),
+                2L, new MemberProfile(2L, "이영희", "2@a.com", "url2")));
 
         MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
 
@@ -86,8 +88,8 @@ class MeetingDetailServiceTest {
         assertThat(result.hostId()).isEqualTo(1L);
         assertThat(result.hostName()).isEqualTo("김균호");
         assertThat(result.participants()).containsExactlyInAnyOrder(
-                new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST),
-                new MeetingDetailResult.Participant(2L, "이영희", ParticipantRole.PARTICIPANT));
+                new MeetingDetailResult.Participant(1L, "김균호", ParticipantRole.HOST, "url1"),
+                new MeetingDetailResult.Participant(2L, "이영희", ParticipantRole.PARTICIPANT, "url2"));
     }
 
     @Test
@@ -101,7 +103,7 @@ class MeetingDetailServiceTest {
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
-        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+        given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
 
         MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
 
@@ -118,7 +120,7 @@ class MeetingDetailServiceTest {
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
-        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+        given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
 
         MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
 
@@ -134,7 +136,7 @@ class MeetingDetailServiceTest {
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
-        given(memberReader.namesOf(Set.of(1L))).willReturn(Map.of(1L, "김균호"));
+        given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
 
         MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 1L);
 
