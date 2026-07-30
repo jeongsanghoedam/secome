@@ -189,52 +189,72 @@ async def fetch_revisable_documents(conn, project_id: int):
 
 
 # =========================================================
-# RAG (pgvector) 지원 쿼리
+# RAG (pgvector) 지원 쿼리 — document_chunks
+#   문서 1건이 조각 N건으로 들어간다. 자르는 규칙은 rag/chunking.py 참고.
 # =========================================================
 
 async def fetch_stale_documents(conn, project_id: int):
     """
-    임베딩이 아직 없거나(신규), 마지막 임베딩 이후 본문이 수정된(updated_at 증가) 문서만
-    본문과 함께 가져온다. 변경분이 없으면 빈 목록을 반환하므로 불필요한 본문 전송/임베딩을 피한다.
+    조각이 아직 없거나(신규), 마지막 조각 생성 이후 본문이 수정된(updated_at 증가) 문서만
+    본문과 함께 가져온다. 변경분이 없으면 빈 목록이라 불필요한 본문 전송/임베딩을 피한다.
+
+    LEFT JOIN 이 아니라 NOT EXISTS 다 — 문서당 조각이 여러 행이라 조인하면 같은 문서가
+    조각 수만큼 중복돼 나온다.
     """
     query = """
         SELECT d.id, d.category, d.title, d.content, d.updated_at
         FROM documents d
-        LEFT JOIN document_embeddings e ON e.document_id = d.id
         WHERE d.project_id = $1
-          AND (e.document_id IS NULL OR d.updated_at > e.source_updated_at)
+          AND NOT EXISTS (
+              SELECT 1 FROM document_chunks c
+              WHERE c.document_id = d.id
+                AND c.source_updated_at >= d.updated_at
+          )
     """
     return await conn.fetch(query, project_id)
 
 
-async def upsert_document_embedding(conn, document_id, project_id: int, source_updated_at, vector_literal: str):
-    """문서 임베딩을 삽입/갱신한다. vector_literal은 '[0.1,0.2,...]' 형태의 문자열."""
-    await conn.execute(
-        """
-        INSERT INTO document_embeddings (document_id, project_id, source_updated_at, embedding, embedded_at)
-        VALUES ($1, $2, $3, $4::vector, now())
-        ON CONFLICT (document_id)
-        DO UPDATE SET source_updated_at = EXCLUDED.source_updated_at,
-                      embedding         = EXCLUDED.embedding,
-                      project_id        = EXCLUDED.project_id,
-                      embedded_at       = now()
-        """,
-        document_id, project_id, source_updated_at, vector_literal,
-    )
-
-
-async def vector_search_documents(conn, project_id: int, query_vector_literal: str, top_k: int):
+async def replace_document_chunks(conn, document_id, project_id: int, source_updated_at, chunks: list[dict]):
     """
-    프로젝트 내 문서를 코사인 유사도로 검색해 상위 top_k개의 본문을 반환한다.
-    (임베딩 테이블과 documents를 조인해 최신 본문/제목을 함께 돌려준다.)
+    한 문서의 조각을 통째로 교체한다. chunks 원소는 {"heading", "content", "vector_literal"}.
+
+    upsert 가 아니라 delete + insert 인 이유: 문서를 고치면 조각 수가 3개→2개로 줄 수도 있고,
+    upsert 로는 남는 1개를 지울 방법이 없다. 한 트랜잭션으로 묶어 중간 상태가 검색되지 않게 한다.
+    """
+    async with conn.transaction():
+        await conn.execute("DELETE FROM document_chunks WHERE document_id = $1", document_id)
+        if not chunks:
+            return
+        await conn.executemany(
+            """
+            INSERT INTO document_chunks
+                (document_id, chunk_index, project_id, heading, content,
+                 source_updated_at, embedding, embedded_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::vector, now())
+            """,
+            [
+                (document_id, i, project_id, c["heading"], c["content"],
+                 source_updated_at, c["vector_literal"])
+                for i, c in enumerate(chunks)
+            ],
+        )
+
+
+async def vector_search_chunks(conn, project_id: int, query_vector_literal: str, top_k: int):
+    """
+    프로젝트 내 문서 조각을 코사인 유사도로 검색해 상위 top_k개를 반환한다.
+
+    본문은 조각에 저장된 것을 쓴다(원문 어디를 잘랐는지 추적하지 않아 되살릴 수 없다).
+    제목·분류는 documents 조인으로 가져와 항상 최신을 쓴다.
     """
     query = """
-        SELECT d.id, d.category, d.title, d.content,
-               (e.embedding <=> $2::vector) AS distance
-        FROM document_embeddings e
-        JOIN documents d ON d.id = e.document_id
-        WHERE e.project_id = $1
-        ORDER BY e.embedding <=> $2::vector
+        SELECT c.document_id, c.heading, c.content,
+               d.title, d.category,
+               (c.embedding <=> $2::vector) AS distance
+        FROM document_chunks c
+        JOIN documents d ON d.id = c.document_id
+        WHERE c.project_id = $1
+        ORDER BY c.embedding <=> $2::vector
         LIMIT $3
     """
     rows = await conn.fetch(query, project_id, query_vector_literal, top_k)

@@ -2,6 +2,10 @@
 실시간 챗봇 (gpt-4.1-nano + Function Calling).
 
 도구 호출 루프를 여기서 돈다. 도구 정의·실행은 chat/tools.py 가 담당한다.
+
+출처(sources)는 이 계층이 소유한다. 의미 검색 도구가 찾은 조각의 documentId 를 여기에
+모아 응답에 실어 내린다 — LLM 에게는 [번호]만 보여준다. 모델에게 UUID 를 뱉게 하면
+한 글자씩 틀리기 때문이다. (rag/retrieval.py 의 format_context 주석 참고)
 """
 import logging
 
@@ -51,6 +55,10 @@ async def run_agentic_chat(
         {"role": "user", "content": user_prompt},
     ]
 
+    # 의미 검색이 찾은 출처. 도구가 여러 번 호출되면 번호를 이어가며 여기에 쌓인다.
+    # LLM 에게는 [번호]만 보이고, documentId 는 이 목록에만 있다.
+    sources: list[dict] = []
+
     async with httpx.AsyncClient(timeout=CHAT_TIMEOUT_SECONDS) as client:
         for attempt in range(MAX_TOOL_TURNS):
             payload = {
@@ -88,6 +96,7 @@ async def run_agentic_chat(
                         tool_call["function"]["arguments"],
                         member_id=member_id,
                         project_id=project_id,
+                        sources=sources,
                     )
                     # 도구 실행 결과를 LLM에게 반환하는 메시지 추가
                     messages.append({
@@ -102,8 +111,8 @@ async def run_agentic_chat(
 
             # tool_calls가 없으면 최종 텍스트 응답임
             final_text = message.get("content", "")
-            print("✅ [에이전트 챗봇 연산 완료]\n")
-            return {"summary": final_text}
+            print(f"✅ [에이전트 챗봇 연산 완료] 출처 {len(sources)}건\n")
+            return {"summary": final_text, "sources": sources}
 
         print(f"⚠️ [에이전트 강제 종료] 최대 호출 횟수({MAX_TOOL_TURNS}회) 초과")
         raise HTTPException(

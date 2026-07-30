@@ -51,7 +51,7 @@ STT_MODEL = "whisper-1"
 #   운영 EC2 는 Jenkins/Spring/Node/Postgres 를 이미 얹고 있어 감당이 안 된다.
 #   GPU 도 없어 CPU 추론이라 GMS API 왕복보다 오히려 느리다.
 #
-#   모델을 바꿔 차원이 달라지면 document_embeddings 를 재생성해야 한다.
+#   모델을 바꿔 차원이 달라지면 document_chunks 를 재생성해야 한다.
 # ---------------------------------------------------------
 EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1536"))
