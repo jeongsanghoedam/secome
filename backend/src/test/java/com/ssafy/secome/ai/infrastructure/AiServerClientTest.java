@@ -74,4 +74,32 @@ class AiServerClientTest {
         assertThat(request.sectionSummaries()).isEmpty();
         assertThat(request.transcripts()).isEmpty();
     }
+
+    @Test
+    @DisplayName("finalSummary()는 회의록 생성 요청을 보내고 응답을 그대로 역직렬화한다")
+    void finalSummary_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/meetings/final-summary"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {"finalSummary": "# 최종 회의록\\n## 결정 사항\\n..."}
+                        """, MediaType.APPLICATION_JSON));
+
+        FinalSummaryResponse response = client.finalSummary(new FinalSummaryRequest(
+                "API 규격 확정 회의", null, null, null,
+                List.of(new TranscriptInput("김철수", "구글 로그인으로 단일화하죠.", "10:05")), null));
+
+        server.verify();
+        assertThat(response.finalSummary()).contains("# 최종 회의록");
+    }
+
+    @Test
+    @DisplayName("finalSummary()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void finalSummary_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/meetings/final-summary"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.finalSummary(
+                new FinalSummaryRequest("제목", null, null, null, null, null)))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
 }
