@@ -84,6 +84,18 @@ function applyReissuedCookies(
   return response;
 }
 
+/**
+ * basePath 를 보존하는 리다이렉트.
+ * `new URL(path, request.url)` 은 dev 배포의 basePath(/dev)를 지워버려
+ * main 서버로 튕긴다 — 반드시 nextUrl.clone() 을 쓴다.
+ */
+function redirectTo(request: NextRequest, pathname: string): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = '';
+  return NextResponse.redirect(url);
+}
+
 function clearAuthCookies(response: NextResponse): NextResponse {
   response.cookies.set({ name: ACCESS_TOKEN_COOKIE, value: '', path: '/', maxAge: 0 });
   response.cookies.set({ name: REFRESH_TOKEN_COOKIE, value: '', path: '/', maxAge: 0 });
@@ -104,9 +116,7 @@ async function redirectAwayFromLogin(
     if (res.ok) {
       const projects = await res.json();
       if (Array.isArray(projects) && projects.length > 0) {
-        return NextResponse.redirect(
-          new URL(`/projects/${projects[0].projectId}/dashboard`, request.url),
-        );
+        return redirectTo(request, `/projects/${projects[0].projectId}/dashboard`);
       }
     }
   } catch (error) {
@@ -114,7 +124,7 @@ async function redirectAwayFromLogin(
   }
 
   // 조회에 실패했거나 프로젝트가 없으면 온보딩으로 보낸다.
-  return NextResponse.redirect(new URL('/onboarding', request.url));
+  return redirectTo(request, '/onboarding');
 }
 
 export async function middleware(request: NextRequest) {
@@ -140,7 +150,7 @@ export async function middleware(request: NextRequest) {
     } else if (!outcome.retriable) {
       // RT 가 만료·위조·불일치 — 재로그인 외에 방법이 없다.
       return clearAuthCookies(
-        isLoginPage ? NextResponse.next() : NextResponse.redirect(new URL('/login', request.url)),
+        isLoginPage ? NextResponse.next() : redirectTo(request, '/login'),
       );
     }
     // retriable 이면 쿠키를 보존한 채 통과시킨다. 클라이언트의 401 재시도가 다시 붙는다.
