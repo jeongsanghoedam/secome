@@ -150,6 +150,61 @@ async def get_document_content(document_id: str, requester_id: int):
         return dict(row)
 
 
+# 최종 회의록이 저장되는 분류. 백엔드가 final-summary 결과를 이 분류로 넣는다.
+MEETING_NOTE_CATEGORY = "MEETING_NOTE"
+
+
+async def fetch_latest_meeting_note(conn, project_id: int):
+    """
+    프로젝트의 가장 최근 최종 회의록을 가져온다. (문서 갱신 제안의 근거)
+
+    meeting_minutes 테이블이 아니라 documents 를 본다 — 백엔드가 최종 회의록을
+    documents(category=MEETING_NOTE)로 저장하고, meeting_minutes 는 앱이 아직
+    행을 만들지 않는다.
+    """
+    query = """
+        SELECT id, title, content, created_at
+        FROM documents
+        WHERE project_id = $1 AND category = $2
+        ORDER BY created_at DESC
+        LIMIT 1
+    """
+    return await conn.fetchrow(query, project_id, MEETING_NOTE_CATEGORY)
+
+
+async def fetch_all_documents(conn, project_id: int):
+    """
+    프로젝트의 모든 문서를 본문과 함께 가져온다. (최종 회의록 생성의 참고 자료)
+
+    회의록(MEETING_NOTE)도 포함한다 — 지난 회의의 결정을 이어서 쓰기 위해서다.
+    다만 이번 회의의 결정과 섞이면 안 되므로, 프롬프트에서 분류를 함께 알려주고
+    '지난 기록'임을 명시한다. (meetings/prompts/final_summary.py 참고)
+    """
+    query = """
+        SELECT id, category, title, content, updated_at
+        FROM documents
+        WHERE project_id = $1
+        ORDER BY created_at
+    """
+    return await conn.fetch(query, project_id)
+
+
+async def fetch_revisable_documents(conn, project_id: int):
+    """
+    갱신 제안 대상 문서를 본문과 함께 가져온다.
+
+    회의록(MEETING_NOTE)은 제외한다. 지난 회의의 기록이라 회의 결정에 맞춰 고칠 대상이
+    아니고, 근거로 쓰는 최종 회의록 자신이 대상에 섞이는 것도 막아야 한다.
+    """
+    query = """
+        SELECT id, category, title, content, author_id, updated_at
+        FROM documents
+        WHERE project_id = $1 AND category <> $2
+        ORDER BY created_at
+    """
+    return await conn.fetch(query, project_id, MEETING_NOTE_CATEGORY)
+
+
 # =========================================================
 # RAG (pgvector) 지원 쿼리
 # =========================================================

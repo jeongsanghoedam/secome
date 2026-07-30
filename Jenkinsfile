@@ -137,12 +137,15 @@ pipeline {
                     '''
                 }
 
+                // prod Deploy 와 같은 이유로 secome-ai-dev 도 같이 확인한다 — 하나만
+                // 크래시 나도 배포가 성공으로 보이면 안 된다.
                 sh '''
                     for i in $(seq 1 30); do
                         api_status=$(docker inspect -f '{{.State.Health.Status}}' secome-api-dev 2>/dev/null || echo none)
                         web_status=$(docker inspect -f '{{.State.Health.Status}}' secome-web-dev 2>/dev/null || echo none)
-                        echo "[$i/30] api: $api_status, web: $web_status"
-                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ]; then
+                        ai_status=$(docker inspect -f '{{.State.Health.Status}}' secome-ai-dev 2>/dev/null || echo none)
+                        echo "[$i/30] api: $api_status, web: $web_status, ai: $ai_status"
+                        if [ "$api_status" = "healthy" ] && [ "$web_status" = "healthy" ] && [ "$ai_status" = "healthy" ]; then
                             echo "배포 성공"; exit 0
                         fi
                         if [ "$api_status" = "unhealthy" ]; then
@@ -151,11 +154,15 @@ pipeline {
                         if [ "$web_status" = "unhealthy" ]; then
                             docker logs --tail 80 secome-web-dev; exit 1
                         fi
+                        if [ "$ai_status" = "unhealthy" ]; then
+                            docker logs --tail 80 secome-ai-dev; exit 1
+                        fi
                         sleep 5
                     done
                     echo "타임아웃 — 앱이 healthy 가 되지 않았다"
                     docker logs --tail 80 secome-api-dev
                     docker logs --tail 80 secome-web-dev
+                    docker logs --tail 80 secome-ai-dev
                     exit 1
                 '''
             }

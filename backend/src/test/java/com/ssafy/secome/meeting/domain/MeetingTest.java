@@ -174,6 +174,28 @@ class MeetingTest {
     }
 
     @Test
+    @DisplayName("예약 상태에서만 수정 가능하다")
+    void 수정_가능_여부() {
+        Instant now = Instant.now();
+
+        Meeting scheduled = Meeting.create(1L, "제목", now, now);
+        assertThat(scheduled.isModifiable()).isTrue();
+
+        Meeting canceled = Meeting.create(1L, "제목", now, now);
+        canceled.cancel(now);
+        assertThat(canceled.isModifiable()).isFalse();
+
+        Meeting ending = Meeting.create(1L, "제목", now, now);
+        ending.beginEnding(now);
+        assertThat(ending.isModifiable()).isFalse();
+
+        Meeting ended = Meeting.create(1L, "제목", now, now);
+        ended.beginEnding(now);
+        ended.end(now);
+        assertThat(ended.isModifiable()).isFalse();
+    }
+
+    @Test
     @DisplayName("예약 상태에서 제목을 바꾼다")
     void 제목_변경() {
         Meeting meeting = Meeting.create(1L, "제목", Instant.now(), Instant.now());

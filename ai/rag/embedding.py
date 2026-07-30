@@ -4,7 +4,7 @@ from fastapi import HTTPException
 
 from core.config import GMS_KEY, GMS_EMBEDDING_URL, EMBEDDING_MODEL
 
-logger = logging.getLogger("embedding_service")
+logger = logging.getLogger("rag.embedding")
 
 _HEADERS = {
     "Content-Type": "application/json",

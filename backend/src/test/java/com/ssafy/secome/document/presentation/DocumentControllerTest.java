@@ -188,6 +188,7 @@ class DocumentControllerTest {
                 "회고 내용",
                 10L,
                 null,
+                null,
                 LocalDateTime.parse("2026-07-20T10:00:00"),
                 LocalDateTime.parse("2026-07-25T15:30:00")
         );

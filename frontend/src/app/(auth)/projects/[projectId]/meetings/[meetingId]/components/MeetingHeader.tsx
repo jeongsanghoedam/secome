@@ -37,22 +37,19 @@ export function MeetingHeader({
   };
 
   return (
-    <div className="flex h-16 shrink-0 items-center justify-between bg-[#1a1a1a] px-6 border-b border-white/10 z-20">
+    <div className="bg-bg-primary border-border z-20 flex h-16 shrink-0 items-center justify-between border-b px-6">
       {/* 왼쪽: 회의 제목 */}
       {/* TODO: 세션 진행 상태(현재 세션 주제·남은 시간·다음 세션 전환)는
           서버가 현재 세션을 내려주는 API가 생기면 여기에 붙인다. */}
-      <span className="text-sm font-semibold text-white">{title ?? '회의'}</span>
+      <span className="text-text-primary text-sm font-semibold">{title ?? '회의'}</span>
 
       {/* 오른쪽: 회의 종료 버튼 */}
       <div className="flex items-center gap-3">
         {isHost && (
-          <button
-            onClick={confirmEndMeeting}
-            className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-700"
-          >
+          <Button variant="danger" size="sm" onClick={confirmEndMeeting} className="gap-1.5">
             <PhoneForwarded size={14} />
             회의 종료
-          </button>
+          </Button>
         )}
       </div>
     </div>
