@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +55,10 @@ class SessionQueryCountTest {
 
     @Autowired
     private SessionEndService sessionEndService;
+
+    // 녹음은 LiveKit 호출이라 쿼리 수와 무관하다.
+    @MockitoBean
+    private SessionRecorder sessionRecorder;
 
     @Autowired
     private MeetingRepository meetingRepository;
