@@ -35,59 +35,77 @@ pip install -r requirements.txt
 - Docker 로 띄운다면 `pgvector/pgvector:pg17` 이미지를 쓰면 확장이 포함되어 있습니다. (루트 `docker-compose.yml`)
 - `pgvector` 가 없어도 서버는 뜨며, **키워드(ILIKE) 검색으로 자동 폴백**합니다.
 
-### 1.5. 서버 실행
+### 1.4. 서버 실행
 ```bash
 uvicorn main:app --reload --port 7777
 ```
 *   **기본 포트:** `7777`
 *   **Swagger 문서:** `http://127.0.0.1:7777/docs`
 *   **헬스체크:** `http://127.0.0.1:7777/health`
-*   **테스트 UI**(개발용): `.env` 에 `ENABLE_TEST_UI=true` 설정 후 `http://127.0.0.1:7777/ai/test-all`
 
 ## 2. 제공하는 핵심 API 명세
 
 AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트는 JSON으로 요청·응답하며, **생성 결과는 저장하지 않고 반환만 합니다.** (저장은 백엔드 담당)
 
-| 메서드/경로 | 모델 | 역할 |
-| --- | --- | --- |
-| `POST /ai/chat/completions` | gpt-4.1-nano | 실시간 RAG 챗봇 Q&A (Function Calling) |
-| `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
-| `POST /ai/meetings/section-summary` | gpt-4.1-nano | 식순 종료 시 1~2문장 즉시 중간 요약 |
-| `POST /ai/meetings/section-revision` | gpt-5 | 최종 회의록 기반 식순 요약 사후 교정 |
-| `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 자동 생성 |
-| `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
-| `POST /ai/meetings/template-recommend` | gpt-5 + RAG | 사전 맞춤형 회의 템플릿 추천 (유저 인풋 + RAG 핵심 문서) |
-| `POST /ai/meetings/finalize` | gpt-5 + RAG | 회의 종료: 최종 회의록 + 핵심 문서 갱신 제안 (반환만) |
-| `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+엔드포인트는 **7개**이며 전부 `POST` 입니다.
 
-RAG는 PostgreSQL `pgvector`로 프로젝트 문서를 의미 검색하며, `pgvector`가 없으면 키워드(ILIKE) 검색으로 폴백합니다.
+| 경로 | 모델 | `memberId`/`projectId` | 역할 |
+| --- | --- | --- | --- |
+| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, 키워드 검색) |
+| `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
+| `/ai/meetings/session-summary` | gpt-5 + **벡터 RAG** | 필수 | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
+| `/ai/meetings/final-summary` | gpt-5 | 필수 | 최종 회의록 생성 (회의 전체 STT + **프로젝트 문서 전량**) |
+| `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `/ai/documents/generate` | gpt-5 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
+| `/ai/documents/revision-suggest` | gpt-5 | 필수 | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
 
-## 3. 전체 폴더 및 파일 구조 (Layered Architecture)
+`memberId` 가 필요한 엔드포인트는 내부에서 `project_member` 로 프로젝트 멤버십을 검증합니다. AI 서버에는 인증 필터가 없으므로 **백엔드가 인증 정보에서 채운 값만** 넣어야 합니다.
+
+벡터 RAG를 쓰는 것은 `session-summary` 하나입니다. `final-summary` 와 `revision-suggest` 는 유사도 검색 없이 `documents` 를 직접 조회합니다. `pgvector` 가 없으면 벡터 검색은 키워드(ILIKE) 검색으로 폴백합니다.
+
+**요청·응답 필드 전체 명세는 [`docs/API.md`](docs/API.md)** 에 있습니다. 이 문서는 실행·배포 가이드입니다.
+
+## 3. 전체 폴더 및 파일 구조 (기능별 패키지)
+
+기능이 먼저, 레이어가 나중입니다. 엔드포인트 하나를 보려면 그 기능 폴더만 열면 됩니다.
 
 ```text
 ai/
-  ├ main.py                     # FastAPI 진입점 (DB 풀 + pgvector 스키마 준비)
+  ├ main.py                     # FastAPI 진입점. 기능별 router 등록
   ├ requirements.txt
+  ├ Dockerfile
+  ├ docs/                       # API 명세·설계 문서
   │
-  ├ api/
-  │   ├ urls.py                 # 라우터 등록
-  │   └ views/
-  │       ├ ai_views.py         # AI 엔드포인트
-  │       └ home_views.py       # 테스트용 브라우저 UI (ENABLE_TEST_UI일 때만)
-  │
-  ├ core/
+  ├ core/                       # 설정·DB (기능에 속하지 않는 것)
   │   ├ config.py               # 환경변수/모델/URL 설정
   │   └ database.py             # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
   │
-  ├ schemas/
-  │   └ ai_schemas.py           # Pydantic DTO
+  ├ llm/                        # GMS(외부 LLM) 호출 공용
+  │   └ client.py               # gpt-5·whisper 호출 + JSON 파싱, 헤더/URL/타임아웃
   │
-  └ services/
-      ├ ai_service.py           # 프롬프트 조립 + GMS(LLM) 호출 (nano/gpt-5)
-      ├ db_queries.py           # DB 조회/인가 + 임베딩 SQL
-      ├ embedding_service.py    # GMS 임베딩 호출 + pgvector 직렬화
-      └ rag_service.py          # 임베딩 동기화 + 의미 검색(+키워드 폴백)
+  ├ rag/                        # 검색·DB 조회 공용
+  │   ├ embedding.py            # GMS 임베딩 호출 + pgvector 직렬화
+  │   ├ retrieval.py            # 임베딩 동기화 + 의미 검색(+키워드 폴백) — session-summary 만 사용
+  │   └ queries.py              # DB 조회/인가 + 임베딩 SQL — chat·meetings·documents 전부 사용
+  │
+  ├ chat/                       # /ai/chat/completions
+  │   ├ router.py  schemas.py
+  │   ├ service.py              # 도구 호출 루프 (nano)
+  │   ├ tools.py                # Function Calling 도구 정의·실행
+  │   └ prompts/system.py
+  │
+  ├ meetings/                   # /ai/meetings/{session-transcribe,session-summary,final-summary}
+  │   ├ router.py  schemas.py  service.py
+  │   ├ transcribe.py           # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
+  │   └ prompts/                # base.py  session_summary.py  final_summary.py
+  │
+  └ documents/                  # /ai/documents/{template-recommend,generate,revision-suggest}
+      ├ router.py  schemas.py  service.py
+      ├ catalog.py              # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
+      └ prompts/                # base.py  template_recommend.py  document_generate.py  revision_suggest.py
 ```
+
+기능 폴더 안은 `router.py`(HTTP) / `schemas.py`(DTO) / `service.py`(흐름) / `prompts/`(프롬프트 문구)로 나눕니다. 새 엔드포인트는 맞는 기능 폴더에 넣고, 없으면 새 폴더를 만듭니다.
 
 ## 4. RAG(pgvector) 동작 방식
 
@@ -131,7 +149,10 @@ curl -X POST http://127.0.0.1:7777/ai/chat/completions \
 ```bash
 curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
   -H "Content-Type: application/json" \
+  --max-time 200 \
   -d '{
+    "memberId": 1,
+    "projectId": 1,
     "meetingTitle": "API 규격 확정 회의",
     "purpose": "로그인 방식 확정",
     "decisionGoal": "소셜 로그인 단일화",
@@ -142,8 +163,11 @@ curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
   }'
 # → {"finalSummary": "# 최종 회의록 ..."}
 ```
+> `memberId`/`projectId` 는 **필수**입니다. 빠지면 `422`, 멤버가 아니면 `403` 입니다.
+> 참고 문서는 넣지 않습니다 — AI 서버가 `projectId` 로 `documents` 를 전량 읽습니다.
+> `gpt-5` 는 20초~2분이 걸리므로 `--max-time` 을 넉넉히 주세요.
 
-각 엔드포인트의 요청/응답 필드는 `schemas/ai_schemas.py` 와 Swagger `/docs` 를 참고하세요.
+각 엔드포인트의 요청/응답 필드는 **[`docs/API.md`](docs/API.md)** 에 전부 정리돼 있습니다. 코드로 확인하려면 해당 기능 폴더의 `schemas.py` 또는 Swagger `/docs` 를 보세요.
 
 ## 6. 배포 (Docker)
 
@@ -181,7 +205,6 @@ AI 서버는 `docker-compose.prod.yml` 의 `ai` 서비스로 편입되어 있습
 | 접근 경로 | `http://ai:7777` (compose 네트워크) | `secome-api` 만 호출합니다. Caddy 라우팅 대상이 아닙니다 |
 | `DB_HOST` | `postgres` | compose 서비스명 |
 | `EMBEDDING_DIM` | `1536` | `text-embedding-3-small` 의 차원. 크리덴셜 `.env` 에 옛 값(1024)이 남아 있어도 덮어쓰기 위함 |
-| `ENABLE_TEST_UI` | `false` | 인증 없이 DB 를 들여다볼 수 있는 UI 라서 |
 | DB 이미지 | `pgvector/pgvector:pg17` | `pgvector` 확장 필요. PG17 동일 메이저라 기존 볼륨 호환 |
 
 `GMS_KEY` 는 Jenkins 크리덴셜 `secome-prod-env`(파일) 안의 `.env` 에 있어야 합니다. 없으면 compose 가
@@ -196,3 +219,30 @@ docker exec secome-ai curl -fsS http://localhost:7777/health   # {"status":"ok"}
 
 기동 로그에 `✅ pgvector 스키마 준비 완료` 가 찍히면 벡터 검색이 활성화된 상태입니다.
 `⚠️ pgvector 미사용(키워드 검색 폴백)` 이 찍히면 확장 생성에 실패한 것이니 DB 이미지·권한을 확인하세요.
+
+### 6.4. 개발 배포 (docker-compose.dev.yml)
+
+`develop` 브랜치는 **prod 와 완전히 분리된 dev 스택**으로 나갑니다. Jenkins 의 `Deploy Dev` 스테이지가
+`docker compose -p secome-dev -f docker-compose.dev.yml` 로 띄웁니다. project name·컨테이너명·포트·볼륨이
+전부 달라서 같은 EC2 안에서 prod 를 건드리지 않습니다.
+
+| 항목 | dev | prod |
+| --- | --- | --- |
+| 컨테이너명 | `secome-ai-dev` | `secome-ai` |
+| DB 컨테이너 · 볼륨 | `secome-postgres-dev` · `postgres-data-dev` | `secome-postgres` · `postgres-data` |
+| 호스트 포트 | `127.0.0.1:17777` (SSH 터널 전용) | 열지 않음 |
+| `GMS_SUMMARY_MODEL` | `gpt-5-nano` | `gpt-5` |
+| Jenkins 크리덴셜 | `secome-dev-env` | `secome-prod-env` |
+
+**두 스택은 DB 를 공유하지 않습니다.** 양쪽 `DB_HOST` 가 똑같이 `postgres` 로 적혀 있지만, compose
+project name 이 달라 각자의 네트워크에서 자기 스택 DB 로 해석됩니다. dev 데이터는 prod 에 영향이 없고,
+반대로 dev 에는 prod 데이터가 없습니다.
+
+요약 모델만 다르게 둡니다 — dev 는 품질보다 토큰 단가가 중요해서 `gpt-5-nano` 를 씁니다. 챗봇(`gpt-4.1-nano`),
+임베딩(`text-embedding-3-small`), STT(`whisper-1`) 는 양쪽 같습니다.
+
+dev 는 `127.0.0.1:17777` 이 열려 있어 SSH 터널로 Swagger 를 볼 수 있습니다.
+```bash
+ssh -L 17777:127.0.0.1:17777 ubuntu@i15e105.p.ssafy.io
+# 이후 로컬 브라우저에서 http://127.0.0.1:17777/docs
+```

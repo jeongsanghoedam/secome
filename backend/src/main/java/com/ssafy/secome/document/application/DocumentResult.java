@@ -14,6 +14,7 @@ public record DocumentResult(
         String content,
         Long authorId,
         Long meetingId,
+        UUID folderId,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
@@ -27,6 +28,7 @@ public record DocumentResult(
                 document.getContent(),
                 document.getAuthorId(),
                 document.getMeetingId(),
+                document.getFolderId(),
                 document.getCreatedAt(),
                 document.getUpdatedAt()
         );

@@ -78,4 +78,19 @@ class JwtAuthenticationFilterTest {
         assertThat(chain.getRequest()).isNotNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
+
+    @Test
+    @DisplayName("/auth/reissue 는 만료된 access 헤더가 실려 와도 검증 없이 체인을 통과한다")
+    void reissue_경로는_필터를_건너뛴다() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/reissue");
+        request.setServletPath("/auth/reissue");
+        request.addHeader("Authorization", "Bearer 깨진.토큰.값");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isNotNull();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+    }
 }

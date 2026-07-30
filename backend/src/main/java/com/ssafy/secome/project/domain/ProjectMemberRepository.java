@@ -8,6 +8,9 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
 
     boolean existsByProjectIdAndMemberId(Long projectId, Long memberId);
 
+    // 다른 도메인이 "이 사람이 리더인가"를 물을 때 (문서 삭제 권한 등)
+    boolean existsByProjectIdAndMemberIdAndRole(Long projectId, Long memberId, ProjectRole role);
+
     // 내가 속한 프로젝트 멤버십 전체 조회
     List<ProjectMember> findByMemberId(Long memberId);
 

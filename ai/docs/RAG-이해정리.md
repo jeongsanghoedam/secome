@@ -4,7 +4,7 @@
 
 ---
 
-## 1. `rag_service.py` — "관련 서류를 찾아주는" 담당
+## 1. `rag/retrieval.py` — "관련 서류를 찾아주는" 담당
 
 AI가 관련 문서를 찾아 LLM이 답변하는 흐름에서, **앞의 '문서 찾기'** 를 담당하는 파일. 함수 3개로 구성.
 
@@ -23,7 +23,7 @@ AI가 관련 문서를 찾아 LLM이 답변하는 흐름에서, **앞의 '문서
 찾은 문서들을 `[문서 i] (카테고리) 제목 + 본문` 형태의 문자열로 합침(문서당 2000자 제한).
 
 ### 누가 쓰나
-`ai_service.py`의 gpt-5 기능들이 사용:
+`meetings/service.py` 의 세션 요약이 사용:
 ```python
 chunks = await rag_service.retrieve_context(질문, projectId, memberId)  # 서류 찾기
 rag_context = rag_service.format_context(chunks)                        # 프롬프트용 포장
@@ -114,18 +114,15 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 
 ## 5. API Response 양식
 
-확인 방법: **Swagger UI** `http://127.0.0.1:7777/docs` / 요청형식 `schemas/ai_schemas.py` / 응답형식 `services/ai_service.py`의 return.
+확인 방법: **Swagger UI** `http://127.0.0.1:7777/docs` / 요청형식은 각 기능 폴더의 `schemas.py` / 응답형식은 `service.py` 의 return.
 
 | 엔드포인트 | Response JSON |
 |---|---|
 | `POST /ai/chat/completions` | `{ "summary": "..." }` |
 | `POST /ai/documents/generate` | `{ "title": "...", "content": "..." }` |
 | `POST /ai/meetings/section-summary` | `{ "summary": "..." }` |
-| `POST /ai/meetings/section-revision` | `{ "revisedSummary": "..." }` |
 | `POST /ai/meetings/final-summary` | `{ "finalSummary": "..." }` |
 | `POST /ai/meetings/session-summary` | `{ "sessionSummary": "..." }` |
-| `POST /ai/meetings/template-recommend` | `{ "recommendedTemplate": "..." }` |
-| `POST /ai/meetings/finalize` | `{ "meetingTitle": "...", "result": "...", "referencedDocuments": [{"title","category"}] }` |
 
 ### 예시 — 챗봇 (RAG)
 요청:
@@ -138,19 +135,7 @@ POST /ai/chat/completions
 { "summary": "요구사항 문서에 따르면 회원 인증은 구글 소셜 로그인(Google OAuth 2.0)으로 단일화되어 있고..." }
 ```
 
-### 예시 — finalize
-```json
-{
-  "meetingTitle": "인증 방식 확정 회의",
-  "result": "## 최종 회의록\n...\n\n## 문서 갱신 제안\n...",
-  "referencedDocuments": [
-    { "title": "로그인 요구사항 명세", "category": "REQUIREMENT" },
-    { "title": "회의 API 명세", "category": "API_SPEC" }
-  ]
-}
-```
-
-> 참고: 현재 응답 스키마가 코드에 정식 선언된 건 챗봇(`ChatCompletionResponse`) 하나뿐. 나머지는 dict로 반환하므로 Swagger에 구체 필드가 안 뜸. 필요하면 각 엔드포인트에 Response 모델을 추가할 수 있음.
+> 참고: 응답 스키마가 코드에 정식 선언된 건 챗봇(`ChatCompletionResponse`), 문서 템플릿 추천(`DocumentTemplateRecommendResponse`), 서류 생성(`DocumentGenerateResponse`) 셋. 나머지는 dict로 반환하므로 Swagger에 구체 필드가 안 뜸.
 
 ---
 

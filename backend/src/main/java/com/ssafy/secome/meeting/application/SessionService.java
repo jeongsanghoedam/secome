@@ -4,10 +4,10 @@ import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
+import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.Session;
 import com.ssafy.secome.meeting.domain.SessionRepository;
-import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,6 +25,11 @@ public class SessionService {
     public SessionPlanResult replace(SetSessionsCommand command) {
         requireParticipant(command.meetingId(), command.requesterId());
 
+        Meeting meeting = findMeeting(command.meetingId());
+        if (!meeting.isModifiable()) {
+            throw new MeetingNotModifiableException();
+        }
+
         sessionRepository.deleteByMeetingId(command.meetingId());
 
         List<Session> sessions = command.sessions().stream()
@@ -33,7 +38,7 @@ public class SessionService {
                 .toList();
 
         List<Session> saved = sessionRepository.saveAll(sessions);
-        return SessionPlanResult.of(startAt(command.meetingId()), saved);
+        return SessionPlanResult.of(meeting.getStartAt(), saved);
     }
 
     @Transactional(readOnly = true)
@@ -41,12 +46,11 @@ public class SessionService {
         requireParticipant(meetingId, requesterId);
 
         List<Session> sessions = sessionRepository.findByMeetingIdOrderById(meetingId);
-        return SessionPlanResult.of(startAt(meetingId), sessions);
+        return SessionPlanResult.of(findMeeting(meetingId).getStartAt(), sessions);
     }
 
-    private Instant startAt(Long meetingId) {
+    private Meeting findMeeting(Long meetingId) {
         return meetingRepository.findById(meetingId)
-                .map(Meeting::getStartAt)
                 .orElseThrow(() -> new NotFoundException("존재하지 않는 회의입니다: " + meetingId));
     }
 
