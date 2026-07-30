@@ -135,16 +135,19 @@ services:
   minio-init:
     image: minio/mc:latest
     container_name: secome-minio-init
+    # 헬스체크가 아니라 스스로 기다린다. minio 서버 이미지에 mc 가 없는 버전이면
+    # 헬스체크가 영영 통과하지 못해 버킷이 만들어지지 않는데, 그때 증상이
+    # "변환이 조용히 안 돈다" 라서 원인을 찾기 어렵다.
     depends_on:
-      minio:
-        condition: service_healthy
+      - minio
     environment:
       MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
       MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
       BUCKET: ${RECORDING_S3_BUCKET:?RECORDING_S3_BUCKET 이 필요하다}
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD &&
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
+      do echo 'MinIO 를 기다린다'; sleep 2; done &&
       mc mb --ignore-existing local/$$BUCKET &&
       mc anonymous set none local/$$BUCKET
       "

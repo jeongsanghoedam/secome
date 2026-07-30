@@ -471,7 +471,9 @@ JWT 도, 회의 입장도 필요 없다.
 확인되는 것: 서명 주소 발급 → `ai` 호출 → 발화 저장 → **절대 시각 환산**.
 확인 안 되는 것: 실제 녹음·업로드·웹훅, 그리고 `objectKey` 의 실제 형태(배포 후 별도 확인).
 
-아래 명령은 bash 기준(macOS/Linux). PowerShell 이면 여러 줄 문자열만 주의한다.
+명령은 bash/zsh 기준(macOS/Linux). **Docker Desktop for Mac 에서는 `--network host` 가
+동작하지 않으므로**, 컨테이너에서 MinIO 를 부를 때는 호스트 포트가 아니라 compose 네트워크의
+서비스 이름(`http://minio:9000`)을 쓴다. 아래 명령은 그렇게 되어 있다.
 
 ### 1) 저장소와 DB 띄우기
 
@@ -482,8 +484,10 @@ docker compose up -d postgres minio minio-init
 docker compose logs minio-init      # 버킷 생성 + 익명 차단이 끝났는지 확인
 ```
 
-`minio-init` 은 할 일을 마치면 종료된다. 콘솔은 `http://localhost:9001`
-(기본 계정 `secome` / `secome-secret`).
+`minio-init` 은 MinIO 가 뜰 때까지 기다렸다가 버킷을 만들고 익명 접근을 끊은 뒤 종료된다.
+`MinIO 를 기다린다` 만 반복되면 자격증명이 안 맞는 것이다.
+
+콘솔은 `http://localhost:9001` (기본 계정 `secome` / `secome-secret`).
 
 익명 읽기가 정말 막혔는지는 서명 없이 받아 보면 안다 — `AccessDenied` 가 나와야 정상이다.
 
@@ -494,21 +498,36 @@ curl -s http://localhost:9000/secome-recordings/meetings/1/sessions/1.ogg | head
 ### 2) 한국어 음성 파일 올리기
 
 몇십 초짜리 한국어 음성이면 된다. 확장자는 반드시 `.ogg` — `ai` 서버가 확장자로 포맷을
-판별한다.
+판별한다. 없으면 `ffmpeg`(`brew install ffmpeg`)으로 만든다.
 
 ```bash
-docker run --rm --network host -v "$PWD:/w" -w /w minio/mc sh -c \
-  "mc alias set local http://localhost:9000 secome secome-secret && \
-   mc cp sample.ogg local/secome-recordings/meetings/1/sessions/1.ogg"
+ffmpeg -i 아무거나.m4a -c:a libopus -b:a 32k sample.ogg
 ```
 
-`ffmpeg` 이 있으면 아무 오디오나 바꿔서 쓰면 된다:
-`ffmpeg -i sample.m4a -c:a libopus -b:a 32k sample.ogg`
+`docker compose run` 은 compose 네트워크에 붙으므로 macOS 에서도 그대로 된다.
+
+```bash
+docker compose run --rm --entrypoint sh \
+  -v "$PWD/sample.ogg:/sample.ogg" minio-init -c \
+  "mc alias set local http://minio:9000 secome secome-secret && \
+   mc cp /sample.ogg local/secome-recordings/meetings/1/sessions/1.ogg"
+```
+
+`mc` 를 호스트에 깔았다면(`brew install minio/stable/mc`) 이쪽이 더 짧다.
+
+```bash
+mc alias set secome-local http://localhost:9000 secome secome-secret
+mc cp sample.ogg secome-local/secome-recordings/meetings/1/sessions/1.ogg
+```
 
 ### 3) 녹음 행 직접 넣기
 
 `session_recording.session_id` 가 `meeting_session` 을 참조하고, 그게 다시
 `meeting → project → member` 로 이어진다. 빈 DB 라면 사슬을 통째로 만든다.
+
+**여러 번 실행해도 안전하게 써 뒀다.** 확인하다 보면 다시 돌릴 일이 생기는데, 그냥 INSERT 하면
+프로젝트·회의가 중복으로 쌓이고 `session_recording` 의 `egress_id`·`session_id` 유니크에
+걸린다.
 
 ```bash
 docker exec -i secome-postgres psql -U secome -d secome <<'SQL'
@@ -517,19 +536,24 @@ VALUES ('GOOGLE', 'stt-local', 'stt@local', '변환테스트', now())
 ON CONFLICT (provider, oauth_id) DO NOTHING;
 
 INSERT INTO project (project_name, description, created_by, created_at)
-SELECT 'STT 로컬 확인', null, id, now() FROM member WHERE oauth_id = 'stt-local';
+SELECT 'STT 로컬 확인', null, m.id, now() FROM member m WHERE m.oauth_id = 'stt-local'
+  AND NOT EXISTS (SELECT 1 FROM project WHERE project_name = 'STT 로컬 확인');
 
 INSERT INTO meeting (project_id, title, start_at, created_at)
-SELECT id, '변환 확인용 회의', now(), now() FROM project WHERE project_name = 'STT 로컬 확인';
+SELECT p.id, '변환 확인용 회의', now(), now() FROM project p WHERE p.project_name = 'STT 로컬 확인'
+  AND NOT EXISTS (SELECT 1 FROM meeting WHERE title = '변환 확인용 회의');
 
 INSERT INTO meeting_session (meeting_id, topic, duration_minutes, status)
-SELECT id, '변환 확인용 세션', 10, 'ENDED' FROM meeting WHERE title = '변환 확인용 회의';
+SELECT g.id, '변환 확인용 세션', 10, 'ENDED' FROM meeting g WHERE g.title = '변환 확인용 회의'
+  AND NOT EXISTS (SELECT 1 FROM meeting_session WHERE topic = '변환 확인용 세션');
 
 -- 여기가 핵심. started_at 이 발화 시각 환산의 기준점이 된다.
+-- object_key 는 2번에서 올린 경로와 글자 그대로 같아야 한다 (session_id 와 무관하다).
 INSERT INTO session_recording (session_id, egress_id, status, object_key, started_at, ended_at, created_at)
 SELECT s.id, 'manual-stt-1', 'COMPLETED', 'meetings/1/sessions/1.ogg',
        TIMESTAMP '2026-07-30 01:00:00', TIMESTAMP '2026-07-30 01:10:00', now()
-FROM meeting_session s WHERE s.topic = '변환 확인용 세션';
+FROM meeting_session s WHERE s.topic = '변환 확인용 세션'
+ON CONFLICT ON CONSTRAINT uk_session_recording_egress_id DO NOTHING;
 SQL
 ```
 
@@ -577,12 +601,35 @@ SQL
 
 두 갈래가 실제로 다르게 도는지 확인한다. 이 구분이 이번 작업의 핵심 중 하나다.
 
-**다시 해도 같은 실패(4xx) → 재시도하지 않는다.** 25MB 를 넘는 파일을 올리고 새 녹음 행을
-넣는다. `status` 가 `FAILED`, `attempts` 가 **1에서 멈춰야** 한다.
+녹음은 **세션당 하나**이고 `egress_id` 도 유니크라, 실패 케이스마다 세션을 새로 만들어야 한다.
+아래는 "없는 파일" 케이스다.
 
-**다시 하면 될 수도 있는 실패(5xx) → 재시도한다.** 없는 키로 녹음 행을 넣는다
-(`object_key = 'meetings/1/sessions/nope.ogg'`). `ai` 가 다운로드에 실패해 502 를 주고,
-`attempts` 가 1분마다 늘다가 5에서 `FAILED` 로 확정돼야 한다.
+```bash
+docker exec -i secome-postgres psql -U secome -d secome <<'SQL'
+INSERT INTO meeting_session (meeting_id, topic, duration_minutes, status)
+SELECT g.id, '변환 실패 확인용 세션', 10, 'ENDED' FROM meeting g WHERE g.title = '변환 확인용 회의'
+  AND NOT EXISTS (SELECT 1 FROM meeting_session WHERE topic = '변환 실패 확인용 세션');
+
+INSERT INTO session_recording (session_id, egress_id, status, object_key, started_at, ended_at, created_at)
+SELECT s.id, 'manual-stt-missing', 'COMPLETED', 'meetings/1/sessions/nope.ogg',
+       TIMESTAMP '2026-07-30 01:00:00', TIMESTAMP '2026-07-30 01:10:00', now()
+FROM meeting_session s WHERE s.topic = '변환 실패 확인용 세션'
+ON CONFLICT ON CONSTRAINT uk_session_recording_egress_id DO NOTHING;
+SQL
+```
+
+**다시 하면 될 수도 있는 실패(5xx) → 재시도한다.** 위 케이스다. `ai` 가 파일을 못 받아 502 를
+주고, `attempts` 가 1분마다 늘다가 5에서 `FAILED` 로 확정돼야 한다. 확정 전까지는 `PENDING`
+과 `RUNNING` 을 오간다.
+
+**다시 해도 같은 실패(4xx) → 재시도하지 않는다.** 25MB 를 넘는 파일을 올리고 같은 방식으로
+세션·녹음을 하나 더 만든다. `status` 가 `FAILED`, `attempts` 가 **1에서 멈춰야** 한다.
+1을 넘어간다면 4xx 를 재시도 대상으로 잘못 분류한 것이다.
+
+```bash
+# 25MB 초과 더미 (내용은 아무래도 좋다 — 크기 검사가 먼저 걸린다)
+mkfile 30m big.ogg 2>/dev/null || head -c 30000000 /dev/urandom > big.ogg
+```
 
 ```bash
 docker exec -i secome-postgres psql -U secome -d secome -c \
