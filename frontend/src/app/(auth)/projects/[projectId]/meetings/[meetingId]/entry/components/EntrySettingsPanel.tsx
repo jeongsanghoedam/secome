@@ -17,8 +17,8 @@ export function EntrySettingsPanel({
   const { canJoin, minutesLeft } = useCanJoin(startAt);
 
   return (
-    <div className="bg-bg-primary shadow-card rounded-lg p-4">
-      <h2 className="text-text-primary mb-3 text-sm font-semibold">입장 전 설정</h2>
+    <div className="flex flex-col h-full">
+      <h2 className="text-text-primary mb-4 text-sm font-semibold">입장 전 설정</h2>
 
       <div className="flex flex-col gap-2">
         {/* 마이크 */}
@@ -65,7 +65,7 @@ export function EntrySettingsPanel({
       </div>
 
       {/* 입장 버튼 영역 */}
-      <div className="mt-4">
+      <div className="mt-auto pt-6">
         {!canJoin && minutesLeft > 5 && (
           <div className="bg-warning/10 text-warning mb-3 rounded-lg px-3 py-2 text-xs">
             <Clock size={12} className="mr-1 inline" />
