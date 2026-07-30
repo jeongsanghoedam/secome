@@ -3,6 +3,7 @@
 작성일: 2026-07-30
 기준 커밋: `acc78f1` (develop)
 브랜치: `feat/session-transcription`
+논의 전문: [2026-07-30-session-transcription-discussion-log.md](2026-07-30-session-transcription-discussion-log.md)
 
 녹음 완료 웹훅까지는 develop 에 들어와 있다. 이 문서는 **거기서부터 발화가 DB 에 쌓이기까지**를
 어떻게 만들지 정리한다. 결정된 것과 아직 안 정한 것을 구분해 적었고, 다른 환경에서 이어서
