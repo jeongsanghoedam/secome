@@ -60,4 +60,11 @@ public class ProjectMemberService {
             throw new NotProjectLeaderException(requesterId);
         }
     }
+
+    // 요청자가 이 프로젝트의 멤버(리더 포함)인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
+    void requireMember(Long projectId, Long requesterId) {
+        if (!projectMemberRepository.existsByProjectIdAndMemberId(projectId, requesterId)) {
+            throw new NotProjectMemberException(requesterId);
+        }
+    }
 }

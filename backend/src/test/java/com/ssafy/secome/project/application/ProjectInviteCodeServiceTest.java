@@ -60,6 +60,51 @@ class ProjectInviteCodeServiceTest {
     }
 
     @Test
+    @DisplayName("리더가 조회하면 저장된 초대 코드를 반환한다")
+    void 조회_성공() {
+        Project project = Project.create(1L, "프로젝트", "설명");
+        project.issueInviteCode("AB3D9F2K");
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project));
+
+        String result = service.getInviteCode(1L, 10L);
+
+        assertThat(result).isEqualTo("AB3D9F2K");
+    }
+
+    @Test
+    @DisplayName("아직 발급된 적 없으면 null을 반환한다")
+    void 조회_미발급() {
+        Project project = Project.create(1L, "프로젝트", "설명");
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project));
+
+        String result = service.getInviteCode(1L, 10L);
+
+        assertThat(result).isNull();
+    }
+
+    @Test
+    @DisplayName("조회 시 존재하지 않는 프로젝트면 ProjectNotFoundException")
+    void 조회_프로젝트_없음() {
+        given(projectRepository.findById(999L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getInviteCode(999L, 10L))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(projectMemberService, never()).requireMember(any(), any());
+    }
+
+    @Test
+    @DisplayName("조회 시 요청자가 이 프로젝트의 멤버가 아니면 NotProjectMemberException")
+    void 조회_멤버_아님() {
+        Project project = Project.create(1L, "프로젝트", "설명");
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project));
+        willThrow(new NotProjectMemberException(20L)).given(projectMemberService).requireMember(1L, 20L);
+
+        assertThatThrownBy(() -> service.getInviteCode(1L, 20L))
+                .isInstanceOf(NotProjectMemberException.class);
+    }
+
+    @Test
     @DisplayName("리더가 발급하면 생성된 코드가 프로젝트에 저장된다")
     void 발급_성공() {
         Project project = Project.create(1L, "프로젝트", "설명");
