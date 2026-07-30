@@ -23,6 +23,16 @@ public class LiveKitEgressClient implements RoomRecorder {
     private static final boolean AUDIO_ONLY = true;
     private static final String EXTENSION = ".ogg";
 
+    // 프리셋 대신 아래 EncodingOptions 를 직접 준다.
+    private static final LivekitEgress.EncodingOptionsPreset NO_PRESET = null;
+
+    /**
+     * STT 모델의 파일 크기 상한이 25MB 라, LiveKit 기본값 128kbps 로는 약 27분이면 상한에 닿는다.
+     * 32kbps 면 약 110분까지 늘어난다. 회의 음성에는 충분하다 — 음악이 아니고, 모델은 어차피
+     * 내부적으로 16kHz 로 다운샘플링한다.
+     */
+    private static final int AUDIO_BITRATE_KBPS = 32;
+
     private final EgressServiceClient egressServiceClient;
     private final RecordingStorageProperties storage;
 
@@ -34,8 +44,8 @@ public class LiveKitEgressClient implements RoomRecorder {
                     roomName,
                     fileOutput(objectPath),
                     NO_LAYOUT,
-                    null,
-                    null,
+                    NO_PRESET,
+                    encodingOptions(),
                     AUDIO_ONLY
             ).execute();
 
@@ -65,6 +75,12 @@ public class LiveKitEgressClient implements RoomRecorder {
         } catch (Exception e) {
             log.error("LiveKit 녹음 정지 예외 egressId={}", egressId, e);
         }
+    }
+
+    private LivekitEgress.EncodingOptions encodingOptions() {
+        return LivekitEgress.EncodingOptions.newBuilder()
+                .setAudioBitrate(AUDIO_BITRATE_KBPS)
+                .build();
     }
 
     private LivekitEgress.EncodedFileOutput fileOutput(String objectPath) {
