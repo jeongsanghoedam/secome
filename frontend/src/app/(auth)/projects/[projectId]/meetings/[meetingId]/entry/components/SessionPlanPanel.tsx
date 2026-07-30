@@ -60,7 +60,13 @@ export function SessionPlanPanel({ meetingId }: { meetingId: string }) {
     setEditingSessions((prev) => [...prev, { topic: '', durationMinutes: 10, goals: [] }]);
   };
 
-  const portalTarget = typeof document !== 'undefined' ? document.getElementById('session-action-portal') : null;
+  // 렌더 중에 찾으면 안 된다 — 페이지 전체가 한 번에 마운트되는 경로(클라이언트 사이드
+  // 네비게이션)에서는 이 컴포넌트가 렌더될 때 부모의 포털 컨테이너가 아직 커밋 전이라
+  // null 이 잡히고, 그러면 편집·저장 버튼이 통째로 사라진다.
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setPortalTarget(document.getElementById('session-action-portal'));
+  }, []);
 
   return (
     <div className="flex flex-col h-full flex-1 relative">
