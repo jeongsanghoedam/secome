@@ -132,13 +132,14 @@ class SessionServiceTest {
     void 조회() {
         given(meetingParticipantRepository.findByMeetingId(10L))
                 .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
-        given(sessionRepository.findByMeetingId(10L))
+        given(sessionRepository.findByMeetingIdOrderById(10L))
                 .willReturn(List.of(Session.create(10L, "주제A", 20, List.of("목표"))));
         givenMeeting();
 
         SessionPlanResult plan = sessionService.getSessions(10L, 1L);
 
         assertThat(plan.sessions()).extracting(SessionResult::topic).containsExactly("주제A");
+        assertThat(plan.sessions()).extracting(SessionResult::status).containsExactly("NOT_STARTED");
         assertThat(plan.endAt()).isEqualTo(START_AT.plusSeconds(20 * 60));
     }
 
