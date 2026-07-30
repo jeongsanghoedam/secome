@@ -10,6 +10,9 @@ export interface ConnectedParticipant {
   micEnabled: boolean;
   camEnabled: boolean;
   connectedAt: string;
+  name: string;
+  /** 와이어 필드명이 profileUrl 이다 (ProjectMember 는 profileImageUrl). */
+  profileUrl?: string | null;
 }
 
 export interface ConnectedMembersResponse {

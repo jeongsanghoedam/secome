@@ -1,11 +1,11 @@
 'use client';
 
 import { Send, X } from 'lucide-react';
-import { KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { Button, toast } from '@/components/common';
 import { SendResult } from '@/hooks/useMeetingChat';
-import { useProjectMembers } from '@/hooks/useProjectMembers';
+import { useMemberNames } from '@/hooks/useMemberNames';
 import { MAX_BODY_LENGTH } from '@/lib/meetingChatProtocol';
 import { MeetingChatEntry, useMeetingChatStore } from '@/store/useMeetingChatStore';
 
@@ -43,14 +43,11 @@ export function ChatPanel({
   // 위로 올려 과거 대화를 보는 중이면 새 메시지가 와도 끌어내리지 않는다
   const stickToBottomRef = useRef(true);
 
-  const { data: members = [] } = useProjectMembers(projectId);
-  const nameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const member of members) map.set(String(member.memberId), member.nickname ?? member.name);
-    return map;
-  }, [members]);
+  const displayName = useMemberNames(projectId);
 
-  const displayName = (memberId: string) => nameById.get(memberId) ?? `참가자 ${memberId}`;
+  // 실제로 전송되는 길이는 trim 이후다 — 카운터도 같은 기준으로 세야 숫자가 맞는다.
+  const bodyLength = draft.trim().length;
+  const isTooLong = bodyLength > MAX_BODY_LENGTH;
 
   useEffect(() => {
     const list = listRef.current;
@@ -66,6 +63,11 @@ export function ChatPanel({
   const submit = async () => {
     const body = draft.trim();
     if (!body) return;
+    // 넘긴 채로 보내면 수신 측 스키마(body.max)가 조용히 버려 상대에게만 안 보인다.
+    if (body.length > MAX_BODY_LENGTH) {
+      toast.error(`메시지가 너무 깁니다 (${body.length} / ${MAX_BODY_LENGTH}자)`);
+      return;
+    }
     const result = await onSend(body);
     // throttled 는 사용자가 다시 누르면 되므로 입력을 지우지 않는다
     if (result === 'sent') setDraft('');
@@ -147,24 +149,33 @@ export function ChatPanel({
 
         <div className="border-border shrink-0 border-t p-3">
           <div className="flex items-end gap-2">
+            {/* 잘라내지 않는다 — 말없이 사라지면 보낸 줄 안다. 넘친 걸 보여주고 전송만 막는다. */}
             <textarea
               value={draft}
-              onChange={(event) => setDraft(event.target.value.slice(0, MAX_BODY_LENGTH))}
+              onChange={(event) => setDraft(event.target.value)}
               onKeyDown={handleKeyDown}
               rows={2}
               disabled={!canChat}
+              aria-invalid={isTooLong}
               placeholder={canChat ? '메시지 입력 (Enter 전송)' : '메시지를 보낼 수 없습니다'}
-              className="bg-bg-primary border-border text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-[13px] focus:outline-none disabled:opacity-50"
+              className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-[13px] focus:outline-none disabled:opacity-50 ${
+                isTooLong ? 'border-error' : 'border-border'
+              }`}
             />
             <Button
               size="icon"
               onClick={() => void submit()}
-              disabled={!canChat || !draft.trim()}
+              disabled={!canChat || !bodyLength || isTooLong}
               title="보내기"
             >
               <Send size={16} />
             </Button>
           </div>
+          {isTooLong && (
+            <p className="text-error mt-2 text-right text-[11px]">
+              {bodyLength} / {MAX_BODY_LENGTH}자
+            </p>
+          )}
           {!canChat && (
             <p className="text-text-muted mt-2 text-[11px]">
               이 회의 토큰에는 메시지 전송 권한이 없습니다.
