@@ -81,7 +81,7 @@ class ProjectTreeServiceTest {
                 .containsExactly(tuple("FOLDER", "MVP"));
 
         assertThat(planningChildren.get(0).children())
-                .extracting(ProjectTreeResult::type, ProjectTreeResult::title, ProjectTreeResult::parentId)
+                .extracting(ProjectTreeResult::type, ProjectTreeResult::title, ProjectTreeResult::folderId)
                 .containsExactly(tuple("DOCUMENT", "요구사항 명세서", MVP));
     }
 
@@ -132,7 +132,7 @@ class ProjectTreeServiceTest {
         List<ProjectTreeResult> tree = projectTreeService.getProjectTree(PROJECT_ID, MEMBER_ID);
 
         assertThat(tree).extracting(ProjectTreeResult::id).containsExactly(SPEC_DOC);
-        assertThat(tree.get(0).parentId()).isEqualTo(missingFolder);
+        assertThat(tree.get(0).folderId()).isEqualTo(missingFolder);
     }
 
     @Test
