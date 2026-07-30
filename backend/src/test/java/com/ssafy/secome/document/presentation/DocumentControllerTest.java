@@ -61,10 +61,12 @@ class DocumentControllerTest {
                         .content(VALID_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$.projectId").value(1))
                 .andExpect(jsonPath("$.category").value("RETROSPECTIVE"))
                 .andExpect(jsonPath("$.title").value("7월 회고"))
                 .andExpect(jsonPath("$.content").value("회고 내용"))
                 .andExpect(jsonPath("$.authorId").value(10))
+                .andExpect(jsonPath("$.folderId").value(FOLDER_ID.toString()))
                 .andExpect(jsonPath("$.updatedAt").value("2026-07-25T15:30:00Z"));
 
         verify(documentService).updateDocument(eq(1L), eq(DOCUMENT_ID), any(), any());
