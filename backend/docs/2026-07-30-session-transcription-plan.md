@@ -85,6 +85,7 @@ https://<저장소>/secome-recordings/meetings/10/sessions/100.ogg
 | 10 | 검증 방법 | MinIO 에 샘플 업로드 + `session_recording` 에 `COMPLETED` 행 직접 주입 |
 | 11 | 변환 상태 | **`session_transcription` 별도 테이블** |
 | 12 | 발화 | **`session_utterance` 별도 테이블** (절대 시각 저장) |
+| 13 | 일감 생성 | **스케줄러가 파생시킨다.** 웹훅은 `session_recording` 만 건드린다 |
 
 ### 왜 그렇게 정했나 (되짚을 때 필요한 것만)
 
@@ -151,17 +152,35 @@ Opus 32kbps 는 회의 음성에 충분하다(음악이 아니고, whisper 는 �
 만들지 않은 조회 기능**을 위한 것이고, 나중에 JSON 을 풀어헤치는 마이그레이션을 하느니
 지금 테이블로 둔다.
 
+**⑬ 일감을 웹훅이 선언하지 않는 이유.** 웹훅이 `PENDING` 행을 만들면 일감이 **이벤트**에서
+나온다. 이벤트는 한 번 지나가면 없어서, 생성이 빠진 녹음은 아무도 다시 보지 않는다 — 에러도
+알림도 없이 그 세션만 대화로그가 빈다. 스케줄러가 만들면 일감이 **상태**에서 파생되므로
+`COMPLETED` 가 어떤 경로로 생겼든(수동 주입, 백필, 과거 데이터) 결국 집힌다. ⑥ 에서 실행을
+상태 기반으로 정한 것과 같은 원리를 생성에도 적용하는 셈이다.
+
+대가는 둘이다. **훑기 조건이 곧 일감의 정의**라서 "변환하면 안 되는 `COMPLETED`" 가 생기면
+그 쿼리에 제외 규칙이 쌓인다. 그리고 `session_transcription` 행의 의미가 "해야 할 일"에서
+**"이미 집었다는 증거"** 로 바뀐다 — 훑기가 *행이 없다*를 조건으로 쓰기 때문이다.
+
+> 그래서 스케줄러를 **등록·처리 2단계**로 나눈다. 등록이 `PENDING` 행을 미리 만들어 두면
+> 대기열이 테이블로 보여서, 웹훅 선언 방식의 유일한 실질 이점(밀린 양을 조회 한 번으로 확인)을
+> 그대로 얻는다. 한 단계로 합쳐 만들자마자 처리하면 `PENDING` 은 아무도 못 보는 유령이 된다.
+
 ---
 
-## 4. 아직 안 정한 것 (구현 시 제안하고 확인받는다)
+## 4. 구현하며 정한 값
 
-| 항목 | 제안값 | 근거 |
+제안값 그대로 갔다. 되돌리기 싼 것들이라 막지 않고 진행했고, 근거만 남긴다.
+
+| 항목 | 값 | 근거 |
 | --- | --- | --- |
 | presigned URL 만료 | 15분 | 발급 직후 쓰이므로 짧아도 된다. `ai` 다운로드 타임아웃 120초보다 충분히 길다 |
 | 재시도 상한 N | 5회 | — |
 | 스케줄러 주기 | 1분 | 변환이 수 분 걸려 이보다 촘촘할 이유가 없다 |
 | 오디오 비트레이트 | 32kbps | 3절 ⑧ 표 |
-| `application` 포트 이름 | 미정 | ADR 0013 에 따라 **우리 언어로** 짓는다. `S3`·`MinIO`·`LiveKit` 같은 기술 이름 금지 |
+| `application` 포트 이름 | `RecordingFileLocator` | ADR 0013 — 우리 언어로. 메서드는 `temporaryUrl()` 이라 **만료된다는 사실이 이름에 남는다** |
+| 선점 회수 타임아웃 | 15분 | `RUNNING` 이 이보다 오래면 버려진 것으로 보고 다시 집는다. STT 최악 420초의 두 배 여유 |
+| `language` | `"ko"` 고정 | 회의가 한국어다. 다국어가 필요해지면 그때 세션 속성으로 뺀다 |
 
 ---
 
@@ -211,9 +230,7 @@ SUPPORTED_EXTENSIONS = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm
 
 ---
 
-## 6. 스키마 초안
-
-확정 아님. 구현 시 다시 검토한다.
+## 6. 스키마
 
 ```sql
 CREATE TABLE session_transcription (
@@ -238,8 +255,19 @@ CREATE TABLE session_utterance (
 CREATE INDEX idx_session_utterance_transcription ON session_utterance (transcription_id, spoken_at);
 ```
 
-정할 것: `PENDING` 행을 **웹훅이 만드는가, 스케줄러가 `COMPLETED` 녹음을 훑어 만드는가.**
-후자면 웹훅 코드를 아예 안 건드려도 되고 5.2 의 변경 범위가 줄어든다. 구현 시 결정한다.
+`PENDING` 행은 **스케줄러가 만든다**(결정 ⑬). 웹훅 코드는 건드리지 않는다.
+
+부분 인덱스를 하나 더 둔다. `status='COMPLETED'` 는 시간이 지나면 거의 모든 행에 해당해서
+인덱스를 걸어도 안 듣지만, 아직 안 끝난 쪽은 선택도가 높다.
+
+```sql
+CREATE INDEX idx_session_transcription_unfinished
+    ON session_transcription (status, updated_at)
+    WHERE status IN ('PENDING', 'RUNNING');
+```
+
+변환이 끝나면 행이 인덱스에서 빠지므로 테이블이 커져도 인덱스는 거의 비어 있고, 매 분 도는
+훑기 비용이 전체 크기와 무관해진다.
 
 ---
 
