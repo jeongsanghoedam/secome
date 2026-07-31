@@ -9,12 +9,14 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TranscribedUtterance;
 import com.ssafy.secome.ai.application.TranscriptInput;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -80,13 +82,18 @@ class AiServerClientTest {
     void finalSummary_요청_응답() {
         server.expect(requestTo("http://ai-test/ai/meetings/final-summary"))
                 .andExpect(method(HttpMethod.POST))
+                // 본문 형태를 못 박는다. 옛 이름(transcripts)이나 여분 필드로 나가면 AI 서버가 422다.
+                .andExpect(content().json("""
+                        {"utterances": [
+                          {"startSeconds": 0.0, "endSeconds": 4.24, "text": "오늘은 로그인 방식을 정하겠습니다."}
+                        ]}
+                        """, JsonCompareMode.STRICT))
                 .andRespond(withSuccess("""
                         {"finalSummary": "# 최종 회의록\\n## 결정 사항\\n..."}
                         """, MediaType.APPLICATION_JSON));
 
         FinalSummaryResponse response = client.finalSummary(new FinalSummaryRequest(
-                "API 규격 확정 회의", null, null, null,
-                List.of(new TranscriptInput("김철수", "구글 로그인으로 단일화하죠.", "10:05")), null));
+                List.of(new TranscribedUtterance(0.0, 4.24, "오늘은 로그인 방식을 정하겠습니다."))));
 
         server.verify();
         assertThat(response.finalSummary()).contains("# 최종 회의록");
@@ -99,7 +106,7 @@ class AiServerClientTest {
                 .andRespond(withServerError());
 
         assertThatThrownBy(() -> client.finalSummary(
-                new FinalSummaryRequest("제목", null, null, null, null, null)))
+                new FinalSummaryRequest(List.of(new TranscribedUtterance(0.0, 1.0, "안녕하세요.")))))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
 }

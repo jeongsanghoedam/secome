@@ -17,6 +17,7 @@ import com.ssafy.secome.minutes.application.MeetingMinutesGenerationService;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
 import com.ssafy.secome.minutes.application.MeetingMinutesResult;
 import com.ssafy.secome.minutes.application.MeetingMinutesService;
+import com.ssafy.secome.minutes.application.MeetingTranscriptEmptyException;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -158,6 +159,17 @@ class MeetingMinutesControllerTest {
         mockMvc.perform(post("/meetings/10/minutes"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MINUTES_003"));
+    }
+
+    @Test
+    @DisplayName("POST 는 변환된 대화 기록이 없으면 409 MINUTES_004")
+    void 생성_대화기록없음_409() throws Exception {
+        when(meetingMinutesGenerationService.generate(any(), any()))
+                .thenThrow(new MeetingTranscriptEmptyException(10L));
+
+        mockMvc.perform(post("/meetings/10/minutes"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MINUTES_004"));
     }
 
     @Test

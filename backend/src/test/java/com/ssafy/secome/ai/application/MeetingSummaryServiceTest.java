@@ -27,19 +27,19 @@ class MeetingSummaryServiceTest {
     private MeetingSummaryService meetingSummaryService;
 
     @Test
-    @DisplayName("generateFinalSummary()는 제목/세션별 텍스트로 요청을 만들고 결과 문자열만 꺼내 돌려준다")
+    @DisplayName("generateFinalSummary()는 발화를 그대로 요청에 싣고 결과 문자열만 꺼내 돌려준다")
     void 회의록_요약_생성() {
-        List<SectionSummaryData> sectionSummaries = List.of(new SectionSummaryData("킥오프 안건", "세션 STT 텍스트"));
+        List<TranscribedUtterance> utterances = List.of(
+                new TranscribedUtterance(0.0, 4.24, "오늘은 로그인 방식을 정하겠습니다."));
         given(aiServerClient.finalSummary(any()))
                 .willReturn(new FinalSummaryResponse("# 최종 회의록\n내용"));
 
-        String result = meetingSummaryService.generateFinalSummary("킥오프", sectionSummaries);
+        String result = meetingSummaryService.generateFinalSummary(utterances);
 
         assertThat(result).isEqualTo("# 최종 회의록\n내용");
 
         ArgumentCaptor<FinalSummaryRequest> captor = ArgumentCaptor.forClass(FinalSummaryRequest.class);
         verify(aiServerClient).finalSummary(captor.capture());
-        assertThat(captor.getValue().meetingTitle()).isEqualTo("킥오프");
-        assertThat(captor.getValue().sectionSummaries()).isEqualTo(sectionSummaries);
+        assertThat(captor.getValue().utterances()).isEqualTo(utterances);
     }
 }
