@@ -286,9 +286,14 @@ async def replace_document_chunks(conn, document_id, project_id: int, source_upd
         )
 
 
-async def vector_search_chunks(conn, project_id: int, query_vector_literal: str, top_k: int):
+async def vector_search_chunks(
+    conn, project_id: int, query_vector_literal: str, top_k: int, max_distance: float
+):
     """
-    프로젝트 내 문서 조각을 코사인 유사도로 검색해 상위 top_k개를 반환한다.
+    프로젝트 내 문서 조각을 코사인 유사도로 검색해 가까운 순 top_k개를 반환한다.
+
+    max_distance 보다 먼 조각은 아예 후보에서 뺀다(절대 바닥). 상대 창 필터는 거리 값이
+    있어야 계산되므로 호출자(retrieval.py)가 이 결과를 받아서 한 번 더 거른다.
 
     본문은 조각에 저장된 것을 쓴다(원문 어디를 잘랐는지 추적하지 않아 되살릴 수 없다).
     제목·분류는 documents 조인으로 가져와 항상 최신을 쓴다.
@@ -300,8 +305,9 @@ async def vector_search_chunks(conn, project_id: int, query_vector_literal: str,
         FROM document_chunks c
         JOIN documents d ON d.id = c.document_id
         WHERE c.project_id = $1
+          AND (c.embedding <=> $2::vector) <= $4
         ORDER BY c.embedding <=> $2::vector
         LIMIT $3
     """
-    rows = await conn.fetch(query, project_id, query_vector_literal, top_k)
+    rows = await conn.fetch(query, project_id, query_vector_literal, top_k, max_distance)
     return [dict(r) for r in rows]

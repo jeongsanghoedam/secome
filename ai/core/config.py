@@ -60,5 +60,27 @@ EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1536"))
 CHAT_MAX_TOKENS = int(os.getenv("GMS_CHAT_MAX_TOKENS", "4096"))
 CHAT_TEMPERATURE = float(os.getenv("GMS_CHAT_TEMPERATURE", "0.3"))
 
-# RAG 검색 시 컨텍스트로 붙일 문서 청크 개수
+# RAG 검색 시 컨텍스트로 붙일 문서 조각 개수
 RAG_TOP_K = int(os.getenv("RAG_TOP_K", "5"))
+
+# ---------------------------------------------------------
+# RAG 관련도 컷라인 (코사인 거리, 0 = 동일 / 2 = 정반대)
+#
+# 이게 없으면 아무리 먼 조각이라도 top_k 를 채워 프롬프트에 들어간다. 문서가 몇 개일
+# 때는 상관없지만, 조각이 수백 개가 되면 "그럴듯하게 관련 있어 보이는 무관한 조각" 이
+# 섞여 들어와 모델이 옛날 결정이나 딴 얘기를 근거로 답한다.
+#
+#   RAG_MAX_DISTANCE     절대 바닥. 이보다 멀면 무조건 버린다.
+#                        느슨하게 잡아 "완전 무관" 만 걸러내는 용도다.
+#   RAG_RELATIVE_WINDOW  1등과의 거리 차. 1등이 0.62 이고 창이 0.08 이면 0.70 까지만 남는다.
+#                        질문마다 자동으로 적응해서 절대값보다 안정적이다.
+#
+# **지금은 둘 다 2.0 = 사실상 무필터다.** 실측 없이 숫자를 정하면 지금 있는 문서
+# 몇 개에만 맞는 값이 나온다. 실제 회의록이 쌓인 뒤 dev/rag_distances.py 로 분포를
+# 보고 정할 것 — 구조는 들어가 있으니 이 두 값만 바꾸면 된다.
+#
+# 참고(문서 3개 실측): 관련 조각 거리 0.61~0.64, 무관 0.69~0.76. 간격이 0.05~0.08
+# 밖에 안 돼서 절대값만으로는 위태롭다. 그래서 상대 창을 같이 둔다.
+# ponytail: 미측정 상태의 무필터 기본값. 실데이터 들어오면 재고 좁힐 것.
+RAG_MAX_DISTANCE = float(os.getenv("RAG_MAX_DISTANCE", "2.0"))
+RAG_RELATIVE_WINDOW = float(os.getenv("RAG_RELATIVE_WINDOW", "2.0"))

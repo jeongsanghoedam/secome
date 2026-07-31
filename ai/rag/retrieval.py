@@ -1,10 +1,35 @@
 import logging
 
 from core import database
-from core.config import RAG_TOP_K
+from core.config import RAG_MAX_DISTANCE, RAG_RELATIVE_WINDOW, RAG_TOP_K
 from rag import chunking, queries, embedding
 
 logger = logging.getLogger("rag.retrieval")
+
+
+def apply_relative_window(rows: list[dict], window: float = RAG_RELATIVE_WINDOW) -> list[dict]:
+    """
+    1등과 window 이상 떨어진 조각을 버린다. rows 는 거리 오름차순이어야 한다.
+
+    절대 임계값만으로는 위태롭다 — 관련/무관 사이 거리 간격이 0.05~0.08 밖에 안 돼서
+    (문서 3개 실측) 질문 표현이 조금만 달라져도 컷라인이 엇나간다. 1등을 기준으로 잡으면
+    질문마다 자동으로 적응한다.
+
+    대신 이 필터는 **1등을 절대 버리지 않는다.** "관련 문서 없음" 판정은 절대 임계값
+    (RAG_MAX_DISTANCE)이 담당한다. 둘의 역할이 다르다.
+    """
+    if not rows:
+        return rows
+    # 엡실론이 없으면 컷라인에 정확히 걸친 조각이 부동소수점 오차로 탈락한다.
+    # (0.60 + 0.08 == 0.6799999999999999 이라 거리 0.68 이 잘린다)
+    cutoff = rows[0]["distance"] + window + 1e-9
+    kept = [r for r in rows if r["distance"] <= cutoff]
+    if len(kept) < len(rows):
+        logger.info(
+            "상대 창(+%.2f)으로 조각 %d개 제외 (1등 %.4f, 컷 %.4f)",
+            window, len(rows) - len(kept), rows[0]["distance"], cutoff,
+        )
+    return kept
 
 
 async def sync_project_embeddings(conn, project_id: int) -> int:
@@ -83,7 +108,12 @@ async def retrieve_context(
                 await sync_project_embeddings(conn, project_id)
                 query_vec = await embedding.embed_text(query)
                 literal = embedding.to_pgvector(query_vec)
-                rows = await queries.vector_search_chunks(conn, project_id, literal, top_k)
+                rows = await queries.vector_search_chunks(
+                    conn, project_id, literal, top_k, RAG_MAX_DISTANCE
+                )
+                rows = apply_relative_window(rows)
+                if not rows:
+                    logger.info("관련도 컷라인을 넘는 조각이 없음 (project=%s)", project_id)
                 return [
                     {
                         "documentId": str(r["document_id"]),
