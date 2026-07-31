@@ -15,11 +15,10 @@ public class MeetingSummaryService {
 
     private final AiServerClient aiServerClient;
 
-    // 세션별 STT는 화자 구분 없이 세션 하나당 텍스트 한 덩어리라, 발화 단위인
-    // TranscriptInput이 아니라 (세션 제목, 텍스트) 쌍인 SectionSummaryData로 받는다.
-    public String generateFinalSummary(String meetingTitle, List<SectionSummaryData> sectionSummaries) {
-        FinalSummaryRequest request = new FinalSummaryRequest(
-                meetingTitle, null, null, sectionSummaries, null, null);
-        return aiServerClient.finalSummary(request).finalSummary();
+    // AI 서버가 받는 건 회의 전체 발화뿐이다. 제목·목적·세션 요약을 같이 보내도 그쪽에서
+    // 조용히 버려지므로(ai/docs/API.md 4.2) 아예 넣지 않는다. 빈 목록은 422라, 비었는지
+    // 판단하는 건 부르는 쪽 몫이다.
+    public String generateFinalSummary(List<TranscribedUtterance> utterances) {
+        return aiServerClient.finalSummary(new FinalSummaryRequest(utterances)).finalSummary();
     }
 }
