@@ -1,10 +1,11 @@
 package com.ssafy.secome.global;
 
-import java.io.IOException;
 import java.security.Principal;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
@@ -53,7 +54,14 @@ public class WebSocketSessionRegistry {
         if (memberId == null || sessionId == null) {
             return;
         }
-        sessionIdsByMemberId.computeIfAbsent(memberId, ignored -> ConcurrentHashMap.newKeySet()).add(sessionId);
+        // 생성과 추가가 한 원자 구간이어야 한다. computeIfAbsent 가 돌려준 집합에 밖에서 add 하면,
+        // 그 사이 마지막 세션이 빠지며 엔트리째 지워진 집합(onDisconnected)에 넣게 된다 — 소켓은
+        // 열려 있는데 매핑이 통째로 사라져 영구 오프라인이 되고 closeAll 도 그 세션을 못 찾는다.
+        sessionIdsByMemberId.compute(memberId, (ignored, sessionIds) -> {
+            Set<String> ids = (sessionIds != null) ? sessionIds : ConcurrentHashMap.newKeySet();
+            ids.add(sessionId);
+            return ids;
+        });
     }
 
     @EventListener
@@ -69,7 +77,33 @@ public class WebSocketSessionRegistry {
         });
     }
 
-    /** 그 회원의 세션을 전부 닫는다. 닫힘이 disconnect 이벤트를 다시 태워 매핑도 정리된다. */
+    /** 후보 중 살아 있는 WS 세션을 가진 회원만. 프로젝트 멤버 목록이 온라인 표시에 쓴다. */
+    public Set<Long> onlineMemberIds(Collection<Long> candidateMemberIds) {
+        return candidateMemberIds.stream()
+                .filter(this::hasOpenSession)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * 매핑 존재만으로 판정하지 않는다 — connected 이벤트(clientOutbound 스레드)와 disconnect
+     * 이벤트(WebSocket 컨테이너 스레드)는 순서 보장이 없어, CONNECT 직후 끊긴 세션은 매핑이
+     * 나중에 추가돼 아무도 지우지 않는 stale id 로 남는다. 그러면 그 회원이 서버 재시작까지
+     * 온라인으로 보인다. 데코레이터가 {@code sessionsById} 를 먼저 지우므로 여기서 걸러진다.
+     */
+    private boolean hasOpenSession(Long memberId) {
+        return sessionIdsByMemberId.getOrDefault(memberId, Set.of()).stream()
+                .map(sessionsById::get)
+                .anyMatch(session -> session != null && session.isOpen());
+    }
+
+    /**
+     * 그 회원의 세션을 전부 닫는다. 닫힘이 disconnect 이벤트를 다시 태워 매핑도 정리된다.
+     *
+     * <p>실패를 세션 단위로 격리한다. 호출부는 전부 커밋 후({@code afterCommit}) 부르는데, 거기서
+     * 던진 예외는 Spring 이 삼키지 않고 그대로 올라간다 — 로그아웃이면 refresh 는 이미 지워진 채
+     * 500 이 나가 만료 쿠키를 못 내리고, 강퇴면 멤버 행만 지워진 채 응답이 깨진다. 게다가 루프가
+     * 끊겨 나머지 세션은 살아남는다. 세션 종료는 best-effort 라 여기서 막는 게 맞다.
+     */
     public void closeAll(Long memberId) {
         for (String sessionId : sessionIdsByMemberId.getOrDefault(memberId, Set.of())) {
             WebSocketSession session = sessionsById.get(sessionId);
@@ -78,8 +112,9 @@ public class WebSocketSessionRegistry {
             }
             try {
                 session.close(CloseStatus.NORMAL);
-            } catch (IOException ignored) {
-                // 이미 끊긴 세션 — 정리는 disconnect 이벤트가 한다
+            } catch (Exception ignored) {
+                // 이미 끊겼거나 닫는 중 — 정리는 disconnect 이벤트가 한다. 한 세션의 실패가
+                // 나머지 세션 종료를 막지 않는다.
             }
         }
     }

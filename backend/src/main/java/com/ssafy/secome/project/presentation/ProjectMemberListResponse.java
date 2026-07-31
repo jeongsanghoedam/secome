@@ -7,7 +7,8 @@ public record ProjectMemberListResponse(
         String email,
         String name,
         String profileImageUrl,
-        String role
+        String role,
+        boolean online
 ) {
     public static ProjectMemberListResponse from(ProjectMemberSummary member) {
         return new ProjectMemberListResponse(
@@ -15,7 +16,8 @@ public record ProjectMemberListResponse(
                 member.email(),
                 member.name(),
                 member.profileImageUrl(),
-                member.role().name()
+                member.role().name(),
+                member.online()
         );
     }
 }
