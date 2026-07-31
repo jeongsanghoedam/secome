@@ -1,6 +1,8 @@
 package com.ssafy.secome.project.application;
 
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import java.security.SecureRandom;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ public class ProjectInviteCodeService {
     private final SecureRandom random = new SecureRandom();
 
     private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
     private final ProjectMemberService projectMemberService;
 
     // 프로젝트 멤버라면 누구나 현재 초대 코드를 조회할 수 있다(리더가 자리에 없어도
@@ -43,6 +46,23 @@ public class ProjectInviteCodeService {
 
         project.issueInviteCode(generateUniqueCode());
         return project.getInviteCode();
+    }
+
+    // 초대 코드를 아는 사람이 스스로 합류한다(별도 권한 없음 — 코드를 아는 것이 곧 자격).
+    // 코드로 프로젝트 행을 잠근 뒤 중복·정원을 검사해야 "마지막 한 자리에 둘이 동시 합류"를 막는다.
+    @Transactional
+    public ProjectMember joinByInviteCode(JoinProjectCommand command) {
+        Project project = projectRepository.findByInviteCode(command.inviteCode())
+                .orElseThrow(() -> new InvalidInviteCodeException(command.inviteCode()));
+
+        if (projectMemberRepository.existsByProjectIdAndMemberId(project.getId(), command.requesterId())) {
+            throw new DuplicateProjectMemberException(command.requesterId());
+        }
+        if (projectMemberRepository.countByProjectId(project.getId()) >= ProjectMemberService.MAX_MEMBER_COUNT) {
+            throw new ProjectMemberLimitExceededException(project.getId());
+        }
+
+        return projectMemberService.registerMember(project.getId(), command.requesterId());
     }
 
     // exists 확인 후 할당이라 그 틈에 다른 요청이 같은 코드를 먼저 가져갈 수 있지만,
