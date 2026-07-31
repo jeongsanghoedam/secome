@@ -53,6 +53,12 @@ public class FolderService {
      *
      * <p>프로젝트 폴더를 한 번에 읽어 메모리에서 거슬러 올라간다. 부모를 건건이 조회하면 깊이만큼 쿼리가 나가는데,
      * 트리 조회가 이미 쓰는 프로젝션이라 재사용하는 편이 싸다.
+     *
+     * <p>ponytail: 동시 이동 두 건("A 를 B 아래로"와 "B 를 A 아래로")이 서로 상대의 커밋 전 트리를 읽으면
+     * 둘 다 검사를 통과해 DB 에 사이클이 남는다. 무한 재귀가 아니라 <b>그 서브트리가 트리 조회에서 조용히
+     * 사라지는</b> 증상으로 나타난다 — 사이클에 낀 폴더는 루트도 아니고 어떤 루트에서도 도달되지 않기 때문이다.
+     * 팀원 몇 명이 드래그 앤 드롭 하는 지금 규모에선 날 확률이 낮아 두지만, 실제로 나면 Folder 에 @Version 을
+     * 얹어 낙관적 잠금으로 막는다.
      */
     private void validateNoCycle(UUID id, UUID newParentId, Long projectId) {
         if (newParentId == null) {
