@@ -194,6 +194,7 @@ class SessionServiceTest {
         assertThat(progress.current().topic()).isEqualTo("주제A");
         assertThat(progress.currentOrder()).isEqualTo(1);
         assertThat(progress.next().topic()).isEqualTo("주제B");
+        assertThat(progress.nextOrder()).isEqualTo(2);
         assertThat(progress.total()).isEqualTo(2);
         assertThat(progress.serverNow()).isNotNull();
     }
@@ -214,6 +215,8 @@ class SessionServiceTest {
         assertThat(progress.currentOrder()).isNull();
         assertThat(progress.next().topic()).isEqualTo("주제B");
         assertThat(progress.total()).isEqualTo(2);
+        // nextOrder 가 2 라는 것이 "첫 세션 시작 전"과 이 상태를 구분하는 유일한 근거다.
+        assertThat(progress.nextOrder()).isEqualTo(2);
     }
 
     @Test
@@ -227,6 +230,7 @@ class SessionServiceTest {
         assertThat(progress.current()).isNull();
         assertThat(progress.next().topic()).isEqualTo("주제A");
         assertThat(progress.total()).isEqualTo(2);
+        assertThat(progress.nextOrder()).isEqualTo(1);
     }
 
     @Test
@@ -245,6 +249,7 @@ class SessionServiceTest {
         assertThat(progress.current().topic()).isEqualTo("주제B");
         assertThat(progress.currentOrder()).isEqualTo(2);
         assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
     }
 
     @Test
@@ -257,6 +262,7 @@ class SessionServiceTest {
 
         assertThat(progress.current()).isNull();
         assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
         assertThat(progress.total()).isZero();
     }
 
@@ -273,6 +279,7 @@ class SessionServiceTest {
 
         assertThat(progress.current()).isNull();
         assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
         assertThat(progress.total()).isEqualTo(1);
     }
 
