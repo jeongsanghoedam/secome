@@ -3,6 +3,9 @@
 
 모든 도구는 요청자(member_id)의 프로젝트 멤버십을 강제 검증한다.
 get_member_info(이메일 등 개인정보 조회) 도구는 개인정보 보호를 위해 넣지 않았다.
+
+**문서 의미 검색은 여기 없다.** chat/service.py 가 LLM 을 부르기 전에 미리 돌려 프롬프트에
+실어 보낸다 — 도구로 두면 모델이 안 부르고 답해 버리는 일이 있었다.
 """
 import json
 import logging
@@ -17,7 +20,32 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "get_project_details",
-            "description": "프로젝트 기본 정보 및 소속 멤버, 인터뷰 답변을 조회합니다.",
+            "description": (
+                "프로젝트의 이름·설명·소속 멤버 명단·초기 인터뷰 답변만 조회합니다. "
+                "**회의에서 정한 것, 할 일, 담당자, 일정은 이 도구에 들어 있지 않습니다** — "
+                "그런 내용은 이미 시스템 프롬프트의 [프로젝트 문서]에 실려 있습니다."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "project_id": {"type": "integer", "description": "프로젝트 고유 ID"}
+                },
+                "required": ["project_id"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_meetings",
+            "description": (
+                "프로젝트의 회의 목록을 최근 순으로 조회합니다. 회의 ID·제목·시작 시각·상태"
+                "(예정/진행중, 종료됨, 취소됨)를 반환합니다. 최대 30건. "
+                "\"지난주에 무슨 회의 했지?\" 처럼 회의를 찾을 때, 그리고 **get_meeting_info 를 "
+                "쓰기 전에 meeting_id 를 알아낼 때** 사용하세요. "
+                "회의에서 무엇을 논의했는지는 이 도구에 없습니다 — 회의록 내용은 "
+                "이미 시스템 프롬프트의 [프로젝트 문서]에 실려 있습니다."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -31,7 +59,11 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "get_meeting_info",
-            "description": "특정 회의의 기본 정보 및 세부 식순(Session), 목표 정보를 종합 조회합니다.",
+            "description": (
+                "특정 회의의 식순(Session)과 세션별 목표를 조회합니다. "
+                "**meeting_id 를 모르면 list_meetings 로 먼저 찾으세요** — ID 를 추측하지 마세요. "
+                "회의에서 실제로 오간 내용·결정은 여기 없고 회의록 문서에 있습니다."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -45,7 +77,11 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "search_documents",
-            "description": "특정 프로젝트 내 사내 문서(기획서 등) 중 키워드가 포함된 문서를 검색하여 목록(ID, 제목, 분류)을 반환합니다. 본문은 포함되지 않으며, 본문이 필요하면 get_document_content를 사용하세요.",
+            "description": (
+                "키워드가 **글자 그대로** 포함된 문서 목록(ID, 제목, 분류)을 반환합니다. 본문은 없습니다. "
+                "문서 내용은 이미 시스템 프롬프트의 [프로젝트 문서]에 실려 있으니, 이 도구는 "
+                "'제목에 특정 단어가 든 문서를 전부 나열' 하는 것처럼 정확한 문자열 일치가 필요할 때만 쓰세요."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -74,6 +110,7 @@ TOOLS_SCHEMA = [
 
 AVAILABLE_TOOLS = {
     "get_project_details": queries.get_project_details,
+    "list_meetings": queries.list_meetings,
     "get_meeting_info": queries.get_meeting_info,
     "search_documents": queries.search_documents,
     "get_document_content": queries.get_document_content,

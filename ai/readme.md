@@ -51,7 +51,7 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 | 경로 | 모델 | `memberId`/`projectId` | 역할 |
 | --- | --- | --- | --- |
-| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, 키워드 검색) |
+| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 문서 링크 인용**) |
 | `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 | `/ai/meetings/final-summary` | gpt-5 | **불필요** | 최종 회의록 생성 (`utterances` **하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
@@ -63,7 +63,7 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 **DB 를 보는 것은 `chat/completions` 하나뿐입니다.** 나머지 여섯은 요청 본문만으로 완결되고 멤버십 검증도 없으니, 백엔드가 자기 엔드포인트에서 인증을 끝내고 불러야 합니다.
 
-**벡터 RAG 계층(`rag/retrieval.py`)은 유지하고 있지만, 지금 이걸 호출하는 엔드포인트는 없습니다.** 유일한 사용처였던 `session-summary` 를 걷어냈기 때문이며, 다시 붙일 수 있도록 그대로 둡니다.
+**벡터 RAG(`rag/retrieval.py`)를 쓰는 것도 챗봇 하나입니다.** `search_documents_semantic` 도구로 붙어 있습니다.
 
 **요청·응답 필드 전체 명세는 [`docs/API.md`](docs/API.md)** 에 있습니다. 이 문서는 실행·배포 가이드입니다.
 
@@ -86,9 +86,10 @@ ai/
   │   └ client.py               # gpt-5·whisper 호출 + JSON 파싱, 헤더/URL/타임아웃
   │
   ├ rag/                        # 검색·DB 조회 공용
+  │   ├ chunking.py             # 문서를 절 단위 조각으로 자른다 (헤딩 기준)
   │   ├ embedding.py            # GMS 임베딩 호출 + pgvector 직렬화
-  │   ├ retrieval.py            # 임베딩 동기화 + 의미 검색(+키워드 폴백) — 현재 호출자 없음
-  │   └ queries.py              # DB 조회/인가 + 임베딩 SQL — chat·documents 사용
+  │   ├ retrieval.py            # 조각 동기화 + 의미 검색(+키워드 폴백) — 챗봇이 쓴다
+  │   └ queries.py              # DB 조회/인가 + 조각 SQL
   │
   ├ chat/                       # /ai/chat/completions
   │   ├ router.py  schemas.py
@@ -112,16 +113,18 @@ ai/
 
 ## 4. RAG(pgvector) 동작 방식
 
-> **현재 이 경로를 호출하는 엔드포인트는 없다.** 유일한 사용처였던 `session-summary` 를 제거했다.
-> 계층은 그대로 살려 뒀으니, 새 엔드포인트에서 `retrieval.retrieve_context()` 를 부르면 아래대로 동작한다.
+챗봇의 `search_documents_semantic` 도구가 이 경로를 탄다.
 
-*   AI 서버가 소유하는 `document_embeddings` 테이블에 문서 임베딩을 저장한다. (백엔드의 `documents` 테이블은 건드리지 않음)
-*   검색 시 프로젝트 문서 중 새로 추가/변경된 것만 자동으로 임베딩을 갱신(sync)한 뒤 의미 검색을 수행한다.
+*   AI 서버가 소유하는 `document_chunks` 테이블에 **문서 조각**을 저장한다. (백엔드의 `documents` 는 건드리지 않음)
+*   문서 1건 = 조각 N건이다. 마크다운 헤딩 기준으로 자르고, 40자 미만 절은 다음 절에 붙이고, 1,500자를 넘으면 문단 단위로 더 나눈다 (`rag/chunking.py`).
+*   검색 시 새로 추가/변경된 문서만 자동으로 다시 자르고 임베딩한다(lazy sync). 안 바뀐 문서는 GMS 호출 0건.
+*   관련도 컷라인(`RAG_MAX_DISTANCE` / `RAG_RELATIVE_WINDOW`)은 구조만 들어가 있고 기본값이 무필터다. 실데이터가 쌓이면 `dev/rag_distances.py` 로 거리 분포를 보고 좁힌다.
 *   `pgvector` 확장이 없거나 권한이 부족하면 키워드(ILIKE) 검색으로 자동 폴백한다.
 *   임베딩은 GMS API(`text-embedding-3-small`, **1536차원**)로 생성한다. 로컬에 받아둘 모델은 없다.
     *   `GMS_KEY` 가 없거나 틀리면 임베딩 호출이 502 로 실패하는데, `retrieve_context` 가 이를 잡아 **키워드 검색으로 조용히 폴백**한다. 응답은 200 이므로 로그를 봐야 알 수 있다.
-    *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_embeddings` 를 재생성해야 한다.
+    *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_chunks` 를 재생성해야 한다.
 *   DB 에 접근하는 모든 경로는 `is_project_member` 로 요청자의 프로젝트 멤버십을 먼저 검증한다.
+*   답변에는 근거가 `[문서 제목](projects/{projectId}/documents/{documentId})` 마크다운 링크로 박혀 나온다. 모델은 `[1]` 같은 번호만 쓰고, 링크 치환은 `chat/service.py` 의 `link_citations()` 가 한다 — **LLM 에게 UUID 를 뱉게 하지 않는다.** 틀린다.
 
 ## 5. 간단한 테스트 방법
 
@@ -136,16 +139,14 @@ curl http://127.0.0.1:7777/health
 2. 원하는 엔드포인트 펼치기 → **Try it out** → 예시 JSON 수정 → **Execute**
 3. 아래 Response 확인
 
-### 5.3. 실시간 챗봇 — curl 예시
+### 5.3. 실시간 챗봇 (의미 검색) — curl 예시
 ```bash
 curl -X POST http://127.0.0.1:7777/ai/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
     "memberId": 1,
-    "projectId": 1,
-    "context": "",
-    "outputFormat": "chat"
+    "projectId": 1
   }'
 # → {"summary": "..."}
 ```
