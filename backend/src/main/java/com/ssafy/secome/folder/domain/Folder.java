@@ -52,4 +52,15 @@ public class Folder {
     public static Folder create(Long projectId, UUID parentId, String name) {
         return new Folder(projectId, parentId, name);
     }
+
+    /**
+     * setter 아님 — 위치만 옮긴다. null 이면 최상위로 올라간다.
+     *
+     * <p>사이클(자기 자신·자기 하위로 이동) 검사는 하지 않는다. 판단하려면 형제·조상 폴더를 모두 알아야 해서
+     * 조회가 필요한데, 엔티티가 리포지토리를 들면 도메인이 DB 를 알게 된다.
+     * {@code FolderService.validateNoCycle} 이 이 메서드를 부르기 전에 검사한다.
+     */
+    public void moveTo(UUID parentId) {
+        this.parentId = parentId;
+    }
 }

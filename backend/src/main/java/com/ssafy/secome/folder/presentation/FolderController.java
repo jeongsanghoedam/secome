@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -70,5 +71,31 @@ public class FolderController {
     ) {
         folderService.deleteFolder(folderId, memberId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(
+            summary = "폴더 이동",
+            description = "폴더를 다른 폴더 아래로 옮깁니다. 하위 폴더와 그 안의 문서는 함께 따라갑니다. "
+                    + "parentId 를 null 로 보내면 최상위로 올라갑니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "폴더 이동 성공",
+                    content = @Content(schema = @Schema(implementation = FolderResponse.class))
+            ),
+            @ApiResponse(responseCode = "403", description = "FOLDER_002: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "FOLDER_001: 옮길 폴더 또는 대상 상위 폴더가 없음"),
+            @ApiResponse(responseCode = "409", description = "FOLDER_003: 자기 자신이나 하위 폴더로는 옮길 수 없음")
+    })
+    @PatchMapping("/folders/{folderId}/move")
+    public ResponseEntity<FolderResponse> moveFolder(
+            @Parameter(description = "옮길 폴더 ID", required = true)
+            @PathVariable("folderId") UUID folderId,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody FolderMoveRequest request
+    ) {
+        FolderResult folder = folderService.moveFolder(folderId, memberId, request.toCommand());
+        return ResponseEntity.ok(FolderResponse.from(folder));
     }
 }
