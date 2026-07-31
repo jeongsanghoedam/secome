@@ -2,6 +2,7 @@ package com.ssafy.secome.global;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,6 +69,20 @@ class WebSocketSessionRegistryTest {
         registry.closeAll(10L);
 
         verify(session, never()).close(CloseStatus.NORMAL);
+    }
+
+    @Test
+    @DisplayName("한 세션을 못 닫아도 예외가 새지 않고 나머지 세션은 닫는다")
+    void 종료_실패_격리() throws Exception {
+        WebSocketSession second = 연결(10L, "s2");
+        // 호출부는 afterCommit 이라 여기서 새면 커밋된 트랜잭션 뒤에 500 이 나간다
+        willThrow(new IllegalStateException("이미 닫히는 중")).given(session).close(CloseStatus.NORMAL);
+        willThrow(new IllegalStateException("이미 닫히는 중")).given(second).close(CloseStatus.NORMAL);
+
+        registry.closeAll(10L);
+
+        verify(session).close(CloseStatus.NORMAL);
+        verify(second).close(CloseStatus.NORMAL); // 첫 실패가 루프를 끊지 않았다
     }
 
     @Test
