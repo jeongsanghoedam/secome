@@ -1,10 +1,15 @@
 package com.ssafy.secome.project.application;
 
 import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
+import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,20 +25,32 @@ public class ProjectMemberService {
     private final MemberQueryService memberQueryService;
     private final ChatRoomProvisioningService chatRoomProvisioningService;
 
-    // 리더가 새 멤버를 추가한다. 리더 권한 → 대상 회원 존재 → 중복 → 정원 순으로 검증
+    // 리더가 새 멤버들을 추가한다. 리더 권한 → 대상 회원 존재 → 중복 → 정원 순으로 검증.
+    // 한 트랜잭션이라 하나라도 실패하면 전체가 거부된다 — 건건이 요청하면 정원 검사가 요청 사이에 끼어들 수 있다
     @Transactional
-    public ProjectMember addMember(AddProjectMemberCommand command) {
+    public List<ProjectMember> addMembers(AddProjectMemberCommand command) {
         requireLeader(command.projectId(), command.requesterId());
-        memberQueryService.getMember(command.newMemberId());
 
-        if (projectMemberRepository.existsByProjectIdAndMemberId(command.projectId(), command.newMemberId())) {
-            throw new DuplicateProjectMemberException(command.newMemberId());
+        List<Long> newMemberIds = command.newMemberIds().stream().distinct().toList();
+
+        Set<Long> foundIds = memberQueryService.getMembers(newMemberIds).stream()
+                .map(MemberResult::memberId)
+                .collect(Collectors.toSet());
+        for (Long memberId : newMemberIds) {
+            if (!foundIds.contains(memberId)) {
+                throw new NotFoundException("존재하지 않는 멤버입니다: " + memberId);
+            }
+            if (projectMemberRepository.existsByProjectIdAndMemberId(command.projectId(), memberId)) {
+                throw new DuplicateProjectMemberException(memberId);
+            }
         }
-        if (projectMemberRepository.countByProjectId(command.projectId()) >= MAX_MEMBER_COUNT) {
+        if (projectMemberRepository.countByProjectId(command.projectId()) + newMemberIds.size() > MAX_MEMBER_COUNT) {
             throw new ProjectMemberLimitExceededException(command.projectId());
         }
 
-        return registerMember(command.projectId(), command.newMemberId());
+        return newMemberIds.stream()
+                .map(memberId -> registerMember(command.projectId(), memberId))
+                .toList();
     }
 
     // 리더가 멤버를 내보내거나, 본인이 탈퇴한다. 리더 자신은 대상이 될 수 없다

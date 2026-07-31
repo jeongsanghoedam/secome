@@ -21,7 +21,9 @@ export const useDialogStore = create<DialogState>((set) => ({
   content: null,
   options: {},
   openDialog: (content, options = {}) => set({ isOpen: true, content, options }),
-  closeDialog: () => set({ isOpen: false }),
+  // content 도 함께 비워서 닫힌 다이얼로그를 언마운트한다. 남겨두면 다시 열었을 때
+  // 이전 입력·선택 상태가 그대로 살아난다.
+  closeDialog: () => set({ isOpen: false, content: null }),
 }));
 
 // Exposed simple dialog trigger
