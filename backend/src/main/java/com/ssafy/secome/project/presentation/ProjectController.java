@@ -114,7 +114,7 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
-    // 현재 초대 코드 조회 (리더만 가능). 미발급이면 inviteCode: null (404 아님)
+    // 현재 초대 코드 조회 (프로젝트 멤버면 누구나). 미발급이면 inviteCode: null (404 아님)
     @GetMapping("/{projectId}/invite-code")
     public ResponseEntity<InviteCodeResponse> getInviteCode(
             @AuthenticationPrincipal Long requesterId,
