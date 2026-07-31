@@ -300,9 +300,9 @@ class ProjectControllerTest {
     void 멤버_목록_조회_200() throws Exception {
         when(projectMemberQueryService.getMembers(eq(1L), any())).thenReturn(List.of(
                 new ProjectMemberSummary(1L, "ssafy@ssafy.com", "secome",
-                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER),
+                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER, true),
                 new ProjectMemberSummary(2L, "team_member@ssafy.com", "ssecome",
-                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER)
+                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER, false)
         ));
 
         mockMvc.perform(get("/projects/1/members"))
@@ -312,7 +312,9 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$[0].name").value("secome"))
                 .andExpect(jsonPath("$[0].profileImageUrl").value("https://example.com/profiles/1.jpg"))
                 .andExpect(jsonPath("$[0].role").value("LEADER"))
-                .andExpect(jsonPath("$[1].role").value("MEMBER"));
+                .andExpect(jsonPath("$[0].online").value(true))
+                .andExpect(jsonPath("$[1].role").value("MEMBER"))
+                .andExpect(jsonPath("$[1].online").value(false));
     }
 
     @Test
