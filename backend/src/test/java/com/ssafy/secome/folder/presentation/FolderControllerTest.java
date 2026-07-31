@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -15,10 +16,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ssafy.secome.folder.application.FolderCycleException;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderResult;
+import com.ssafy.secome.folder.application.FolderSearchResult;
 import com.ssafy.secome.folder.application.FolderService;
 import com.ssafy.secome.folder.application.NotProjectMemberException;
 import com.ssafy.secome.project.application.ProjectNotFoundException;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -213,5 +216,39 @@ class FolderControllerTest {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("FOLDER_001"));
+    }
+
+    @Test
+    @DisplayName("GET 검색은 200 과 경로가 포함된 폴더 배열을 반환한다")
+    void 검색_200() throws Exception {
+        when(folderService.searchFolders(eq(1L), any(), eq("a"), eq(null))).thenReturn(List.of(
+                new FolderSearchResult(FOLDER_ID, "api", List.of("기획", "api"))));
+
+        mockMvc.perform(get("/projects/1/folders").param("keyword", "a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$[0].name").value("api"))
+                .andExpect(jsonPath("$[0].path[0]").value("기획"))
+                .andExpect(jsonPath("$[0].path[1]").value("api"));
+    }
+
+    @Test
+    @DisplayName("GET 검색은 parentId 를 UUID 로 받아 서비스에 넘긴다")
+    void 검색_부모_지정_200() throws Exception {
+        UUID parentId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
+        when(folderService.searchFolders(eq(1L), any(), eq("a"), eq(parentId))).thenReturn(List.of());
+
+        mockMvc.perform(get("/projects/1/folders")
+                        .param("keyword", "a")
+                        .param("parentId", parentId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    @DisplayName("GET 검색에 keyword 가 없으면 400")
+    void 검색_키워드_누락_400() throws Exception {
+        mockMvc.perform(get("/projects/1/folders"))
+                .andExpect(status().isBadRequest());
     }
 }

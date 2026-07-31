@@ -6,8 +6,14 @@ import com.ssafy.secome.folder.domain.FolderTreeNode;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.util.ArrayDeque;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -91,6 +97,64 @@ public class FolderService {
         validateProjectMember(folder.getProjectId(), memberId);
 
         folderRepository.delete(folder);
+    }
+
+    /**
+     * 이름이 keyword 로 시작하는 폴더를 전체 경로와 함께 찾는다. parentId 를 주면 그 폴더의
+     * 모든 하위(깊이 무관)에서만 찾는다. 프로젝트당 폴더 수가 작아 인메모리로 조립한다.
+     */
+    public List<FolderSearchResult> searchFolders(Long projectId, Long memberId, String keyword, UUID parentId) {
+        validateProjectExists(projectId);
+        validateProjectMember(projectId, memberId);
+        validateParentInSameProject(projectId, parentId);
+
+        List<FolderTreeNode> nodes = folderRepository.findTreeNodesByProjectId(projectId);
+        Map<UUID, FolderTreeNode> byId = nodes.stream()
+                .collect(Collectors.toMap(FolderTreeNode::id, Function.identity()));
+
+        String lowered = keyword.toLowerCase(Locale.ROOT);
+        return nodes.stream()
+                .filter(node -> node.name().toLowerCase(Locale.ROOT).startsWith(lowered))
+                .filter(node -> parentId == null || isDescendantOf(node, parentId, byId))
+                .map(node -> new FolderSearchResult(node.id(), node.name(), pathOf(node, byId)))
+                .sorted(NAME_THEN_PATH)
+                .toList();
+    }
+
+    // 이름순, 같은 이름이면 경로순 — 자동완성 목록이라 API 스펙의 예시 출력 순서를 따른다
+    private static final Comparator<FolderSearchResult> NAME_THEN_PATH =
+            Comparator.comparing(FolderSearchResult::name).thenComparing((a, b) -> {
+                List<String> left = a.path();
+                List<String> right = b.path();
+                for (int i = 0; i < Math.min(left.size(), right.size()); i++) {
+                    int cmp = left.get(i).compareTo(right.get(i));
+                    if (cmp != 0) {
+                        return cmp;
+                    }
+                }
+                return Integer.compare(left.size(), right.size());
+            });
+
+    private boolean isDescendantOf(FolderTreeNode node, UUID ancestorId, Map<UUID, FolderTreeNode> byId) {
+        UUID current = node.parentId();
+        while (current != null) {
+            if (current.equals(ancestorId)) {
+                return true;
+            }
+            FolderTreeNode parent = byId.get(current);
+            current = parent == null ? null : parent.parentId();
+        }
+        return false;
+    }
+
+    private List<String> pathOf(FolderTreeNode node, Map<UUID, FolderTreeNode> byId) {
+        Deque<String> path = new ArrayDeque<>();
+        FolderTreeNode current = node;
+        while (current != null) {
+            path.addFirst(current.name());
+            current = current.parentId() == null ? null : byId.get(current.parentId());
+        }
+        return List.copyOf(path);
     }
 
     private void validateProjectExists(Long projectId) {
