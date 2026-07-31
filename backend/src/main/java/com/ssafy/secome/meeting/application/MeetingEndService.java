@@ -21,6 +21,7 @@ public class MeetingEndService {
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final RoomServiceClient roomServiceClient;
+    private final SessionEndService sessionEndService;
 
     public MeetingEndResult end(Long meetingId, Long memberId) {
         Meeting meeting = meetingRepository.findById(meetingId)
@@ -46,6 +47,9 @@ public class MeetingEndService {
                 throw new MeetingNotFoundException();
             }
         }
+
+        // if 블록 밖이라, 선점만 된 채 남은 회의에 /end 가 다시 불려도(ADR 0005) 세션이 정리된다.
+        sessionEndService.endInProgress(meetingId, Instant.now());
 
         // 룸 삭제는 뒷정리다 — 실패해도 종료 기록을 막지 않는다. 여기서 예외를 올리면 endStartedAt 만
         // 채워진 회의가 남아 입장·수정·취소가 모두 막힌다. 남은 룸은 LiveKit emptyTimeout 이 회수한다.

@@ -2,9 +2,12 @@ package com.ssafy.secome.meeting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.eq;
 
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
@@ -32,11 +35,15 @@ class CancelMeetingServiceTest {
     @Mock
     private MeetingParticipantRepository meetingParticipantRepository;
 
+    @Mock
+    private SessionEndService sessionEndService;
+
     private CancelMeetingService cancelMeetingService;
 
     @BeforeEach
     void setUp() {
-        cancelMeetingService = new CancelMeetingService(meetingRepository, meetingParticipantRepository);
+        cancelMeetingService = new CancelMeetingService(
+                meetingRepository, meetingParticipantRepository, sessionEndService);
     }
 
     private Meeting meeting(Long meetingId, Instant startAt) {
@@ -146,5 +153,36 @@ class CancelMeetingServiceTest {
 
         assertThatThrownBy(() -> cancelMeetingService.cancel(meetingId, 1L))
                 .isInstanceOf(MeetingCancelConflictException.class);
+    }
+
+    @Test
+    @DisplayName("회의를 취소하면 진행 중이던 세션도 종료된다")
+    void 취소가_진행중_세션을_닫는다() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingRepository.save(meeting)).thenReturn(meeting);
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L)));
+
+        cancelMeetingService.cancel(meetingId, 1L);
+
+        verify(sessionEndService).endInProgress(eq(meetingId), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("취소가 거부되면 세션은 건드리지 않는다")
+    void 취소_거부시_세션_유지() {
+        Long meetingId = 1L;
+        Meeting meeting = meeting(meetingId, Instant.now());
+        meeting.cancel(Instant.now());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingParticipantRepository.findByMeetingId(meetingId)).thenReturn(List.of(
+                MeetingParticipant.host(meetingId, 1L)));
+
+        assertThatThrownBy(() -> cancelMeetingService.cancel(meetingId, 1L))
+                .isInstanceOf(MeetingNotModifiableException.class);
+
+        verify(sessionEndService, never()).endInProgress(any(), any());
     }
 }

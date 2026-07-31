@@ -11,10 +11,14 @@ import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
+import com.ssafy.secome.meeting.domain.Session;
+import com.ssafy.secome.meeting.domain.SessionRepository;
+import com.ssafy.secome.meeting.domain.SessionStatus;
 import io.livekit.server.RoomServiceClient;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import okhttp3.MediaType;
 import okhttp3.ResponseBody;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +34,7 @@ import retrofit2.Response;
 
 // NOT_SUPPORTED로 테스트 트랜잭션을 꺼야 save() 사이 detach가 실제로 재현된다 — 안 그러면 반환값 재할당을 지워도 통과하는 위양성 테스트가 된다.
 @DataJpaTest
-@Import(MeetingEndService.class)
+@Import({MeetingEndService.class, SessionEndService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MeetingEndServiceIntegrationTest {
 
@@ -41,10 +45,17 @@ class MeetingEndServiceIntegrationTest {
     private MeetingParticipantRepository meetingParticipantRepository;
 
     @Autowired
+    private SessionRepository sessionRepository;
+
+    @Autowired
     private MeetingEndService meetingEndService;
 
     @MockitoBean
     private RoomServiceClient roomServiceClient;
+
+    // 이 테스트가 보는 것은 트랜잭션 경계다. 녹음은 SessionRecorderTest 가 따로 본다.
+    @MockitoBean
+    private SessionRecorder sessionRecorder;
 
     @SuppressWarnings("unchecked")
     @Test
@@ -93,5 +104,33 @@ class MeetingEndServiceIntegrationTest {
         assertThat(confirmed.getVersion()).isEqualTo(initialVersion + 2);
         // 재시도가 필요 없으므로 한 번만 부른다
         verify(roomServiceClient, times(1)).deleteRoom(meetingId.toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    @DisplayName("회의를 종료하면 진행 중이던 세션은 ENDED 로 저장되고, 시작 전 세션은 그대로 남는다")
+    void 회의_종료가_진행중_세션을_닫는다() throws IOException {
+        Meeting created = meetingRepository.saveAndFlush(Meeting.create(1L, "킥오프", Instant.now(), Instant.now()));
+        Long meetingId = created.getId();
+        meetingParticipantRepository.saveAndFlush(MeetingParticipant.host(meetingId, 1L));
+
+        Session running = Session.create(meetingId, "진행중 주제", 20, List.of("목표"));
+        running.start(Instant.now());
+        Long runningId = sessionRepository.saveAndFlush(running).getId();
+        Long pendingId = sessionRepository
+                .saveAndFlush(Session.create(meetingId, "다음 주제", 20, List.of("목표")))
+                .getId();
+
+        Call<Void> call = mock(Call.class);
+        when(call.execute()).thenReturn(Response.success(null));
+        when(roomServiceClient.deleteRoom(meetingId.toString())).thenReturn(call);
+
+        meetingEndService.end(meetingId, 1L);
+
+        assertThat(sessionRepository.findById(runningId).orElseThrow().getStatus())
+                .isEqualTo(SessionStatus.ENDED);
+        assertThat(sessionRepository.findById(runningId).orElseThrow().getEndedAt()).isNotNull();
+        assertThat(sessionRepository.findById(pendingId).orElseThrow().getStatus())
+                .isEqualTo(SessionStatus.NOT_STARTED);
     }
 }

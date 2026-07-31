@@ -108,7 +108,12 @@ public class Meeting {
         return canceledAt != null;
     }
 
-    // 아직 시작·종료·취소되지 않은 예약 상태에서만 수정·취소가 가능하다.
+    // 종료·취소되지 않은 상태에서만 수정·취소가 가능하다.
+    // TODO: spec(meeting-reservation.md)은 "시작 전에만" 수정·취소가 가능하다고 적지만 여기서는
+    // 시작을 보지 않아, 시작 시각이 지나 세션이 진행 중인 회의도 수정·취소된다. 강제할 수단이
+    // 없는 것이기도 하다 — ADR 0008 이후 이 도메인에는 "시작됨" 상태가 없고 예정 시각 경과는
+    // 회의 상태를 바꾸지 않는다. 좁힐지(새 ADR) spec 문구를 고칠지 정해야 한다. 그때까지는
+    // 진행 중 회의도 취소될 수 있다고 보고, 취소 시 진행 중 세션과 녹음을 함께 정리한다.
     public boolean isModifiable() {
         return !isEnding() && !isEnded() && !isCanceled();
     }
