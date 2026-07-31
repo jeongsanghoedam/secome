@@ -34,6 +34,11 @@ public class Project {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // unique = true: 마이그레이션의 UNIQUE 제약을 테스트 스키마(create-drop)에도 반영한다.
+    // 테스트는 Flyway 없이 이 애노테이션만으로 스키마를 만들기 때문.
+    @Column(name = "invite_code", length = 8, unique = true)
+    private String inviteCode;
+
     private Project(Long createdBy, String projectName, String description) {
         this.createdBy = createdBy;
         this.projectName = projectName;
@@ -64,6 +69,16 @@ public class Project {
         if (description != null) {
             this.description = description;
         }
+    }
+
+    // 리더가 초대 코드를 (재)발급할 때 호출한다. 이미 코드가 있어도 그대로
+    // 덮어써 기존 코드를 즉시 무효화한다 — 코드 생성/충돌 확인은 호출하는
+    // 서비스의 책임이고, 여기서는 "빈 코드는 발급될 수 없다"만 지킨다.
+    public void issueInviteCode(String inviteCode) {
+        if (inviteCode == null || inviteCode.isBlank()) {
+            throw new IllegalArgumentException("초대 코드는 비어 있을 수 없습니다.");
+        }
+        this.inviteCode = inviteCode;
     }
 
     @PrePersist

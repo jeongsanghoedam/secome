@@ -2,7 +2,10 @@ package com.ssafy.secome.meeting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -29,6 +32,9 @@ class SessionEndServiceTest {
 
     @Mock
     private MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
+    private SessionRecorder sessionRecorder;
 
     @InjectMocks
     private SessionEndService sessionEndService;
@@ -59,6 +65,19 @@ class SessionEndServiceTest {
     }
 
     @Test
+    @DisplayName("세션을 종료하면 그 세션의 녹음도 끝낸다")
+    void 종료하면_녹음도_끝냄() {
+        Session target = session(1L);
+        target.start(Instant.now());
+        givenHost();
+        given(sessionRepository.findById(1L)).willReturn(Optional.of(target));
+
+        sessionEndService.end(10L, 1L, 1L);
+
+        then(sessionRecorder).should().stop(1L);
+    }
+
+    @Test
     @DisplayName("아직 시작하지 않은 세션을 종료하면 SessionNotModifiableException")
     void 시작안한_세션_종료_예외() {
         Session target = session(1L);
@@ -67,6 +86,7 @@ class SessionEndServiceTest {
 
         assertThatThrownBy(() -> sessionEndService.end(10L, 1L, 1L))
                 .isInstanceOf(SessionNotModifiableException.class);
+        then(sessionRecorder).should(never()).stop(any());
     }
 
     @Test

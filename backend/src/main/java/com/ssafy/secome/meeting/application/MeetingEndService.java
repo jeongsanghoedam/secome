@@ -8,10 +8,12 @@ import com.ssafy.secome.meeting.domain.ParticipantRole;
 import io.livekit.server.RoomServiceClient;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import retrofit2.Response;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MeetingEndService {
@@ -46,10 +48,17 @@ public class MeetingEndService {
             }
         }
 
-        // 선점 이후에, 그리고 if 블록 밖에서 부른다 — deleteRoom 이 실패해 /end 가 재호출돼도 다시 정리된다.
+        // if 블록 밖이라, 선점만 된 채 남은 회의에 /end 가 다시 불려도(ADR 0005) 세션이 정리된다.
         sessionEndService.endInProgress(meetingId, Instant.now());
 
-        deleteRoom(meetingId.toString());
+        // 룸 삭제는 뒷정리다 — 실패해도 종료 기록을 막지 않는다. 여기서 예외를 올리면 endStartedAt 만
+        // 채워진 회의가 남아 입장·수정·취소가 모두 막힌다. 남은 룸은 LiveKit emptyTimeout 이 회수한다.
+        try {
+            deleteRoom(meetingId.toString());
+        } catch (LiveKitCommunicationException e) {
+            log.warn("회의 종료 중 LiveKit 룸 삭제 실패 — emptyTimeout 회수에 맡기고 종료를 진행한다: meetingId={}",
+                    meetingId, e);
+        }
 
         Instant completedAt = Instant.now();
         meeting.end(completedAt);

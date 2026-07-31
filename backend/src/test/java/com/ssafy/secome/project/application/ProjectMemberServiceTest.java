@@ -1,6 +1,7 @@
 package com.ssafy.secome.project.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.project.domain.ProjectMember;
@@ -30,6 +32,10 @@ class ProjectMemberServiceTest {
 
     @Mock
     private MemberQueryService memberQueryService;
+
+    // 채팅방 동기화는 ChatRoomProvisioningIntegrationTest 가 본다. 여기서는 호출만 삼킨다.
+    @Mock
+    private ChatRoomProvisioningService chatRoomProvisioningService;
 
     @InjectMocks
     private ProjectMemberService projectMemberService;
@@ -158,5 +164,22 @@ class ProjectMemberServiceTest {
                 .isInstanceOf(NotProjectLeaderException.class);
 
         verify(projectMemberRepository, never()).delete(target);
+    }
+
+    @Test
+    @DisplayName("requireMember()는 프로젝트 멤버면 예외를 던지지 않는다")
+    void 멤버_확인_성공() {
+        given(projectMemberRepository.existsByProjectIdAndMemberId(1L, 10L)).willReturn(true);
+
+        assertThatCode(() -> projectMemberService.requireMember(1L, 10L)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("requireMember()는 프로젝트 멤버가 아니면 NotProjectMemberException")
+    void 멤버_확인_실패() {
+        given(projectMemberRepository.existsByProjectIdAndMemberId(1L, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> projectMemberService.requireMember(1L, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }

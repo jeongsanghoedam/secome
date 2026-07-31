@@ -30,7 +30,12 @@ public class MeetingService {
     public List<MeetingSummary> list(Long projectId, Long requesterId) {
         requireProjectMember(projectId, requesterId);
 
-        List<Meeting> meetings = meetingRepository.findByProjectId(projectId);
+        // 종료·취소된 회의는 목록에 담지 않는다. "무엇이 종료·취소인가" 는 Meeting 이 알고 있으므로
+        // 조건을 여기서 다시 쓰지 않고 도메인 판정을 그대로 쓴다.
+        // 필터가 아래 meetingIds 보다 앞에 있어야 참가자·세션 조회도 같이 줄어든다.
+        List<Meeting> meetings = meetingRepository.findByProjectId(projectId).stream()
+                .filter(meeting -> !meeting.isEnded() && !meeting.isCanceled())
+                .toList();
         if (meetings.isEmpty()) {
             return List.of();
         }

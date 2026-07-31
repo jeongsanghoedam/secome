@@ -2,7 +2,10 @@ package com.ssafy.secome.meeting.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
@@ -26,6 +29,9 @@ class SessionStartServiceTest {
 
     @Mock
     private MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
+    private SessionRecorder sessionRecorder;
 
     @InjectMocks
     private SessionStartService sessionStartService;
@@ -68,6 +74,30 @@ class SessionStartServiceTest {
 
         assertThat(result.id()).isEqualTo(2L);
         assertThat(result.status()).isEqualTo("IN_PROGRESS");
+    }
+
+    @Test
+    @DisplayName("세션을 시작하면 그 세션의 녹음도 시작한다")
+    void 시작하면_녹음도_시작() {
+        givenHost();
+        given(sessionRepository.findByMeetingIdOrderById(10L)).willReturn(List.of(session(1L)));
+
+        sessionStartService.start(10L, 1L, 1L);
+
+        then(sessionRecorder).should().start(10L, 1L);
+    }
+
+    @Test
+    @DisplayName("세션을 시작하지 못하면 녹음도 시작하지 않는다")
+    void 시작_실패하면_녹음_안함() {
+        Session first = session(1L);
+        Session second = session(2L);
+        givenHost();
+        given(sessionRepository.findByMeetingIdOrderById(10L)).willReturn(List.of(first, second));
+
+        assertThatThrownBy(() -> sessionStartService.start(10L, 2L, 1L))
+                .isInstanceOf(SessionOutOfOrderException.class);
+        then(sessionRecorder).should(never()).start(any(), any());
     }
 
     @Test

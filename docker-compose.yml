@@ -17,5 +17,52 @@ services:
       timeout: 5s
       retries: 10
 
+  # LiveKit 이 녹음 파일을 올리고, ai 서버가 서명된 주소로 내려받는 곳.
+  # 로컬에서는 LiveKit Cloud 가 여기에 닿을 수 없지만, 변환 검증은 웹훅 없이
+  # 돌기 때문에(스케줄러가 COMPLETED 녹음을 훑는다) 파일만 손으로 올려두면 된다.
+  minio:
+    # TODO: 실제로 기동해 본 뒤 RELEASE 태그로 고정한다.
+    image: minio/minio:latest
+    container_name: secome-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "${RECORDING_S3_PORT:-9000}:9000"
+      # 브라우저 콘솔. 버킷과 파일을 눈으로 확인할 때 쓴다.
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:-secome}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:-secome-secret}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # 버킷을 만들고 익명 접근을 명시적으로 끊는다. 공개 노출되는 저장소라 기본값에
+  # 기대면 안 된다. 두 명령 모두 여러 번 실행해도 결과가 같다.
+  minio-init:
+    image: minio/mc:latest
+    container_name: secome-minio-init
+    # 헬스체크가 아니라 스스로 기다린다. minio 서버 이미지에 mc 가 없는 버전이면
+    # 헬스체크가 영영 통과하지 못해 버킷이 만들어지지 않는데, 그때 증상이
+    # "변환이 조용히 안 돈다" 라서 원인을 찾기 어렵다.
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:-secome}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:-secome-secret}
+      BUCKET: ${RECORDING_S3_BUCKET:-secome-recordings}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
+      do echo 'MinIO 를 기다린다'; sleep 2; done &&
+      mc mb --ignore-existing local/$$BUCKET &&
+      mc anonymous set none local/$$BUCKET
+      "
+    restart: "no"
+
 volumes:
   postgres-data:
+  minio-data:

@@ -3,10 +3,11 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
-import { Button } from '@/components/common';
+import { Button, toast } from '@/components/common';
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 import { useMeetingChat } from '@/hooks/useMeetingChat';
 import { useMeetings } from '@/hooks/useMeetings';
+import { ApiError } from '@/lib/api';
 import { useMeetingChatStore } from '@/store/useMeetingChatStore';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
@@ -70,9 +71,14 @@ export default function MeetingRoomPage() {
     try {
       await endMeeting();
       router.replace(`/projects/${projectId}/dashboard`);
-    } catch {
-      // 오류 시에도 dashboard로 이동
-      router.replace(`/projects/${projectId}/dashboard`);
+    } catch (error) {
+      // 실패해도 나가버리면 호스트가 실패를 모르고, 그대로 아무도 재시도하지 않는다.
+      // 종료는 멱등하므로(이미 선점된 회의는 곧바로 재시도된다) 방에 남겨 다시 누를 수 있게 한다.
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : '회의를 종료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      );
     }
   };
 

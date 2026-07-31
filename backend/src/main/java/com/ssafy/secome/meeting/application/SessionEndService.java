@@ -17,6 +17,7 @@ public class SessionEndService {
 
     private final SessionRepository sessionRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
+    private final SessionRecorder sessionRecorder;
 
     @Transactional
     public SessionResult end(Long meetingId, Long sessionId, Long requesterId) {
@@ -27,6 +28,7 @@ public class SessionEndService {
                 .orElseThrow(SessionNotFoundException::new);
 
         target.end(Instant.now());
+        sessionRecorder.stop(sessionId);
         return SessionResult.from(target);
     }
 

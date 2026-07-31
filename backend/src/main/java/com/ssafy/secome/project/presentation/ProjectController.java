@@ -6,6 +6,7 @@ import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectMemberSummary;
@@ -41,6 +42,7 @@ public class ProjectController {
     private final ProjectMemberQueryService projectMemberQueryService;
     private final ProjectDeletionService projectDeletionService;
     private final ProjectUpdateService projectUpdateService;
+    private final ProjectInviteCodeService projectInviteCodeService;
     private final MemberQueryService memberQueryService;
 
     @PostMapping
@@ -110,6 +112,26 @@ public class ProjectController {
     ) {
         projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, requesterId, memberId));
         return ResponseEntity.noContent().build();
+    }
+
+    // 현재 초대 코드 조회 (리더만 가능). 미발급이면 inviteCode: null (404 아님)
+    @GetMapping("/{projectId}/invite-code")
+    public ResponseEntity<InviteCodeResponse> getInviteCode(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        String inviteCode = projectInviteCodeService.getInviteCode(projectId, requesterId);
+        return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
+    }
+
+    // 초대 코드 재발급 (리더만 가능). 호출마다 새 코드로 교체, 기존 코드는 즉시 무효화
+    @PostMapping("/{projectId}/invite-code")
+    public ResponseEntity<InviteCodeResponse> issueInviteCode(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        String inviteCode = projectInviteCodeService.issueInviteCode(projectId, requesterId);
+        return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
     }
 
     // 프로젝트 삭제 (리더만 가능). project_member까지만 지움, meeting/document는 범위 밖
