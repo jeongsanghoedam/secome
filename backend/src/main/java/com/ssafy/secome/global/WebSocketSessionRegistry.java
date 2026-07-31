@@ -2,9 +2,11 @@ package com.ssafy.secome.global;
 
 import java.io.IOException;
 import java.security.Principal;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
@@ -67,6 +69,25 @@ public class WebSocketSessionRegistry {
             sessionIds.remove(event.getSessionId());
             return sessionIds.isEmpty() ? null : sessionIds;
         });
+    }
+
+    /** 후보 중 살아 있는 WS 세션을 가진 회원만. 프로젝트 멤버 목록이 온라인 표시에 쓴다. */
+    public Set<Long> onlineMemberIds(Collection<Long> candidateMemberIds) {
+        return candidateMemberIds.stream()
+                .filter(this::hasOpenSession)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * 매핑 존재만으로 판정하지 않는다 — connected 이벤트(clientOutbound 스레드)와 disconnect
+     * 이벤트(WebSocket 컨테이너 스레드)는 순서 보장이 없어, CONNECT 직후 끊긴 세션은 매핑이
+     * 나중에 추가돼 아무도 지우지 않는 stale id 로 남는다. 그러면 그 회원이 서버 재시작까지
+     * 온라인으로 보인다. 데코레이터가 {@code sessionsById} 를 먼저 지우므로 여기서 걸러진다.
+     */
+    private boolean hasOpenSession(Long memberId) {
+        return sessionIdsByMemberId.getOrDefault(memberId, Set.of()).stream()
+                .map(sessionsById::get)
+                .anyMatch(session -> session != null && session.isOpen());
     }
 
     /** 그 회원의 세션을 전부 닫는다. 닫힘이 disconnect 이벤트를 다시 태워 매핑도 정리된다. */
