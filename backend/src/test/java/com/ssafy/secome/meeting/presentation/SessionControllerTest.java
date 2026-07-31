@@ -234,4 +234,31 @@ class SessionControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("MEETING_015"));
     }
+
+    // Result -> Response 매핑은 위치로 짜여 있어 필드를 바꿔 넣어도 컴파일된다. 값을 전부 다르게 줘서
+    // 한 자리라도 어긋나면 걸리게 한다 — 특히 같은 타입인 startedAt·endedAt 이 그렇다.
+    @Test
+    @DisplayName("세션 응답은 Result 의 모든 필드를 그대로 옮긴다")
+    void 세션_응답_매핑() throws Exception {
+        when(sessionEndService.end(eq(10L), eq(1L), any())).thenReturn(new SessionResult(
+                7L,
+                "주제B",
+                45,
+                List.of("목표1", "목표2"),
+                "ENDED",
+                Instant.parse("2026-07-21T01:00:00Z"),
+                Instant.parse("2026-07-21T01:45:00Z")));
+
+        mockMvc.perform(post("/meetings/10/sessions/1/end"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.topic").value("주제B"))
+                .andExpect(jsonPath("$.durationMinutes").value(45))
+                .andExpect(jsonPath("$.goals.length()").value(2))
+                .andExpect(jsonPath("$.goals[0]").value("목표1"))
+                .andExpect(jsonPath("$.goals[1]").value("목표2"))
+                .andExpect(jsonPath("$.status").value("ENDED"))
+                .andExpect(jsonPath("$.startedAt").value("2026-07-21T01:00:00Z"))
+                .andExpect(jsonPath("$.endedAt").value("2026-07-21T01:45:00Z"));
+    }
 }

@@ -1,9 +1,6 @@
 package com.ssafy.secome.meeting.presentation;
 
 import com.ssafy.secome.meeting.application.SessionEndService;
-import com.ssafy.secome.meeting.application.SessionPlanResult;
-import com.ssafy.secome.meeting.application.SessionProgressResult;
-import com.ssafy.secome.meeting.application.SessionResult;
 import com.ssafy.secome.meeting.application.SessionService;
 import com.ssafy.secome.meeting.application.SessionStartService;
 import jakarta.validation.Valid;
@@ -28,45 +25,48 @@ public class SessionController {
     private final SessionEndService sessionEndService;
 
     @PutMapping
-    public ResponseEntity<SessionPlanResult> replace(
+    public ResponseEntity<SessionPlanResponse> replace(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long meetingId,
             @Valid @RequestBody SetSessionsRequest request
     ) {
-        return ResponseEntity.ok(sessionService.replace(request.toCommand(meetingId, requesterId)));
+        return ResponseEntity.ok(SessionPlanResponse.from(
+                sessionService.replace(request.toCommand(meetingId, requesterId))));
     }
 
     @GetMapping
-    public ResponseEntity<SessionPlanResult> get(
+    public ResponseEntity<SessionPlanResponse> get(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long meetingId
     ) {
-        return ResponseEntity.ok(sessionService.getSessions(meetingId, requesterId));
+        return ResponseEntity.ok(SessionPlanResponse.from(sessionService.getSessions(meetingId, requesterId)));
     }
 
     @GetMapping("/progress")
-    public ResponseEntity<SessionProgressResult> progress(
+    public ResponseEntity<SessionProgressResponse> progress(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long meetingId
     ) {
-        return ResponseEntity.ok(sessionService.getProgress(meetingId, requesterId));
+        return ResponseEntity.ok(SessionProgressResponse.from(sessionService.getProgress(meetingId, requesterId)));
     }
 
     @PostMapping("/{sessionId}/start")
-    public ResponseEntity<SessionResult> start(
+    public ResponseEntity<SessionResponse> start(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long meetingId,
             @PathVariable Long sessionId
     ) {
-        return ResponseEntity.ok(sessionStartService.start(meetingId, sessionId, requesterId));
+        return ResponseEntity.ok(SessionResponse.from(
+                sessionStartService.start(meetingId, sessionId, requesterId)));
     }
 
     @PostMapping("/{sessionId}/end")
-    public ResponseEntity<SessionResult> end(
+    public ResponseEntity<SessionResponse> end(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long meetingId,
             @PathVariable Long sessionId
     ) {
-        return ResponseEntity.ok(sessionEndService.end(meetingId, sessionId, requesterId));
+        return ResponseEntity.ok(SessionResponse.from(
+                sessionEndService.end(meetingId, sessionId, requesterId)));
     }
 }
