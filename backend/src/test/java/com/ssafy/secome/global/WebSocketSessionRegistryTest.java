@@ -7,6 +7,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.util.List;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -124,6 +129,59 @@ class WebSocketSessionRegistryTest {
 
         연결_해제(session, 10L, "s1");
         assertThat(registry.onlineMemberIds(List.of(10L))).isEmpty();
+    }
+
+    /**
+     * 네트워크가 끊겨 재연결할 때 실제로 열리는 구간이다 — 옛 세션의 disconnect(WS 컨테이너 스레드)와
+     * 새 세션의 connected(clientOutbound 스레드)가 겹친다. 그 회원의 마지막 세션이 빠지면서 엔트리째
+     * 지워지는 사이에 새 sessionId 를 넣으면, 소켓은 열려 있는데 매핑이 통째로 사라진다.
+     */
+    @Test
+    @DisplayName("마지막 세션 disconnect 와 새 connect 가 겹쳐도 새 세션 매핑이 유실되지 않는다")
+    void 재연결_경쟁() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 2_000; i++) {
+                WebSocketSessionRegistry racing = new WebSocketSessionRegistry();
+                WebSocketHandler handler = racing.decoratorFactory().decorate(mock(WebSocketHandler.class));
+                handler.afterConnectionEstablished(열린_세션("s1"));
+                racing.onConnected(new SessionConnectedEvent(this, connectedMessage("s1"), principal(10L)));
+                handler.afterConnectionEstablished(열린_세션("s2"));
+
+                CyclicBarrier start = new CyclicBarrier(2);
+                Future<?> 끊김 = pool.submit(() -> {
+                    출발(start);
+                    racing.onDisconnected(disconnectEvent(10L, "s1"));
+                });
+                Future<?> 재연결 = pool.submit(() -> {
+                    출발(start);
+                    racing.onConnected(new SessionConnectedEvent(this, connectedMessage("s2"), principal(10L)));
+                });
+                끊김.get();
+                재연결.get();
+
+                assertThat(racing.onlineMemberIds(List.of(10L)))
+                        .as("반복 %d — 열려 있는 s2 의 매핑이 사라졌다", i)
+                        .containsExactly(10L);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private WebSocketSession 열린_세션(String sessionId) {
+        WebSocketSession newSession = mock(WebSocketSession.class);
+        given(newSession.getId()).willReturn(sessionId);
+        given(newSession.isOpen()).willReturn(true);
+        return newSession;
+    }
+
+    private void 출발(CyclicBarrier barrier) {
+        try {
+            barrier.await();
+        } catch (InterruptedException | BrokenBarrierException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private WebSocketSession 연결(Long memberId, String sessionId) throws Exception {

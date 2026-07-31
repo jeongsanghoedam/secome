@@ -55,7 +55,14 @@ public class WebSocketSessionRegistry {
         if (memberId == null || sessionId == null) {
             return;
         }
-        sessionIdsByMemberId.computeIfAbsent(memberId, ignored -> ConcurrentHashMap.newKeySet()).add(sessionId);
+        // 생성과 추가가 한 원자 구간이어야 한다. computeIfAbsent 가 돌려준 집합에 밖에서 add 하면,
+        // 그 사이 마지막 세션이 빠지며 엔트리째 지워진 집합(onDisconnected)에 넣게 된다 — 소켓은
+        // 열려 있는데 매핑이 통째로 사라져 영구 오프라인이 되고 closeAll 도 그 세션을 못 찾는다.
+        sessionIdsByMemberId.compute(memberId, (ignored, sessionIds) -> {
+            Set<String> ids = (sessionIds != null) ? sessionIds : ConcurrentHashMap.newKeySet();
+            ids.add(sessionId);
+            return ids;
+        });
     }
 
     @EventListener
