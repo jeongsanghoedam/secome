@@ -41,7 +41,7 @@ class LiveKitEgressClientTest {
         liveKitEgressClient = new LiveKitEgressClient(
                 egressServiceClient,
                 new RecordingStorageProperties(
-                        "http://minio:9000", "secome-recordings", "key", "secret", "us-east-1", true)
+                        "http://minio:9000", "rec", "key", "secret", "us-east-1", true)
         );
     }
 
@@ -136,7 +136,7 @@ class LiveKitEgressClientTest {
 
         LivekitEgress.S3Upload s3 = capturedOutput().getS3();
         assertThat(s3.getEndpoint()).isEqualTo("http://minio:9000");
-        assertThat(s3.getBucket()).isEqualTo("secome-recordings");
+        assertThat(s3.getBucket()).isEqualTo("rec");
         assertThat(s3.getForcePathStyle()).isTrue();
     }
 

@@ -26,7 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class SessionTranscriptionSchedulerTest {
 
-    private static final URI AUDIO_URL = URI.create("https://storage/secome-recordings/a.ogg?sig");
+    private static final URI AUDIO_URL = URI.create("https://storage/rec/a.ogg?sig");
 
     @Mock
     private SessionTranscriptionQueue queue;

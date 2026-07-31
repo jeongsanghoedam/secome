@@ -75,7 +75,7 @@ recording:
   # 두고 MinIO 만 띄우면 된다 — 변환 검증은 웹훅 없이 돌기 때문이다.
   storage:
     endpoint: ${RECORDING_S3_ENDPOINT:http://localhost:9000}
-    bucket: ${RECORDING_S3_BUCKET:secome-recordings}
+    bucket: ${RECORDING_S3_BUCKET:rec}
     access-key: ${RECORDING_S3_ACCESS_KEY:secome}
     secret-key: ${RECORDING_S3_SECRET_KEY:secome-secret}
 
