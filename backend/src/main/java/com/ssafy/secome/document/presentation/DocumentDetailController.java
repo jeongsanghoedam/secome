@@ -9,12 +9,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,5 +56,31 @@ public class DocumentDetailController {
     ) {
         DocumentResult document = documentService.getDocument(id, memberId);
         return ResponseEntity.ok(DocumentDetailResponse.from(document));
+    }
+
+    @Operation(
+            summary = "문서 이동",
+            description = "문서를 다른 폴더로 옮깁니다. folderId 를 null 로 보내면 폴더에서 꺼내 최상위로 올립니다. "
+                    + "문서는 자식을 갖지 않으므로 따라 움직이는 것이 없습니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "문서 이동 성공",
+                    content = @Content(schema = @Schema(implementation = DocumentMoveResponse.class))
+            ),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404",
+                    description = "DOC_001: 문서를 찾을 수 없음 / FOLDER_001: 대상 폴더가 없거나 다른 프로젝트의 폴더임")
+    })
+    @PatchMapping("/{id}/move")
+    public ResponseEntity<DocumentMoveResponse> moveDocument(
+            @Parameter(description = "옮길 문서 ID", required = true)
+            @PathVariable("id") UUID id,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody DocumentMoveRequest request
+    ) {
+        DocumentResult document = documentService.moveDocument(id, memberId, request.toCommand());
+        return ResponseEntity.ok(DocumentMoveResponse.from(document));
     }
 }

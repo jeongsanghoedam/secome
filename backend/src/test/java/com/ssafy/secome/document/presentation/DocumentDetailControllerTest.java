@@ -3,6 +3,7 @@ package com.ssafy.secome.document.presentation;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +12,7 @@ import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.domain.DocumentCategory;
+import com.ssafy.secome.folder.application.FolderNotFoundException;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -28,6 +31,7 @@ class DocumentDetailControllerTest {
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID FOLDER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final String PATH = "/documents/11111111-1111-1111-1111-111111111111";
+    private static final String MOVE_PATH = PATH + "/move";
 
     @Autowired
     private MockMvc mockMvc;
@@ -67,6 +71,69 @@ class DocumentDetailControllerTest {
         when(documentService.getDocument(any(), any())).thenThrow(new NotProjectMemberException(1L, 99L));
 
         mockMvc.perform(get(PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
+    }
+
+    @Test
+    @DisplayName("PATCH 이동 정상이면 200 과 옮겨진 위치를 반환한다")
+    void 이동_200() throws Exception {
+        when(documentService.moveDocument(any(), any(), any())).thenReturn(document());
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"folderId":"22222222-2222-2222-2222-222222222222"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$.folderId").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.title").value("새코미 MVP 기획서 초안"))
+                .andExpect(jsonPath("$.content").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("folderId 를 null 로 보내면 200 이고 응답의 folderId 도 null")
+    void 이동_최상위_200() throws Exception {
+        when(documentService.moveDocument(any(), any(), any())).thenReturn(new DocumentResult(
+                DOCUMENT_ID, 1L, DocumentCategory.PLANNING, "새코미 MVP 기획서 초안", "본문 내용", 10L, null,
+                LocalDateTime.parse("2026-07-16T15:30:00"), LocalDateTime.parse("2026-07-27T10:00:00")));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"folderId":null}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folderId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("대상 폴더가 다른 프로젝트면 404 FOLDER_001")
+    void 이동_폴더_없음_404() throws Exception {
+        when(documentService.moveDocument(any(), any(), any()))
+                .thenThrow(new FolderNotFoundException(FOLDER_ID));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"folderId":"22222222-2222-2222-2222-222222222222"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FOLDER_001"));
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 이동도 403 DOC_004")
+    void 이동_멤버_아님_403() throws Exception {
+        when(documentService.moveDocument(any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"folderId":null}
+                                """))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("DOC_004"));
     }
