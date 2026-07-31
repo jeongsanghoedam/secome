@@ -1,6 +1,9 @@
 import { http, HttpResponse } from 'msw';
 
+import { documentHandlers } from './documentHandlers';
+
 export const handlers = [
+  ...documentHandlers,
   // 로그아웃 Mock API
   http.post('/api/auth/logout', () => {
     return new HttpResponse(null, {
