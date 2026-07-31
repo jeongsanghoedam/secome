@@ -88,7 +88,7 @@ class LogoutServiceTest {
 
         logoutService.logout("raw");
 
-        // 롤백이면 afterCommit 이 아예 안 불린다
+        rollback(); // afterCompletion 만 불린다 — 여기에 반응하면 로그아웃이 실패했는데 연결만 끊긴다
         verify(webSocketSessionRegistry, never()).closeAll(ArgumentMatchers.anyLong());
     }
 
@@ -143,6 +143,11 @@ class LogoutServiceTest {
 
     private void commit() {
         TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+    }
+
+    private void rollback() {
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(synchronization -> synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
     }
 
     private Instant futureExpiry() {
