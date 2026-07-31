@@ -138,7 +138,7 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 요청:
 ```json
 POST /ai/chat/completions
-{ "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?", "memberId": 1, "projectId": 1, "context": "", "outputFormat": "chat" }
+{ "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?", "memberId": 1, "projectId": 1 }
 ```
 응답:
 ```json

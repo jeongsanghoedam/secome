@@ -51,7 +51,7 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 | 경로 | 모델 | `memberId`/`projectId` | 역할 |
 | --- | --- | --- | --- |
-| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 출처 인용**) |
+| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 문서 링크 인용**) |
 | `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 | `/ai/meetings/final-summary` | gpt-5 | **불필요** | 최종 회의록 생성 (`utterances` **하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
@@ -123,7 +123,7 @@ ai/
     *   `GMS_KEY` 가 없거나 틀리면 임베딩 호출이 502 로 실패하는데, `retrieve_context` 가 이를 잡아 **키워드 검색으로 조용히 폴백**한다. 응답은 200 이므로 로그를 봐야 알 수 있다.
     *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_chunks` 를 재생성해야 한다.
 *   DB 에 접근하는 모든 경로는 `is_project_member` 로 요청자의 프로젝트 멤버십을 먼저 검증한다.
-*   답변에는 조각 번호 `[1]` 이 인용으로 박히고, 번호 → `documentId` 매핑은 응답 `sources` 로 내려간다. **LLM 에게 UUID 를 뱉게 하지 않는다** — 틀린다.
+*   답변에는 근거가 `[문서 제목](projects/{projectId}/documents/{documentId})` 마크다운 링크로 박혀 나온다. 모델은 `[1]` 같은 번호만 쓰고, 링크 치환은 `chat/service.py` 의 `link_citations()` 가 한다 — **LLM 에게 UUID 를 뱉게 하지 않는다.** 틀린다.
 
 ## 5. 간단한 테스트 방법
 
@@ -145,9 +145,7 @@ curl -X POST http://127.0.0.1:7777/ai/chat/completions \
   -d '{
     "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
     "memberId": 1,
-    "projectId": 1,
-    "context": "",
-    "outputFormat": "chat"
+    "projectId": 1
   }'
 # → {"summary": "..."}
 ```

@@ -53,6 +53,52 @@ async def get_project_details(project_id: int, requester_id: int):
         }
 
 
+# 챗봇에 넘길 회의 목록 상한. 프롬프트에 통째로 들어가므로 무한정 줄 수 없다.
+MEETING_LIST_LIMIT = 30
+
+
+async def list_meetings(project_id: int, requester_id: int):
+    """
+    [도구 설명] 프로젝트의 회의 목록을 최근 순으로 조회합니다. 회의 ID, 제목, 시작 시각, 진행 상태를 줍니다.
+    사용: "지난주에 무슨 회의 했지?" 처럼 회의를 찾을 때, 또는 get_meeting_info 에 넘길 meeting_id 를 알아낼 때.
+    (요청자가 해당 프로젝트의 멤버일 때만 접근 가능)
+    """
+    async with get_db_connection() as conn:
+        if not await is_project_member(conn, requester_id, project_id):
+            raise AuthorizationError(
+                f"요청자(member {requester_id})는 프로젝트 {project_id}에 접근할 권한이 없습니다."
+            )
+
+        # 취소된 회의도 준다 — "그 회의 취소됐나요?" 에 답하려면 알아야 한다. 대신 상태를
+        # 함께 줘서 모델이 구분하게 한다.
+        # 상태는 DB 에서 판정한다. 날짜만 주면 모델이 "끝났나요?" 를 틀리게 답하고,
+        # '예정' 과 '진행중' 을 한 값으로 묶으면 미래 회의를 진행중이라고 한다(실측).
+        # now() 는 DB 시계다 — AI 서버 시계와 어긋날 여지를 없앤다.
+        query = """
+            SELECT id, title, start_at,
+                   CASE
+                       WHEN canceled_at IS NOT NULL THEN '취소됨'
+                       WHEN ended_at    IS NOT NULL THEN '종료됨'
+                       WHEN start_at    >  now()    THEN '예정'
+                       ELSE '진행중'
+                   END AS status
+            FROM meeting
+            WHERE project_id = $1
+            ORDER BY start_at DESC
+            LIMIT $2
+        """
+        rows = await conn.fetch(query, project_id, MEETING_LIST_LIMIT)
+        return [
+            {
+                "meeting_id": r["id"],
+                "title": r["title"],
+                "start_at": r["start_at"],
+                "status": r["status"],
+            }
+            for r in rows
+        ]
+
+
 async def get_meeting_info(meeting_id: int, requester_id: int):
     """
     [도구 설명] 특정 회의의 기본 정보 및 세부 식순(Session), 목표 정보를 조회합니다.

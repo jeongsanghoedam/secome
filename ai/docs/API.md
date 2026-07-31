@@ -43,7 +43,7 @@ AI 서버에는 인증 필터가 없다. 요청자를 식별하는 `memberId` �
 ### 1.2 공통 규약
 
 - **AI 서버는 생성 결과를 저장하지 않는다.** 회의록·요약 본문은 만들어서 반환만 하고, 저장은 백엔드 담당. 단 **검색용 임베딩은 AI 서버가 소유하고 저장한다** — [1.3 임베딩 동기화](#13-임베딩-동기화-백엔드가-할-일-없음) 참고.
-- 응답 본문의 생성 결과는 **마크다운 문자열**이다. (챗봇은 `outputFormat` 에 따라 달라진다)
+- 응답 본문의 생성 결과는 **마크다운 문자열**이다. (챗봇 포함)
 - 스트리밍(SSE) 미지원. 요청-응답 1회.
 - **타임아웃**: AI 서버 내부적으로 `gpt-4.1-nano` 60초, `gpt-5` 180초를 기다린다. 백엔드 HTTP 클라이언트 타임아웃은 **200초 이상**으로 잡아야 한다. (기본값 그대로 두면 백엔드가 먼저 끊는다)
 
@@ -89,7 +89,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 
 | 경로 (`POST`) | 모델 | 검색 | `memberId`/`projectId` | 용도 |
 | --- | --- | --- | --- | --- |
-| `/ai/chat/completions` | gpt-4.1-nano | **의미(벡터) + 키워드** | **필수** | 실시간 챗봇 Q&A. 답변에 출처(`sources`)를 함께 준다 |
+| `/ai/chat/completions` | gpt-4.1-nano | **의미(벡터) + 키워드** | **필수** | 실시간 챗봇 Q&A. 답변에 **문서 링크**를 박아 준다 |
 | `/ai/meetings/final-summary` | gpt-5 | 없음 | **불필요** | 최종 회의록 생성 (**`utterances` 하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
@@ -153,7 +153,9 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 POST /ai/chat/completions
 ```
 
-프로젝트 문서·회의 정보를 DB에서 찾아 답하는 챗봇. LLM이 필요에 따라 DB 조회 도구를 최대 5턴까지 호출한다.
+프로젝트 문서·회의 정보를 DB에서 찾아 답하는 챗봇.
+
+**의미 검색은 LLM 호출 전에 서버가 먼저 돌린다.** 사용자 질문으로 문서 조각을 검색해 시스템 프롬프트에 실어 보내므로, 모델이 DB 를 안 보고 "문서에 없습니다" 라고 단언하는 경로가 없다. 나머지 도구(회의 목록 등)는 필요할 때만 Function Calling 으로 호출한다 (최대 5턴).
 
 **요청**
 
@@ -161,70 +163,72 @@ POST /ai/chat/completions
 {
   "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
   "memberId": 1,
-  "projectId": 1,
-  "context": "",
-  "outputFormat": "markdown"
+  "projectId": 1
 }
 ```
 
-| 필드 | 타입 | 필수 | 기본값 | 설명 |
-| --- | --- | --- | --- | --- |
-| `userPrompt` | string | O | — | 사용자 질문 |
-| `memberId` | int | O | — | 백엔드가 인증 정보에서 채운다 |
-| `projectId` | int | O | — | 현재 보고 있는 프로젝트 |
-| `context` | string | X | `""` | 백엔드가 미리 붙여주고 싶은 참고 텍스트. 시스템 프롬프트에 그대로 삽입된다 |
-| `outputFormat` | string | X | `"chat"` | 프롬프트에 `"provide the output in {값} format"` 으로 들어간다. `"markdown"` 또는 `"text"` 권장 |
-| `currentUrl` | string | X | `""` | **스키마에는 있지만 서버가 쓰지 않는다.** 보내도 무시됨 |
+| 필드 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `userPrompt` | string | O | 사용자 질문 |
+| `memberId` | int | O | 백엔드가 인증 정보에서 채운다 |
+| `projectId` | int | O | 현재 보고 있는 프로젝트 |
+
+> **필드는 이 셋뿐이다.** 예전에 있던 `context` · `outputFormat` · `currentUrl` 은 제거했다. 출력은 항상 마크다운이다. 정의되지 않은 필드는 Pydantic 이 조용히 버리므로 옛 스펙대로 보내도 `422` 는 나지 않는다.
 
 **응답 `200`**
 
 ```json
-{
-  "summary": "현재 로그인은 구글 소셜 로그인(Google OAuth 2.0) 단일 방식만 지원합니다 [1]. 다만 7/29 회의에서 GitHub OAuth 를 추가하기로 결정됐습니다 [2].",
-  "sources": [
-    { "index": 1, "documentId": "22222222-...", "title": "API 명세서", "heading": "인증" },
-    { "index": 2, "documentId": "11111111-...", "title": "7/29 API 규격 확정 회의", "heading": "결정 사항" }
-  ]
-}
+{ "summary": "구글 소셜 로그인(Google OAuth 2.0) 단일 방식만 지원합니다 [API 명세서](projects/7/documents/2222-...). 다만 7/29 회의에서 GitHub OAuth 를 추가하기로 했습니다 [7/29 API 규격 확정 회의](projects/7/documents/1111-...)." }
 ```
 
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
-| `summary` | string | 답변. 근거가 있으면 `[1]`, `[2]` 로 출처 번호가 박혀 있다 |
-| `sources` | object[] | 의미 검색이 모델에게 넘긴 조각 목록. 의미 검색을 안 썼으면 `[]` |
+| `summary` | string | 마크다운 답변. **필드는 이것 하나뿐이다** |
 
-`sources[]` 의 원소:
+**출처는 답변 안에 마크다운 링크로 박혀 나온다.**
 
-| 필드 | 타입 | 설명 |
+```
+[문서 제목](projects/{projectId}/documents/{documentId})
+```
+
+프론트는 마크다운만 렌더링하면 클릭 가능한 문서 링크가 된다. 별도 `sources` 배열을 파싱할 필요가 없다.
+
+> **링크는 서버가 만든다.** 모델에게는 `[1]`, `[2]` 같은 번호만 쓰게 하고, `chat/service.py` 의 `link_citations()` 가 그 번호를 실제 링크로 치환한다. 36자짜리 UUID 를 모델이 옮겨 적으면 한 글자씩 틀리기 때문이다 — 번호는 짧아서 안 틀리고, 서버가 바꾸면 100% 정확하다.
+
+> **같은 문서가 연달아 인용되면 링크는 하나만 남는다.** 같은 회의록의 여러 절이 함께 검색되는 일이 흔한데, 그대로 두면 똑같은 링크가 나란히 두 번 찍힌다.
+
+> **모델이 지어낸 번호는 삭제된다.** 검색 결과에 없는 `[9]` 같은 것은 가리킬 문서가 없으므로 답변에서 제거하고 서버 로그에 남긴다.
+
+> **URL 은 상대 경로다** (`projects/...`, 앞에 `/` 없음). 프론트 라우팅이 다르면 `chat/service.py` 의 `DOCUMENT_URL` 상수 한 줄만 고치면 된다.
+
+**챗봇이 볼 수 있는 것** — 문서 조각은 **미리 검색해 프롬프트에 실려 있고**, 그 외에 아래 5개 도구가 붙어 있다. 전부 `memberId` 의 프로젝트 멤버십을 검증한다.
+
+| 도구 | 파라미터 | 하는 일 |
 | --- | --- | --- |
-| `index` | int | `summary` 안의 `[번호]` 와 대응. 1부터 |
-| `documentId` | string(UUID) | 그 조각이 속한 문서. **프론트가 링크를 걸 때 쓴다** |
-| `title` | string | 문서 제목 |
-| `heading` | string | 문서 안의 절 제목. 헤딩 없는 조각이면 `""` |
+| `list_meetings` | — | 회의 목록(ID·제목·시작 시각·상태) 최근 순, 최대 30건 |
+| `get_meeting_info` | `meeting_id` | 특정 회의의 식순·세션별 목표 |
+| `get_project_details` | — | 프로젝트 이름·설명·멤버 명단·인터뷰 답변 (회의 내용은 없다) |
+| `search_documents` | `keyword` | `documents` 제목/본문 **키워드(ILIKE) 검색** → 목록만 (최대 20건) |
+| `get_document_content` | `document_id` | 문서 UUID로 본문 전체 |
 
-> **`sources` 에는 모델이 인용하지 않은 것도 들어온다.** 검색으로 넘긴 조각 전부라서 보통 5개다. 프론트는 `summary` 안의 `[번호]` 를 정규식으로 훑어 실제로 인용된 것만 렌더링하면 된다.
+`project_id` 는 모든 도구에서 **세션 값으로 강제 치환**된다. LLM 이 무엇을 넣든 무시한다.
 
-> **`documentId` 는 모델을 거치지 않는다.** LLM 에게 UUID 를 뱉게 하면 한 글자씩 틀리므로, 프롬프트에는 번호만 노출하고 번호 → `documentId` 매핑은 서버가 들고 있다가 `sources` 로 내려준다.
+**`list_meetings` → `get_meeting_info` 체이닝** — "API 규격 확정 회의 식순이 어떻게 돼?" 처럼 회의를 이름으로 물으면, 목록에서 `meeting_id` 를 찾은 뒤 식순을 조회한다. 예전에는 ID 를 알아낼 방법이 없어 `get_meeting_info` 에 사실상 닿지 못했다.
 
-**챗봇이 볼 수 있는 것** — LLM에 아래 5개 도구가 붙어 있고, 모두 `memberId` 의 프로젝트 멤버십을 검증한다.
-
-| 도구 | 하는 일 |
-| --- | --- |
-| **`search_documents_semantic`** | **문서 조각 의미(벡터) 검색.** 문서 내용 질문의 기본 경로. 조각 5개 + 출처를 돌려준다 |
-| `get_project_details` | 프로젝트 이름·설명·멤버 명단·인터뷰 답변 (회의 내용은 없다) |
-| `get_meeting_info` | 특정 회의(`meeting_id`)의 식순·목표 |
-| `search_documents` | `documents` 제목/본문 **키워드(ILIKE) 검색** → 목록만 (최대 20건) |
-| `get_document_content` | 문서 UUID로 본문 전체 |
+**회의 상태는 DB 가 판정한다** — `취소됨` / `종료됨` / `예정` / `진행중`. 날짜만 주면 모델이 "끝났나요?" 를 틀리게 답한다.
 
 **의미 검색이 어떻게 도나** — [1.3 임베딩 동기화](#13-임베딩-동기화-백엔드가-할-일-없음) 의 흐름을 그대로 탄다. 문서를 절 단위로 잘라 벡터를 만들어 두고(`document_chunks`), 질문 벡터와 가까운 조각 5개를 `WHERE project_id` 로 걸러 가져온다. 검색 직전에 바뀐 문서만 자동으로 다시 임베딩한다.
 
+**비멤버 요청은 검색 단계에서 걸러진다.** 그 경우 남은 도구도 전부 같은 이유로 막히므로 아예 비활성화하고, 모델이 권한 없음을 안내한다 (`200` 응답).
+
 > **제약 (프론트 문구 작성 시 참고)**
-> - **회의 목록을 나열하는 도구가 없다.** "지난주에 무슨 회의 했지?" 류 질문은 답하지 못한다. (`get_meeting_info` 는 `meeting_id` 를 이미 알아야 함)
 > - `search_documents` 에 카테고리 필터가 없어 "회의록만" 좁힐 수 없다.
+> - 회의 목록은 **최근 30건**까지다. 그보다 오래된 회의는 목록에 안 나오고, 내용은 회의록 문서로만 찾을 수 있다.
+> - `gpt-4.1-nano` 라 여러 건을 요약할 때 상태를 뭉뚱그리는 일이 있다(취소된 회의를 "종료됨" 으로 묶는 등). 직접 물으면 정확히 답한다.
 > - 이메일 등 개인정보 조회 도구는 의도적으로 넣지 않았다.
 > - `pgvector` 를 못 쓰는 환경이면 의미 검색이 **키워드 검색으로 조용히 폴백**한다. 응답은 `200` 이고 품질만 떨어지므로 기동 로그를 봐야 안다.
 
-**응답 시간** — 실측(gpt-4.1-nano + 실제 GMS·pgvector) 의미 검색을 한 번 타면 **3~7초**다. 도구를 안 쓰면 1~3초.
+**응답 시간** — 실측(gpt-4.1-nano + 실제 GMS·pgvector, 10문항) **평균 2.8초**, 최대 4.9초. 검색이 항상 돌지만 조각을 프롬프트에 미리 실어 보내 GMS 왕복이 보통 1회로 끝난다. 회의 도구까지 타면 3~5초.
 
 ---
 
@@ -745,8 +749,7 @@ curl -X POST http://localhost:7777/ai/chat/completions \
   -d '{
     "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
     "memberId": 1,
-    "projectId": 1,
-    "outputFormat": "markdown"
+    "projectId": 1
   }'
 
 # 최종 회의록 (gpt-5 — 최대 3분 걸릴 수 있으므로 --max-time 을 넉넉히)
@@ -840,9 +843,7 @@ ai:
 public record ChatCompletionRequest(
         String userPrompt,
         Long memberId,
-        Long projectId,
-        String context,
-        String outputFormat
+        Long projectId
 ) {}
 
 public record ChatCompletionResponse(String summary) {}
@@ -997,7 +998,7 @@ FastAPI 기본 형식이다.
 
 ### 8.6 ~~챗봇에 의미 검색이 안 붙어 있다~~ → 완료
 
-`search_documents_semantic` 도구로 붙였다. 문서를 절 단위로 잘라(`document_chunks`) 의미 검색하고, 답변에 `[번호]` 인용과 `sources` 를 함께 내려준다. 실제 pgvector + GMS 로 확인했다.
+`search_documents_semantic` 도구로 붙였다. 문서를 절 단위로 잘라(`document_chunks`) 의미 검색하고, 근거를 `[문서 제목](projects/{projectId}/documents/{documentId})` 마크다운 링크로 답변에 박아 준다. 실제 pgvector + GMS 로 확인했다.
 
 ---
 
