@@ -9,9 +9,11 @@ import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.folder.domain.Folder;
 import com.ssafy.secome.folder.domain.FolderRepository;
+import com.ssafy.secome.folder.domain.FolderTreeNode;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -142,5 +144,101 @@ class FolderServiceTest {
                 .isInstanceOf(NotProjectMemberException.class);
 
         verify(folderRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("다른 폴더 아래로 옮기면 parentId 가 바뀐다")
+    void 이동_성공() {
+        Folder folder = Folder.create(PROJECT_ID, null, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.existsByIdAndProjectId(PARENT_ID, PROJECT_ID)).willReturn(true);
+        given(folderRepository.findTreeNodesByProjectId(PROJECT_ID))
+                .willReturn(List.of(new FolderTreeNode(PARENT_ID, null, "개발")));
+
+        FolderResult moved = folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(PARENT_ID));
+
+        assertThat(moved.parentId()).isEqualTo(PARENT_ID);
+        assertThat(folder.getParentId()).isEqualTo(PARENT_ID);
+    }
+
+    @Test
+    @DisplayName("parentId 를 null 로 보내면 최상위로 올라간다 — 사이클 검사도 건너뛴다")
+    void 이동_최상위로() {
+        Folder folder = Folder.create(PROJECT_ID, PARENT_ID, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+
+        FolderResult moved = folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(null));
+
+        assertThat(moved.parentId()).isNull();
+        verify(folderRepository, never()).findTreeNodesByProjectId(any());
+    }
+
+    @Test
+    @DisplayName("자기 자신 아래로는 옮길 수 없다")
+    void 이동_자기자신() {
+        Folder folder = Folder.create(PROJECT_ID, null, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.existsByIdAndProjectId(FOLDER_ID, PROJECT_ID)).willReturn(true);
+
+        assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(FOLDER_ID)))
+                .isInstanceOf(FolderCycleException.class);
+
+        assertThat(folder.getParentId()).isNull();
+    }
+
+    @Test
+    @DisplayName("자기 하위 폴더 아래로는 옮길 수 없다 — 손자여도 막는다")
+    void 이동_자기_하위() {
+        UUID childId = UUID.fromString("cccccccc-0000-0000-0000-000000000000");
+        UUID grandChildId = UUID.fromString("dddddddd-0000-0000-0000-000000000000");
+        Folder folder = Folder.create(PROJECT_ID, null, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.existsByIdAndProjectId(grandChildId, PROJECT_ID)).willReturn(true);
+        // 기획 > MVP > 상세  구조에서 "기획"을 "상세" 아래로 옮기려는 상황
+        given(folderRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
+                new FolderTreeNode(FOLDER_ID, null, "기획"),
+                new FolderTreeNode(childId, FOLDER_ID, "MVP"),
+                new FolderTreeNode(grandChildId, childId, "상세")));
+
+        assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(grandChildId)))
+                .isInstanceOf(FolderCycleException.class);
+
+        assertThat(folder.getParentId()).isNull();
+    }
+
+    @Test
+    @DisplayName("다른 프로젝트의 폴더 아래로는 옮길 수 없다")
+    void 이동_다른_프로젝트_폴더() {
+        given(folderRepository.findById(FOLDER_ID))
+                .willReturn(Optional.of(Folder.create(PROJECT_ID, null, "기획")));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.existsByIdAndProjectId(PARENT_ID, PROJECT_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(PARENT_ID)))
+                .isInstanceOf(FolderNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("없는 폴더는 옮길 수 없다")
+    void 이동_폴더_없음() {
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, MEMBER_ID, new FolderMoveCommand(PARENT_ID)))
+                .isInstanceOf(FolderNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("폴더가 속한 프로젝트의 멤버가 아니면 옮길 수 없다")
+    void 이동_멤버_아님() {
+        given(folderRepository.findById(FOLDER_ID))
+                .willReturn(Optional.of(Folder.create(PROJECT_ID, null, "기획")));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, 99L, new FolderMoveCommand(PARENT_ID)))
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }

@@ -54,6 +54,7 @@ public enum ErrorCode {
 
     FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
     FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),
+    FOLDER_003(HttpStatus.CONFLICT, "FOLDER_003", "자기 자신이나 하위 폴더로는 옮길 수 없습니다."),
 
     MINUTES_001(HttpStatus.NOT_FOUND, "MINUTES_001", "회의록이 아직 생성되지 않았습니다."),
     MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요."),
