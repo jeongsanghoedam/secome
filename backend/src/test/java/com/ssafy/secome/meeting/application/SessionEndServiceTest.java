@@ -134,7 +134,7 @@ class SessionEndServiceTest {
     }
 
     @Test
-    @DisplayName("진행 중인 세션을 모두 종료한다")
+    @DisplayName("진행 중인 세션을 모두 종료하고 각 녹음도 정지한다")
     void 진행중_일괄_종료() {
         Session first = session(1L);
         Session second = session(2L);
@@ -149,6 +149,8 @@ class SessionEndServiceTest {
         assertThat(first.getStatus()).isEqualTo(SessionStatus.ENDED);
         assertThat(first.getEndedAt()).isEqualTo(endedAt);
         assertThat(second.getStatus()).isEqualTo(SessionStatus.ENDED);
+        then(sessionRecorder).should().stop(1L);
+        then(sessionRecorder).should().stop(2L);
     }
 
     @Test
@@ -158,5 +160,7 @@ class SessionEndServiceTest {
                 .willReturn(List.of());
 
         sessionEndService.endInProgress(10L, Instant.now());
+
+        then(sessionRecorder).should(never()).stop(any());
     }
 }

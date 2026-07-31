@@ -37,7 +37,10 @@ public class SessionEndService {
     @Transactional
     public void endInProgress(Long meetingId, Instant now) {
         sessionRepository.findByMeetingIdAndStatus(meetingId, SessionStatus.IN_PROGRESS)
-                .forEach(session -> session.end(now));
+                .forEach(session -> {
+                    session.end(now);
+                    sessionRecorder.stop(session.getId());
+                });
     }
 
     private void requireHost(Long meetingId, Long requesterId) {
