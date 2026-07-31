@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
@@ -21,6 +22,7 @@ import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectInviteCodeService;
+import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
@@ -29,6 +31,7 @@ import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
 import java.util.List;
@@ -242,6 +245,54 @@ class ProjectControllerTest {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/members 는 추가된 멤버 배열과 201 을 반환한다")
+    void 멤버_추가_201() throws Exception {
+        when(projectMemberService.addMembers(any())).thenReturn(List.of(
+                ProjectMember.member(1L, 15L),
+                ProjectMember.member(1L, 16L)));
+        when(memberQueryService.getMembers(any())).thenReturn(List.of(
+                new MemberResult(15L, "a@ssafy.com", "에이", null, Instant.parse("2026-07-16T07:45:00Z")),
+                new MemberResult(16L, "b@ssafy.com", "비", null, Instant.parse("2026-07-16T07:45:00Z"))));
+
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[15,16]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].memberId").value(15))
+                .andExpect(jsonPath("$[0].name").value("에이"))
+                .andExpect(jsonPath("$[0].role").value("MEMBER"))
+                .andExpect(jsonPath("$[1].memberId").value(16));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/members 는 memberIds 가 비어 있으면 400 COMMON_001")
+    void 멤버_추가_빈_배열_400() throws Exception {
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/members 는 정원을 넘으면 409 PROJECT_003")
+    void 멤버_추가_정원_초과_409() throws Exception {
+        when(projectMemberService.addMembers(any())).thenThrow(new ProjectMemberLimitExceededException(1L));
+
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[15,16]}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_003"));
     }
 
     @Test

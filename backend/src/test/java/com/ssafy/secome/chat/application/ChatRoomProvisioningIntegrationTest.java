@@ -72,7 +72,7 @@ class ChatRoomProvisioningIntegrationTest {
     void 추가_동기화() {
         Long projectId = 프로젝트_생성();
 
-        projectMemberService.addMember(new AddProjectMemberCommand(projectId, leaderId, newMemberId));
+        projectMemberService.addMembers(new AddProjectMemberCommand(projectId, leaderId, List.of(newMemberId)));
 
         assertThat(chatRoomMemberRepository.existsByChatRoomIdAndMemberId(chatRoomIdOf(projectId), newMemberId))
                 .isTrue();
@@ -82,7 +82,7 @@ class ChatRoomProvisioningIntegrationTest {
     @DisplayName("프로젝트에서 내보내면 채팅방 멤버도 사라진다 — 안 하면 나간 사람이 계속 채팅을 본다")
     void 제거_동기화() {
         Long projectId = 프로젝트_생성();
-        projectMemberService.addMember(new AddProjectMemberCommand(projectId, leaderId, newMemberId));
+        projectMemberService.addMembers(new AddProjectMemberCommand(projectId, leaderId, List.of(newMemberId)));
 
         projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, leaderId, newMemberId));
 
