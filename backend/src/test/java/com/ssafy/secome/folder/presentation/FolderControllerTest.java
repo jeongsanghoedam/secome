@@ -7,10 +7,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ssafy.secome.folder.application.FolderCycleException;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderResult;
 import com.ssafy.secome.folder.application.FolderService;
@@ -33,6 +35,7 @@ class FolderControllerTest {
 
     private static final UUID FOLDER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
     private static final String DELETE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000";
+    private static final String MOVE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000/move";
 
     @Autowired
     private MockMvc mockMvc;
@@ -147,5 +150,68 @@ class FolderControllerTest {
         mockMvc.perform(delete(DELETE_PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FOLDER_002"));
+    }
+
+    @Test
+    @DisplayName("PATCH 정상이면 200 과 옮겨진 폴더를 반환한다")
+    void 이동_200() throws Exception {
+        UUID parentId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
+        when(folderService.moveFolder(any(), any(), any())).thenReturn(new FolderResult(
+                FOLDER_ID, 1L, parentId, "기획", LocalDateTime.parse("2026-07-29T10:00:00")));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":"bbbbbbbb-0000-0000-0000-000000000000"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.parentId").value(parentId.toString()))
+                .andExpect(jsonPath("$.name").value("기획"));
+    }
+
+    @Test
+    @DisplayName("parentId 를 null 로 보내면 최상위로 — 응답의 parentId 도 null")
+    void 이동_최상위_200() throws Exception {
+        when(folderService.moveFolder(any(), any(), any())).thenReturn(new FolderResult(
+                FOLDER_ID, 1L, null, "기획", LocalDateTime.parse("2026-07-29T10:00:00")));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":null}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.parentId").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("자기 자신이나 하위로 옮기면 409 FOLDER_003")
+    void 이동_사이클_409() throws Exception {
+        when(folderService.moveFolder(any(), any(), any()))
+                .thenThrow(new FolderCycleException(FOLDER_ID, FOLDER_ID));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":"aaaaaaaa-0000-0000-0000-000000000000"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("FOLDER_003"));
+    }
+
+    @Test
+    @DisplayName("대상 폴더가 없으면 404 FOLDER_001")
+    void 이동_폴더_없음_404() throws Exception {
+        when(folderService.moveFolder(any(), any(), any()))
+                .thenThrow(new FolderNotFoundException(FOLDER_ID));
+
+        mockMvc.perform(patch(MOVE_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":null}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FOLDER_001"));
     }
 }
