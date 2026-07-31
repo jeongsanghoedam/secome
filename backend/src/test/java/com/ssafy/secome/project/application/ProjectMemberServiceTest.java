@@ -167,6 +167,18 @@ class ProjectMemberServiceTest {
     }
 
     @Test
+    @DisplayName("registerMember()는 MEMBER 역할로 저장하고 기본 채팅방에도 넣는다")
+    void 멤버_등록_성공() {
+        given(projectMemberRepository.save(any(ProjectMember.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+        ProjectMember result = projectMemberService.registerMember(1L, 25L);
+
+        assertThat(result.getMemberId()).isEqualTo(25L);
+        assertThat(result.getRole()).isEqualTo(ProjectRole.MEMBER);
+        verify(chatRoomProvisioningService).addMember(1L, 25L);
+    }
+
+    @Test
     @DisplayName("requireMember()는 프로젝트 멤버면 예외를 던지지 않는다")
     void 멤버_확인_성공() {
         given(projectMemberRepository.existsByProjectIdAndMemberId(1L, 10L)).willReturn(true);

@@ -33,6 +33,25 @@ class ProjectRepositoryTest {
     }
 
     @Test
+    @DisplayName("초대 코드로 프로젝트를 찾는다 (합류 경로)")
+    void 초대코드로_조회() {
+        Project project = Project.create(1L, "프로젝트", "설명");
+        project.issueInviteCode("AB3D9F2K");
+        projectRepository.saveAndFlush(project);
+
+        assertThat(projectRepository.findByInviteCode("AB3D9F2K"))
+                .get()
+                .extracting(Project::getProjectName)
+                .isEqualTo("프로젝트");
+    }
+
+    @Test
+    @DisplayName("없는 초대 코드로 찾으면 비어 있다")
+    void 초대코드로_조회_없음() {
+        assertThat(projectRepository.findByInviteCode("ZZ999999")).isEmpty();
+    }
+
+    @Test
     @DisplayName("초대 코드가 없는 프로젝트가 여럿이어도 저장할 수 있다 (NULL은 UNIQUE 제약에서 중복으로 안 침)")
     void 초대코드_미발급_다건_저장() {
         projectRepository.saveAndFlush(Project.create(1L, "프로젝트1", "설명"));

@@ -50,6 +50,7 @@ public enum ErrorCode {
     PROJECT_005(HttpStatus.CONFLICT, "PROJECT_005", "리더는 제거(탈퇴)될 수 없습니다."),
     PROJECT_006(HttpStatus.FORBIDDEN, "PROJECT_006", "해당 프로젝트의 멤버가 아닙니다."),
     PROJECT_007(HttpStatus.NOT_FOUND, "PROJECT_007", "존재하지 않는 프로젝트입니다."),
+    PROJECT_008(HttpStatus.NOT_FOUND, "PROJECT_008", "유효하지 않은 초대 코드입니다."),
 
     FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
     FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),

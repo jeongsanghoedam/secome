@@ -13,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProjectMemberService {
 
-    private static final int MAX_MEMBER_COUNT = 10;
+    // 같은 패키지의 합류(초대 코드) 유스케이스도 같은 정원을 봐야 해서 package-private
+    static final int MAX_MEMBER_COUNT = 10;
 
     private final ProjectMemberRepository projectMemberRepository;
     private final MemberQueryService memberQueryService;
@@ -32,10 +33,7 @@ public class ProjectMemberService {
             throw new ProjectMemberLimitExceededException(command.projectId());
         }
 
-        ProjectMember added = projectMemberRepository.save(
-                ProjectMember.member(command.projectId(), command.newMemberId()));
-        chatRoomProvisioningService.addMember(command.projectId(), added.getMemberId());
-        return added;
+        return registerMember(command.projectId(), command.newMemberId());
     }
 
     // 리더가 멤버를 내보내거나, 본인이 탈퇴한다. 리더 자신은 대상이 될 수 없다
@@ -56,6 +54,14 @@ public class ProjectMemberService {
 
         projectMemberRepository.delete(target);
         chatRoomProvisioningService.removeMember(command.projectId(), command.targetMemberId());
+    }
+
+    // 멤버로 등록하고 기본 채팅방까지 넣는다 — 합류 경로가 여럿(리더 추가/초대 코드)이라
+    // 부수효과는 여기 한 곳에만 둔다. 중복·정원 검사는 부르는 쪽 책임(락 유무가 경로마다 다름)
+    ProjectMember registerMember(Long projectId, Long memberId) {
+        ProjectMember saved = projectMemberRepository.save(ProjectMember.member(projectId, memberId));
+        chatRoomProvisioningService.addMember(projectId, saved.getMemberId());
+        return saved;
     }
 
     // 요청자가 이 프로젝트의 리더인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
