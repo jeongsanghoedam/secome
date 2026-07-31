@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
@@ -33,6 +34,10 @@ class ProjectMemberServiceTest {
 
     @Mock
     private MemberQueryService memberQueryService;
+
+    // 채팅방 동기화는 ChatRoomProvisioningIntegrationTest 가 본다. 여기서는 호출만 삼킨다.
+    @Mock
+    private ChatRoomProvisioningService chatRoomProvisioningService;
 
     @InjectMocks
     private ProjectMemberService projectMemberService;

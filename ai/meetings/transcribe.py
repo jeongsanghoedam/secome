@@ -31,8 +31,9 @@ SPOOL_MAX_BYTES = 5 * 1024 * 1024
 # 뭉개져 원인이 안 보인다. 다운로드 직후 직접 재서 명확한 400 을 준다.
 WHISPER_MAX_BYTES = 25 * 1024 * 1024
 
-# whisper-1 이 받는 확장자.
-SUPPORTED_EXTENSIONS = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".wav", ".webm"}
+# whisper-1 이 받는 확장자. 백엔드가 올리는 회의 녹음은 .ogg(Opus) 다 — LiveKit Egress 가
+# 그 형식으로 뽑는다.
+SUPPORTED_EXTENSIONS = {".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".ogg", ".wav", ".webm"}
 
 # URL 에서 확장자를 못 얻었을 때 Content-Type 으로 역추적한다.
 CONTENT_TYPE_EXTENSIONS = {
@@ -45,7 +46,7 @@ CONTENT_TYPE_EXTENSIONS = {
     "audio/x-wav": ".wav",
     "audio/wave": ".wav",
     "audio/webm": ".webm",
-    "audio/ogg": ".webm",
+    "audio/ogg": ".ogg",
     "video/mp4": ".mp4",
     "video/webm": ".webm",
 }
@@ -111,7 +112,7 @@ async def _download_audio(audio_url: str) -> Tuple[str, IO[bytes]]:
             raise HTTPException(
                 status_code=400,
                 detail="오디오 형식을 알 수 없습니다. audioUrl 에 확장자"
-                "(.mp3/.mp4/.mpeg/.mpga/.m4a/.wav/.webm)를 포함해 주세요.",
+                "(.mp3/.mp4/.mpeg/.mpga/.m4a/.ogg/.wav/.webm)를 포함해 주세요.",
             )
     except HTTPException:
         spooled.close()

@@ -106,5 +106,53 @@ services:
       retries: 24
       start_period: 20s
 
+  # 녹음 파일 저장소. postgres 와 달리 호스트에 포트를 여는 이유는, LiveKit Cloud 가
+  # 인터넷으로 여기에 파일을 올려야 하기 때문이다 — 업로드 주체가 우리 서버가 아니다.
+  # 직접 노출하지는 않고 Caddy 가 앞에 선다 (infra/README.md 의 경로 매핑 표).
+  minio:
+    # TODO: 실제로 기동해 본 뒤 RELEASE 태그로 고정한다.
+    image: minio/minio:latest
+    container_name: secome-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
+      # 콘솔은 Caddy 뒤에도 두지 않는다. 필요하면 SSH 터널로 본다.
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # 버킷 생성 + 익명 접근 차단. 인터넷에 열리는 저장소라 기본값에 기대면 안 된다 —
+  # 익명 읽기가 열려 있으면 키만 알면 누구나 회의 녹음을 내려받는다.
+  minio-init:
+    image: minio/mc:latest
+    container_name: secome-minio-init
+    # 헬스체크가 아니라 스스로 기다린다. minio 서버 이미지에 mc 가 없는 버전이면
+    # 헬스체크가 영영 통과하지 못해 버킷이 만들어지지 않는데, 그때 증상이
+    # "변환이 조용히 안 돈다" 라서 원인을 찾기 어렵다.
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
+      MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
+      BUCKET: ${RECORDING_S3_BUCKET:?RECORDING_S3_BUCKET 이 필요하다}
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
+      do echo 'MinIO 를 기다린다'; sleep 2; done &&
+      mc mb --ignore-existing local/$$BUCKET &&
+      mc anonymous set none local/$$BUCKET
+      "
+    restart: "no"
+
 volumes:
   postgres-data:
+  minio-data:

@@ -73,7 +73,31 @@ AI 서버는 백엔드와 **같은 PostgreSQL** 을 쓴다. 백엔드 테이블�
 |---|---|---|---|
 | `/api*` | `127.0.0.1:8081` | Spring Boot | **떼지 않음** |
 | `/jenkins*` | `127.0.0.1:8080` | Jenkins | **떼지 않음** |
+| `/secome-recordings*` | `127.0.0.1:9000` | MinIO (prod 녹음) | **떼지 않음** |
+| `/secome-recordings-dev*` | `127.0.0.1:19000` | MinIO (dev 녹음) | **떼지 않음** |
 | `/` | — | 현재 `/jenkins/` 로 리다이렉트 (임시) | — |
+
+```caddyfile
+# 경로가 버킷 이름과 같아야 한다. 이유는 아래 참고.
+reverse_proxy /secome-recordings* 127.0.0.1:9000
+reverse_proxy /secome-recordings-dev* 127.0.0.1:19000
+```
+
+### 녹음 저장소는 경로가 곧 버킷 이름이다
+
+`/minio*` 같은 별도 prefix 를 붙일 수 없다. presigned URL 의 서명 대상에 **host 와 경로가
+함께** 들어가기 때문이다.
+
+`RECORDING_S3_ENDPOINT=https://i15e105.p.ssafy.io` 로 서명하면 SDK 가 만드는 주소는
+`https://i15e105.p.ssafy.io/<버킷>/<키>` 이고, MinIO 는 **자기가 받은 경로**로 서명을 검증한다.
+그래서 Caddy 가 경로를 손대면 안 된다 — prefix 를 붙여도, `handle_path` 로 떼어내도 서명이
+어긋나 403 이 난다. 버킷 이름을 그대로 라우팅 prefix 로 쓰면 양쪽이 저절로 맞는다.
+
+**그래서 dev 와 prod 의 `RECORDING_S3_BUCKET` 이 서로 달라야 한다.** 같으면 Caddy 규칙 하나가
+두 스택을 가리키게 되어 한쪽만 동작한다.
+
+업로드(LiveKit Cloud → MinIO)도 같은 주소를 쓴다. 그쪽은 서명을 LiveKit 이 직접 만들지만
+경로 규칙은 동일하다.
 
 ### prefix 를 떼지 않는 이유
 
@@ -109,6 +133,9 @@ handle {
 | 22 | `0.0.0.0` | SSH | ✅ 의도됨 |
 | 8080 | `127.0.0.1` | Jenkins | ❌ Caddy 경유만 |
 | 8081 | `127.0.0.1` | Spring Boot | ❌ Caddy 경유만 |
+| 9000 | `127.0.0.1` | MinIO S3 API (prod) | ❌ Caddy 경유만 |
+| 9001 | `127.0.0.1` | MinIO 콘솔 (prod) | ❌ SSH 터널만 |
+| 19000, 19001 | `127.0.0.1` | MinIO (dev) | ❌ 위와 같음 |
 | 5432 | 없음 | PostgreSQL | ❌ compose 네트워크 전용 |
 | 50000 | `0.0.0.0` | Jenkins 에이전트(JNLP) | ⚠️ **불필요하게 열림** — 아래 참고 |
 | 2019 | `127.0.0.1` | Caddy admin API | ❌ |
@@ -132,6 +159,12 @@ Jenkins 에이전트용 포트인데, 지금은 별도 에이전트 없이 컨�
 | `jenkins` | `jenkins-with-docker:2.568.1` (자체 빌드) | `127.0.0.1:8080:8080` | bind: `/home/ubuntu/jenkins-data` |
 | `secome-api` | `secome-api:latest` (`backend/Dockerfile`) | `127.0.0.1:8081:8080` | 없음 (무상태) |
 | `secome-postgres` | `pgvector/pgvector:pg17` | 없음 | volume: `postgres-data` |
+| `secome-minio` | `minio/minio` | `127.0.0.1:9000:9000`, `127.0.0.1:9001:9001` | volume: `minio-data` |
+| `secome-minio-init` | `minio/mc` | 없음 (일회성) | 없음 |
+
+`secome-minio-init` 은 뜨자마자 버킷을 만들고 **익명 접근을 끊은 뒤 종료**한다. 인터넷에
+열리는 저장소라 기본값에 기대면 안 된다 — 익명 읽기가 열려 있으면 객체 키만 알면 누구나
+회의 녹음을 내려받는다. 두 명령 모두 여러 번 실행해도 결과가 같아서 배포마다 다시 돌아도 된다.
 
 `secome-api` 와 `secome-postgres` 는 `docker-compose.prod.yml` 로 함께 뜨며,
 compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `postgres` 로 찾는다.

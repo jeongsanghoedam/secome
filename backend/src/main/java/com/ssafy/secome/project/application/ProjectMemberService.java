@@ -1,5 +1,6 @@
 package com.ssafy.secome.project.application;
 
+import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
@@ -21,6 +22,7 @@ public class ProjectMemberService {
 
     private final ProjectMemberRepository projectMemberRepository;
     private final MemberQueryService memberQueryService;
+    private final ChatRoomProvisioningService chatRoomProvisioningService;
 
     // 리더가 새 멤버들을 추가한다. 리더 권한 → 대상 회원 존재 → 중복 → 정원 순으로 검증.
     // 한 트랜잭션이라 하나라도 실패하면 전체가 거부된다 — 건건이 요청하면 정원 검사가 요청 사이에 끼어들 수 있다
@@ -46,7 +48,12 @@ public class ProjectMemberService {
         }
 
         return newMemberIds.stream()
-                .map(memberId -> projectMemberRepository.save(ProjectMember.member(command.projectId(), memberId)))
+                .map(memberId -> {
+                    ProjectMember added = projectMemberRepository.save(
+                            ProjectMember.member(command.projectId(), memberId));
+                    chatRoomProvisioningService.addMember(command.projectId(), added.getMemberId());
+                    return added;
+                })
                 .toList();
     }
 
@@ -67,6 +74,7 @@ public class ProjectMemberService {
         }
 
         projectMemberRepository.delete(target);
+        chatRoomProvisioningService.removeMember(command.projectId(), command.targetMemberId());
     }
 
     // 요청자가 이 프로젝트의 리더인지 확인 (같은 패키지의 다른 서비스에서도 재사용)
