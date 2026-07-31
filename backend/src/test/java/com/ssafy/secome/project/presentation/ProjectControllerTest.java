@@ -14,13 +14,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
+import com.ssafy.secome.project.application.DuplicateProjectMemberException;
+import com.ssafy.secome.project.application.InvalidInviteCodeException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectInviteCodeService;
+import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
@@ -29,6 +33,7 @@ import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
 import java.util.List;
@@ -395,6 +400,72 @@ class ProjectControllerTest {
         mockMvc.perform(post("/projects/999/invite-code"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 201 과 합류한 멤버 정보를 반환한다")
+    void 합류_201() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any())).thenReturn(ProjectMember.member(1L, 20L));
+        when(memberQueryService.getMember(20L))
+                .thenReturn(new MemberResult(20L, "join@test.com", "합류자", null, Instant.now()));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectId").value(1))
+                .andExpect(jsonPath("$.memberId").value(20))
+                .andExpect(jsonPath("$.name").value("합류자"))
+                .andExpect(jsonPath("$.role").value("MEMBER"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 유효하지 않은 초대 코드면 404 PROJECT_008")
+    void 합류_무효_코드_404() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new InvalidInviteCodeException("ZZ999999"));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"ZZ999999\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_008"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 이미 멤버면 409 PROJECT_002")
+    void 합류_이미_멤버_409() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new DuplicateProjectMemberException(20L));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_002"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 정원이 다 찼으면 409 PROJECT_003")
+    void 합류_정원_초과_409() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new ProjectMemberLimitExceededException(1L));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_003"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 초대 코드가 비어 있으면 400 COMMON_001")
+    void 합류_코드_누락_400() throws Exception {
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
     }
 
     @Test

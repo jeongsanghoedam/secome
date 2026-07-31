@@ -134,6 +134,17 @@ public class ProjectController {
         return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
     }
 
+    // 초대 코드로 합류 (인증 회원 누구나). 정적 경로라 /{projectId} 패턴보다 먼저 매칭된다
+    @PostMapping("/join")
+    public ResponseEntity<ProjectMemberResponse> joinProject(
+            @AuthenticationPrincipal Long requesterId,
+            @Valid @RequestBody JoinProjectRequest request
+    ) {
+        ProjectMember joined = projectInviteCodeService.joinByInviteCode(request.toCommand(requesterId));
+        MemberResult profile = memberQueryService.getMember(joined.getMemberId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(joined, profile));
+    }
+
     // 프로젝트 삭제 (리더만 가능). project_member까지만 지움, meeting/document는 범위 밖
     @DeleteMapping("/{projectId}")
     public ResponseEntity<Void> deleteProject(
