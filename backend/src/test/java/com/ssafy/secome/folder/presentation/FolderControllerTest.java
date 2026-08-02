@@ -156,6 +156,34 @@ class FolderControllerTest {
     }
 
     @Test
+    @DisplayName("경로 구분자가 든 이름으로는 만들 수 없다 — 400 COMMON_001, 서비스까지 가지 않는다")
+    void 생성_슬래시_400() throws Exception {
+        mockMvc.perform(post("/projects/1/folders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"기획/문서"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(folderService, never()).createFolder(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("예약 이름(CON)으로는 만들 수 없다 — 400 COMMON_001")
+    void 생성_예약어_400() throws Exception {
+        mockMvc.perform(post("/projects/1/folders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"CON"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(folderService, never()).createFolder(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("PATCH 정상이면 200 과 옮겨진 폴더를 반환한다")
     void 이동_200() throws Exception {
         UUID parentId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000000");
