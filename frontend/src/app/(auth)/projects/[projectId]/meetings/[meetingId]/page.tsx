@@ -3,7 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
-import { Button, toast } from '@/components/common';
+import { Button, Loader, toast } from '@/components/common';
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 import { useMeetingChat } from '@/hooks/useMeetingChat';
 import { useMeetings } from '@/hooks/useMeetings';
@@ -90,6 +90,18 @@ export default function MeetingRoomPage() {
           <Button variant="outline" onClick={() => router.back()}>
             돌아가기
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // 토큰 발급 + WebSocket 연결이 끝나기 전에는 빈 스테이지 대신 연결 중임을 보여준다
+  if (!connected) {
+    return (
+      <div className="bg-stage-tile absolute inset-0 flex items-center justify-center">
+        <div className="text-stage-on-dark flex flex-col items-center gap-3">
+          <Loader className="text-stage-on-dark" />
+          <span className="text-sm font-medium">회의에 연결하는 중...</span>
         </div>
       </div>
     );

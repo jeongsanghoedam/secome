@@ -34,10 +34,12 @@ export default function OnboardingCard() {
           >
             프로젝트 참가하기
           </Button>
+          {/* variant 가 배경·글자색을 책임진다. 예전엔 text-white 덮어쓰기로 연회색 위 흰 글자
+              — 사실상 안 보이는 버튼이었다 */}
           <Button
             variant="secondary"
             onClick={() => setMode('create')}
-            className="bg-btn-secondary hover:bg-btn-secondary/90 w-full border-none py-3 text-sm font-medium text-white"
+            className="w-full py-3 text-sm font-medium"
           >
             새 프로젝트 생성하기
           </Button>

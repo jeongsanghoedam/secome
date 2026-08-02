@@ -4,6 +4,7 @@ import { Clock } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { Loader } from '@/components/common';
 import { useCanJoin } from '@/hooks/useCanJoin';
 import { useConnectedMembers } from '@/hooks/useConnectedMembers';
 import { useMeetingDetail } from '@/hooks/useMeetings';
@@ -17,7 +18,7 @@ export default function MeetingEntryPage() {
   const router = useRouter();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
 
-  const { data: meeting } = useMeetingDetail(meetingId);
+  const { data: meeting, isLoading: meetingLoading } = useMeetingDetail(meetingId);
   const { data: connectedData } = useConnectedMembers(meetingId);
   const connectedMembers = connectedData?.connectedMembers ?? [];
 
@@ -26,26 +27,40 @@ export default function MeetingEntryPage() {
   const { data: sessionsData } = useMeetingSessions(meetingId);
   const startAt = meeting?.startAt ?? sessionsData?.startAt;
   const { canJoin, minutesLeft } = useCanJoin(startAt);
-  
+
   const [activeTab, setActiveTab] = useState<'SESSION' | 'REFERENCES'>('SESSION');
 
   const handleJoin = () => {
     router.push(`/projects/${projectId}/meetings/${meetingId}`);
   };
 
+  // 상세가 오기 전에는 로딩을 로딩으로 보여준다 — '회의 준비' 같은 대체 제목으로
+  // 채워 두면 데이터가 소리 없이 갈아끼워지면서 화면이 굳은 것처럼 보인다
+  if (meetingLoading) {
+    return (
+      <div className="bg-bg-tertiary flex min-h-full items-center justify-center p-6">
+        <Loader label="회의 정보를 불러오는 중" />
+      </div>
+    );
+  }
+
   return (
-    <div className="bg-bg-tertiary min-h-full p-6 flex justify-center items-start lg:items-center">
-      <div className="bg-bg-primary shadow-card border border-border rounded-xl w-full max-w-5xl flex flex-col">
+    <div className="bg-bg-tertiary flex min-h-full items-start justify-center p-6 lg:items-center">
+      <div className="bg-bg-primary shadow-card border-border flex w-full max-w-5xl flex-col rounded-xl border">
         {/* 상단 제목 */}
-        <div className="p-6 border-b border-border bg-bg-secondary/30 rounded-t-xl">
+        <div className="border-border bg-bg-secondary/30 rounded-t-xl border-b p-6">
           <div className="flex items-center gap-4">
-            <h1 className="text-text-primary text-2xl font-bold">{meeting?.title ?? '회의 준비'}</h1>
+            <h1 className="text-text-primary text-2xl font-bold">
+              {meeting?.title ?? '회의 준비'}
+            </h1>
             {meeting?.status === 'CANCELED' && (
-              <span className="bg-error/10 text-error rounded-full px-2.5 py-1 text-xs font-medium">취소됨</span>
+              <span className="bg-error/10 text-error rounded-full px-2.5 py-1 text-xs font-medium">
+                취소됨
+              </span>
             )}
           </div>
-          
-          <div className="flex items-center justify-between mt-2">
+
+          <div className="mt-2 flex items-center justify-between">
             {startAt && (
               <p className="text-text-secondary text-sm">
                 시작:{' '}
@@ -58,7 +73,7 @@ export default function MeetingEntryPage() {
                 })}
               </p>
             )}
-            
+
             {!canJoin && minutesLeft > 5 && meeting?.status !== 'CANCELED' && (
               <div className="bg-warning/10 text-warning rounded-lg px-3 py-1.5 text-xs font-medium">
                 <Clock size={12} className="mr-1 mb-0.5 inline" />
@@ -68,33 +83,36 @@ export default function MeetingEntryPage() {
           </div>
         </div>
 
-        <div className="flex flex-col lg:flex-row min-h-[450px]">
+        <div className="flex min-h-[450px] flex-col lg:flex-row">
           {/* ── 좌측: 참가자 ── */}
-          <div className="flex flex-col lg:w-72 lg:shrink-0 border-b lg:border-b-0 lg:border-r border-border bg-bg-secondary/10">
-            <div className="p-6 flex-1 h-[400px]">
-              <ParticipantsPanel participants={meeting?.participants ?? []} connectedMembers={connectedMembers} />
+          <div className="border-border bg-bg-secondary/10 flex flex-col border-b lg:w-72 lg:shrink-0 lg:border-r lg:border-b-0">
+            <div className="h-[400px] flex-1 p-6">
+              <ParticipantsPanel
+                participants={meeting?.participants ?? []}
+                connectedMembers={connectedMembers}
+              />
             </div>
           </div>
 
           {/* ── 우측: 회의 준비 ── */}
-          <div className="flex-1 flex flex-col bg-bg-primary relative">
-            <div className="flex justify-between items-center border-b border-border px-6 pt-4">
+          <div className="bg-bg-primary relative flex flex-1 flex-col">
+            <div className="border-border flex items-center justify-between border-b px-6 pt-4">
               <div className="flex">
                 <button
-                  className={`pb-3 px-2 text-sm font-medium border-b-2 transition-colors ${
+                  className={`border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
                     activeTab === 'SESSION'
                       ? 'border-text-primary text-text-primary'
-                      : 'border-transparent text-text-muted hover:text-text-secondary'
+                      : 'text-text-muted hover:text-text-secondary border-transparent'
                   }`}
                   onClick={() => setActiveTab('SESSION')}
                 >
                   세션 설계
                 </button>
                 <button
-                  className={`pb-3 px-2 ml-4 text-sm font-medium border-b-2 transition-colors ${
+                  className={`ml-4 border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
                     activeTab === 'REFERENCES'
                       ? 'border-text-primary text-text-primary'
-                      : 'border-transparent text-text-muted hover:text-text-secondary'
+                      : 'text-text-muted hover:text-text-secondary border-transparent'
                   }`}
                   onClick={() => setActiveTab('REFERENCES')}
                 >
@@ -103,12 +121,12 @@ export default function MeetingEntryPage() {
               </div>
               <div id="session-action-portal" className="pb-3"></div>
             </div>
-            
-            <div className="flex-1 p-6 flex flex-col overflow-y-auto">
+
+            <div className="flex flex-1 flex-col overflow-y-auto p-6">
               {activeTab === 'SESSION' ? (
                 <SessionPlanPanel meetingId={meetingId} />
               ) : (
-                <div className="flex-1 flex items-center justify-center text-text-muted text-sm border-2 border-dashed border-border rounded-lg">
+                <div className="text-text-muted border-border flex flex-1 items-center justify-center rounded-lg border-2 border-dashed text-sm">
                   참고 문서 기능은 준비 중입니다.
                 </div>
               )}
@@ -121,7 +139,7 @@ export default function MeetingEntryPage() {
           canJoin={canJoin}
           participants={meeting?.participants ?? []}
           meetingStatus={meeting?.status}
-          onJoin={handleJoin} 
+          onJoin={handleJoin}
         />
       </div>
     </div>

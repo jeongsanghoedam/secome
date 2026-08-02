@@ -129,7 +129,7 @@ function DialogLayer({ entry }: { entry: DialogEntry }) {
       onClick={(e) => {
         if (e.target === dialogRef.current) requestClose();
       }}
-      className={`open:animate-in open:fade-in-0 open:zoom-in-95 fixed top-[50%] left-[50%] z-(--z-modal) w-full max-w-lg translate-x-[-50%] translate-y-[-50%] rounded-(--radius-lg) bg-(--color-bg-primary) p-0 text-(--color-text-primary) shadow-(--shadow-modal) duration-200 backdrop:bg-black/40 ${entry.options.className || ''}`}
+      className={`open:animate-in open:fade-in-0 open:zoom-in-95 fixed top-[50%] left-[50%] z-(--z-modal) w-full max-w-lg translate-x-[-50%] translate-y-[-50%] rounded-(--radius-lg) bg-(--color-bg-primary) p-0 text-(--color-text-primary) shadow-(--shadow-modal) duration-200 backdrop:bg-(--color-scrim) ${entry.options.className || ''}`}
       style={{ margin: 0 }}
     >
       <div className="relative flex max-h-[85vh] flex-col overflow-y-auto">

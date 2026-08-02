@@ -42,7 +42,7 @@ export default function SidebarHeader() {
         className="hover:bg-bg-hover flex w-full items-center justify-between rounded-md px-2 py-1 transition-colors"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F4E1A1]">
+          <div className="bg-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
             <span className="text-xl leading-none">🦊</span>
           </div>
           <span className="text-text-primary w-32 truncate text-left text-base font-bold">
