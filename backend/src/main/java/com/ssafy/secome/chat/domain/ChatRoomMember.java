@@ -41,6 +41,13 @@ public class ChatRoomMember {
     @Column(name = "joined_at", nullable = false, updatable = false)
     private Instant joinedAt;
 
+    /**
+     * 내 읽음 위치(마지막으로 읽은 메시지 id). 메시지 없는 방에 합류하면 NULL.
+     * setter 없음 — 갱신은 리포지토리의 단조 증가 조건부 UPDATE 로만 한다.
+     */
+    @Column(name = "last_read_message_id")
+    private Long lastReadMessageId;
+
     private ChatRoomMember(Long chatRoomId, Long memberId) {
         this.chatRoomId = chatRoomId;
         this.memberId = memberId;
