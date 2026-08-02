@@ -54,6 +54,22 @@ public class FolderService {
     }
 
     /**
+     * 폴더 이름을 바꾼다. 위치는 건드리지 않으므로 사이클 검사가 필요 없다.
+     * 이동과 같은 기준으로 프로젝트 멤버면 누구나 바꿀 수 있다 — 폴더에는 작성자가 없다.
+     */
+    @Transactional
+    public FolderResult renameFolder(UUID id, Long memberId, FolderRenameCommand command) {
+        Folder folder = folderRepository.findById(id)
+                .orElseThrow(() -> new FolderNotFoundException(id));
+
+        validateProjectMember(folder.getProjectId(), memberId);
+
+        folder.rename(command.name());
+
+        return FolderResult.from(folder);
+    }
+
+    /**
      * 자기 자신이나 자기 하위로 옮기면 트리에서 떨어져 나간 고리가 생기고, 트리 조립이 무한 재귀에 빠진다.
      * 새 부모에서 위로 거슬러 올라가다 자기 자신을 만나면 하위였다는 뜻이다.
      *

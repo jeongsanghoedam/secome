@@ -131,4 +131,30 @@ public class FolderController {
         FolderResult folder = folderService.moveFolder(folderId, memberId, request.toCommand());
         return ResponseEntity.ok(FolderResponse.from(folder));
     }
+
+    @Operation(
+            summary = "폴더 이름 변경",
+            description = "폴더 이름을 바꿉니다. 위치(상위 폴더)는 바뀌지 않습니다 — 이동은 별도 API 입니다. "
+                    + "같은 부모 아래 같은 이름을 허용합니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "폴더 이름 변경 성공",
+                    content = @Content(schema = @Schema(implementation = FolderResponse.class))
+            ),
+            @ApiResponse(responseCode = "400", description = "COMMON_001: name 누락 또는 이름 규칙 위반"),
+            @ApiResponse(responseCode = "403", description = "FOLDER_002: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "FOLDER_001: 존재하지 않는 폴더")
+    })
+    @PatchMapping("/folders/{folderId}")
+    public ResponseEntity<FolderResponse> renameFolder(
+            @Parameter(description = "이름을 바꿀 폴더 ID", required = true)
+            @PathVariable("folderId") UUID folderId,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody FolderRenameRequest request
+    ) {
+        FolderResult folder = folderService.renameFolder(folderId, memberId, request.toCommand());
+        return ResponseEntity.ok(FolderResponse.from(folder));
+    }
 }

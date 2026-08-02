@@ -63,4 +63,14 @@ public class Folder {
     public void moveTo(UUID parentId) {
         this.parentId = parentId;
     }
+
+    /**
+     * setter 아님 — 이름만 바꾼다. 위치는 그대로다.
+     *
+     * <p>같은 부모 아래 같은 이름을 막지 않는다. 명세에 제약이 없고 파일 탐색기도 보통 막지 않는다.
+     * 형식 검증({@link FolderName})은 요청 DTO 에서 걸러 여기까지 오지 않는다.
+     */
+    public void rename(String name) {
+        this.name = name;
+    }
 }

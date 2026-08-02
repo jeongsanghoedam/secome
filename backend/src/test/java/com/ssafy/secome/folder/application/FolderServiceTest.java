@@ -314,6 +314,45 @@ class FolderServiceTest {
     }
 
     @Test
+    @DisplayName("이름을 바꾸면 name 만 바뀌고 위치는 그대로다")
+    void 이름_변경_성공() {
+        Folder folder = Folder.create(PROJECT_ID, PARENT_ID, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+
+        FolderResult renamed = folderService.renameFolder(
+                FOLDER_ID, MEMBER_ID, new FolderRenameCommand("기획 (2차)"));
+
+        assertThat(renamed.name()).isEqualTo("기획 (2차)");
+        assertThat(renamed.parentId()).isEqualTo(PARENT_ID);
+        assertThat(folder.getName()).isEqualTo("기획 (2차)");
+    }
+
+    @Test
+    @DisplayName("없는 폴더는 이름을 바꿀 수 없다")
+    void 이름_변경_폴더_없음() {
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> folderService.renameFolder(
+                FOLDER_ID, MEMBER_ID, new FolderRenameCommand("기획 (2차)")))
+                .isInstanceOf(FolderNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("폴더가 속한 프로젝트의 멤버가 아니면 이름을 바꿀 수 없다")
+    void 이름_변경_멤버_아님() {
+        Folder folder = Folder.create(PROJECT_ID, null, "기획");
+        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> folderService.renameFolder(
+                FOLDER_ID, 99L, new FolderRenameCommand("기획 (2차)")))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        assertThat(folder.getName()).isEqualTo("기획");
+    }
+
+    @Test
     @DisplayName("멤버가 아니면 검색할 수 없다")
     void 검색_멤버_아님() {
         given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
