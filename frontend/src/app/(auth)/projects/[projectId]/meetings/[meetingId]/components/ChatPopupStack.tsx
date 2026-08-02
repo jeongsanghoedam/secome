@@ -22,11 +22,11 @@ function ChatPopup({ entry, senderName }: { entry: ChatEntry; senderName: string
     <button
       onClick={() => setOpen(true)}
       title="메시지 열기"
-      className="bg-bg-primary shadow-dropdown animate-fade-slide pointer-events-auto w-full rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors hover:bg-bg-hover"
+      className="bg-bg-primary shadow-dropdown animate-fade-slide hover:bg-bg-hover pointer-events-auto w-full rounded-[var(--radius-md)] px-3 py-2 text-left transition-colors"
     >
-      <span className="text-text-primary block text-[12px] font-semibold">{senderName}</span>
+      <span className="text-text-primary block text-xs font-semibold">{senderName}</span>
       {/* 긴 메시지는 두 줄에서 자른다 — 전문은 패널에서 본다 */}
-      <span className="text-text-secondary line-clamp-2 block text-[12px] break-words">
+      <span className="text-text-secondary line-clamp-2 block text-xs break-words">
         {entry.body}
       </span>
     </button>

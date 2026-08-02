@@ -43,12 +43,25 @@
 
 ## Typography
 
-- **Body**: 14px / 400 / `--color-text-primary` / line-height 1.6
-- **H1**: 24px / 700 / `--color-text-primary`
-- **H2**: 18px / 600 / `--color-text-primary`
-- **H3**: 15px / 600 / `--color-text-primary`
-- **Caption**: 12px / 400 / `--color-text-secondary`
-- **Code**: 13px / `--font-mono` (Fira Code / JetBrains Mono)
+각 단계는 반드시 아래 유틸리티 클래스로 쓴다. `text-[12px]` 같은 **임의 px 값 금지** —
+스케일을 우회해 화면마다 크기가 미묘하게 어긋나고, px 고정이라 브라우저 폰트 확대 설정도 무시한다.
+(rem 기반 유틸은 사용자 설정을 따라 커진다)
+
+| 단계 | 크기 / 굵기 | 유틸리티 | 쓰임새 |
+|---|---|---|---|
+| **H1** | 24px / 700 | `text-2xl` | 페이지 제목 |
+| **H2** | 18px / 600 | `text-lg` | 섹션 제목 |
+| **H3** | 15px / 600 | `text-h3` (커스텀 토큰) | 패널·다이얼로그 제목 |
+| **Body** | 14px / 400 | `text-sm` | 본문, 메뉴·리스트 항목, 입력창 |
+| **Caption** | 12px / 400 | `text-xs` | 도움말, 타임스탬프, 배지, 메타 정보 |
+| **Code** | 13px | `--font-mono` (Fira Code / JetBrains Mono) | 코드 블록 전용 |
+
+- **하한 12px.** 10·11px 은 어떤 용도로도 쓰지 않는다 — 가독성 민원의 근원이었다.
+- **사이드바도 본문과 같은 스케일을 쓴다.** 내비게이션 라벨·사용자 이름은 Body(`text-sm`),
+  그룹 제목·이메일·메타는 Caption(`text-xs`). 보조 영역이라고 한 단계 줄이지 않는다 —
+  위계는 크기 대신 색(`text-secondary`/`muted`)·대문자·자간으로 만든다.
+- Caption 을 더 줄이고 싶다는 충동은 대개 밀도 문제다. 크기가 아니라 여백(spacing)으로 푼다.
+- 예외는 문서 에디터의 A4 지면 제목(40px) 하나뿐이다 — 인쇄물 조판이라 UI 스케일 밖이다.
 - Font: `Pretendard Variable` — `--font-sans`. 한글·영문을 한 벌로 커버하는 게 선정 이유다.
   `pretendard` npm 패키지를 self-host 하며, dynamic subset(92 청크)이라 필요한 unicode-range만 내려받는다.
   코드 블록만 `--font-mono` 예외이고, 그 밖의 모든 텍스트는 `--font-sans` 를 쓴다.
@@ -71,7 +84,7 @@ Base 4px. 쓰는 단위: 4·8·12·16·20·24·32px (`--spacing-1` ~ `--spacing-
 ## Rules
 
 1. **다크 모드 없음.** 라이트 전용 테마. `dark:` prefix 쓰지 않는다.
-2. **하드코딩 금지.** 색상·간격 등 임의 값 대신 반드시 위 token을 사용한다.
+2. **하드코딩 금지.** 색상·간격·글자 크기 등 임의 값 대신 반드시 위 token·유틸리티를 사용한다.
 3. **Tailwind 유틸리티 우선.** 컴포넌트 단위 인라인 스타일 금지.
 4. **플랫(Flat) & 미니멀 디자인 (Notion 스타일).** shadcn/ui 스타일의 짙은 테두리와 강한 그림자를 지양한다. 선은 최소화하고 배경색(`bg-secondary` 등)으로 구역을 나눈다. Alert(Callout), Badge(Tag) 등은 테두리 없이 부드러운 배경색을 사용한다.
 5. **버튼 및 강조색 통일.** 버튼은 `globals.css`에 정의된 버튼 전용 변수(`--color-btn-...`)를 Tailwind 클래스 형태로 변환하여 사용한다. (예: `--color-btn-primary`는 `bg-btn-primary` 또는 `text-btn-primary` 형태로 사용)

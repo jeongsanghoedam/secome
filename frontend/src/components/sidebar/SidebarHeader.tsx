@@ -45,7 +45,7 @@ export default function SidebarHeader() {
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F4E1A1]">
             <span className="text-xl leading-none">🦊</span>
           </div>
-          <span className="text-text-primary w-32 truncate text-left text-[15px] font-bold">
+          <span className="text-text-primary w-32 truncate text-left text-base font-bold">
             {currentProject ? currentProject.projectName : 'SeCoMe'}
           </span>
         </div>
@@ -64,7 +64,7 @@ export default function SidebarHeader() {
                   {projectDetail?.projectName || currentProject.projectName}
                 </span>
                 {projectDetail && (
-                  <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
+                  <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-xs">
                     {plMember && (
                       <span className="truncate">
                         PL: {plMember.name || plMember.email || '이름 없음'}
