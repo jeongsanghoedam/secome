@@ -65,6 +65,64 @@ class ChatRoomQueryServiceTest {
     }
 
     @Test
+    @DisplayName("메시지 없는 방은 unreadCount 0, lastReadMessageId null — 아직 그을 구분선이 없다")
+    void 빈_방_카운트_0() {
+        List<ChatRoomResult> rooms = chatRoomQueryService.myChatRooms(memberId);
+
+        assertThat(rooms).singleElement().satisfies(room -> {
+            assertThat(room.unreadCount()).isZero();
+            assertThat(room.lastReadMessageId()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("안 읽은 수는 남이 보낸 것만 센다 — 내가 보낸 메시지는 다른 기기에서도 배지에 안 잡힌다")
+    void 내_메시지_미카운트() {
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "남의 말 1"));
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "남의 말 2"));
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, memberId, "내 말"));
+
+        List<ChatRoomResult> rooms = chatRoomQueryService.myChatRooms(memberId);
+
+        assertThat(rooms).singleElement()
+                .extracting(ChatRoomResult::unreadCount)
+                .isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("읽음 처리하면 unreadCount 가 줄고 lastReadMessageId 가 구분선 위치로 내려온다")
+    void 읽으면_감소() {
+        Long first = chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "읽을 것")).getId();
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "안 읽을 것"));
+
+        chatRoomMemberRepository.advanceLastReadMessageId(chatRoomId, memberId, first);
+
+        List<ChatRoomResult> rooms = chatRoomQueryService.myChatRooms(memberId);
+        assertThat(rooms).singleElement().satisfies(room -> {
+            assertThat(room.unreadCount()).isEqualTo(1L);
+            assertThat(room.lastReadMessageId()).isEqualTo(first);
+        });
+    }
+
+    @Test
+    @DisplayName("합류 이전 대화는 안 읽은 수에 잡히지 않는다 — 합류 후 수신분만 센다")
+    void 합류_이전_미카운트() {
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "합류 전 대화"));
+        Long joinAt = chatMessageRepository.findMaxIdByChatRoomId(chatRoomId);
+        Long lateComerId = memberRepository.save(
+                Member.register("google", "q-3", "q3@test.com", "늦은합류", null)).getId();
+        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoomId, lateComerId, joinAt));
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaverId, "합류 후 수신"));
+
+        List<ChatRoomResult> rooms = chatRoomQueryService.myChatRooms(lateComerId);
+
+        assertThat(rooms).singleElement().satisfies(room -> {
+            assertThat(room.unreadCount()).isEqualTo(1L);
+            assertThat(room.lastReadMessageId()).isEqualTo(joinAt);
+        });
+    }
+
+    @Test
     @DisplayName("커서가 없으면 최신 size 개를 최신순으로 준다")
     void 최근_메시지() {
         List<Long> ids = 메시지_저장(5);

@@ -42,14 +42,16 @@ class ChatRoomControllerTest {
     private MarkChatRoomReadService markChatRoomReadService;
 
     @Test
-    @DisplayName("방 목록은 200 과 방 배열을 반환한다")
+    @DisplayName("방 목록은 200 과 방 배열을 반환한다 — 배지용 unreadCount 와 구분선용 lastReadMessageId 포함")
     void 방_목록() throws Exception {
-        when(chatRoomQueryService.myChatRooms(any())).thenReturn(List.of(new ChatRoomResult(3L, 7L)));
+        when(chatRoomQueryService.myChatRooms(any())).thenReturn(List.of(new ChatRoomResult(3L, 7L, 2L, 5L)));
 
         mockMvc.perform(get("/chatrooms"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].chatRoomId").value(3))
-                .andExpect(jsonPath("$[0].projectId").value(7));
+                .andExpect(jsonPath("$[0].projectId").value(7))
+                .andExpect(jsonPath("$[0].unreadCount").value(2))
+                .andExpect(jsonPath("$[0].lastReadMessageId").value(5));
     }
 
     @Test
