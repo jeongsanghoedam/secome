@@ -52,7 +52,7 @@ class ChatRoomQueryServiceTest {
                 Member.register("google", "q-1", "q1@test.com", "재은", "http://img/1.png")).getId();
         leaverId = memberRepository.save(
                 Member.register("google", "q-2", "q2@test.com", "나간사람", null)).getId();
-        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoomId, memberId));
+        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoomId, memberId, null));
     }
 
     @Test

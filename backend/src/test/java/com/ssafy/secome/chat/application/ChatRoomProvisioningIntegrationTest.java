@@ -2,7 +2,10 @@ package com.ssafy.secome.chat.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ssafy.secome.chat.domain.ChatMessage;
+import com.ssafy.secome.chat.domain.ChatMessageRepository;
 import com.ssafy.secome.chat.domain.ChatRoom;
+import com.ssafy.secome.chat.domain.ChatRoomMember;
 import com.ssafy.secome.chat.domain.ChatRoomMemberRepository;
 import com.ssafy.secome.chat.domain.ChatRoomRepository;
 import com.ssafy.secome.member.domain.Member;
@@ -43,6 +46,9 @@ class ChatRoomProvisioningIntegrationTest {
 
     @Autowired
     private ChatRoomMemberRepository chatRoomMemberRepository;
+
+    @Autowired
+    private ChatMessageRepository chatMessageRepository;
 
     @Autowired
     private MemberRepository memberRepository;
@@ -108,6 +114,38 @@ class ChatRoomProvisioningIntegrationTest {
         chatRoomProvisioningService.removeMember(projectId, newMemberId);
 
         assertThat(chatRoomMemberRepository.existsByChatRoomIdAndMemberId(chatRoomIdOf(projectId), leaderId)).isTrue();
+    }
+
+    @Test
+    @DisplayName("메시지 있는 방에 합류하면 그 시점 마지막 메시지에서 읽음이 시작된다 — 합류 이전 대화는 안 읽은 수에 안 잡힌다")
+    void 합류_읽음_시작_위치() {
+        Long projectId = 프로젝트_생성();
+        Long chatRoomId = chatRoomIdOf(projectId);
+        chatMessageRepository.save(ChatMessage.send(chatRoomId, leaderId, "첫 마디"));
+        Long lastMessageId = chatMessageRepository.save(ChatMessage.send(chatRoomId, leaderId, "둘째 마디")).getId();
+
+        projectMemberService.addMembers(new AddProjectMemberCommand(projectId, leaderId, List.of(newMemberId)));
+
+        assertThat(memberRowOf(chatRoomId, newMemberId).getLastReadMessageId()).isEqualTo(lastMessageId);
+    }
+
+    @Test
+    @DisplayName("메시지 없는 방에 합류하면 읽음 위치가 NULL 이다 — 프로젝트 생성 직후의 리더도 같다")
+    void 빈_방_합류_읽음_위치_없음() {
+        Long projectId = 프로젝트_생성();
+        Long chatRoomId = chatRoomIdOf(projectId);
+
+        projectMemberService.addMembers(new AddProjectMemberCommand(projectId, leaderId, List.of(newMemberId)));
+
+        assertThat(memberRowOf(chatRoomId, leaderId).getLastReadMessageId()).isNull();
+        assertThat(memberRowOf(chatRoomId, newMemberId).getLastReadMessageId()).isNull();
+    }
+
+    private ChatRoomMember memberRowOf(Long chatRoomId, Long memberId) {
+        return chatRoomMemberRepository.findByMemberId(memberId).stream()
+                .filter(row -> row.getChatRoomId().equals(chatRoomId))
+                .findFirst()
+                .orElseThrow();
     }
 
     private Long 프로젝트_생성() {

@@ -48,19 +48,24 @@ public class ChatRoomMember {
     @Column(name = "last_read_message_id")
     private Long lastReadMessageId;
 
-    private ChatRoomMember(Long chatRoomId, Long memberId) {
+    private ChatRoomMember(Long chatRoomId, Long memberId, Long lastReadMessageId) {
         this.chatRoomId = chatRoomId;
         this.memberId = memberId;
+        this.lastReadMessageId = lastReadMessageId;
     }
 
-    public static ChatRoomMember join(Long chatRoomId, Long memberId) {
+    /**
+     * @param lastReadMessageId 시작 읽음 위치 — 합류 시점의 방 MAX(id). 합류 이전 대화는
+     *                          "내 안 읽은 것"이 아니다. 메시지 없는 방이면 null.
+     */
+    public static ChatRoomMember join(Long chatRoomId, Long memberId, Long lastReadMessageId) {
         if (chatRoomId == null) {
             throw new IllegalArgumentException("채팅방 ID는 필수입니다.");
         }
         if (memberId == null) {
             throw new IllegalArgumentException("회원 ID는 필수입니다.");
         }
-        return new ChatRoomMember(chatRoomId, memberId);
+        return new ChatRoomMember(chatRoomId, memberId, lastReadMessageId);
     }
 
     @PrePersist

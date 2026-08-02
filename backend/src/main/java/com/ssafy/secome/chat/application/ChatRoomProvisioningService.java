@@ -1,5 +1,6 @@
 package com.ssafy.secome.chat.application;
 
+import com.ssafy.secome.chat.domain.ChatMessageRepository;
 import com.ssafy.secome.chat.domain.ChatRoom;
 import com.ssafy.secome.chat.domain.ChatRoomMember;
 import com.ssafy.secome.chat.domain.ChatRoomMemberRepository;
@@ -24,12 +25,14 @@ public class ChatRoomProvisioningService {
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Transactional
     public void createFor(Long projectId, Long leaderId) {
         ChatRoom chatRoom = chatRoomRepository.save(ChatRoom.createFor(projectId));
-        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoom.getId(), leaderId));
+        chatRoomMemberRepository.save(
+                ChatRoomMember.join(chatRoom.getId(), leaderId, startReadPositionOf(chatRoom.getId())));
     }
 
     @Transactional
@@ -38,7 +41,7 @@ public class ChatRoomProvisioningService {
         if (chatRoomMemberRepository.existsByChatRoomIdAndMemberId(chatRoomId, memberId)) {
             return;
         }
-        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoomId, memberId));
+        chatRoomMemberRepository.save(ChatRoomMember.join(chatRoomId, memberId, startReadPositionOf(chatRoomId)));
     }
 
     /** 빼먹으면 나간 사람이 계속 채팅을 본다. 이미 없으면 조용히 지나간다. */
@@ -61,6 +64,12 @@ public class ChatRoomProvisioningService {
                 webSocketSessionRegistry.closeAll(memberId);
             }
         });
+    }
+
+    // 합류 이전 대화는 "내 안 읽은 것"이 아니다 — 방의 현재 마지막 메시지에서 시작한다.
+    // null(빈 방)로 시작하면 대화 많은 방에 합류하는 순간 전체 메시지 수만큼 배지가 뜬다.
+    private Long startReadPositionOf(Long chatRoomId) {
+        return chatMessageRepository.findMaxIdByChatRoomId(chatRoomId);
     }
 
     // 프로젝트에는 기본 방이 반드시 하나 있다(생성 시 만들고, 기존 프로젝트는 마이그레이션에서 백필).
