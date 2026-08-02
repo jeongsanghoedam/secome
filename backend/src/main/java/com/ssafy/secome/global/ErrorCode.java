@@ -63,7 +63,10 @@ public enum ErrorCode {
 
     // STOMP 경로에서는 이 코드들이 JSON 으로 나가지 않는다 — 프레임 거부로만 나타난다.
     CHAT_001(HttpStatus.NOT_FOUND, "CHAT_001", "채팅방을 찾을 수 없습니다."),
-    CHAT_002(HttpStatus.FORBIDDEN, "CHAT_002", "해당 채팅방의 멤버가 아닙니다.");
+    CHAT_002(HttpStatus.FORBIDDEN, "CHAT_002", "해당 채팅방의 멤버가 아닙니다."),
+
+    AI_001(HttpStatus.SERVICE_UNAVAILABLE, "AI_001", "답변을 생성하지 못했습니다. 잠시 후 다시 시도해주세요."),
+    AI_002(HttpStatus.GATEWAY_TIMEOUT, "AI_002", "답을 찾는 데 너무 오래 걸렸습니다. 질문을 더 구체적으로 해주세요.");
 
     private final HttpStatus status;
     private final String code;
