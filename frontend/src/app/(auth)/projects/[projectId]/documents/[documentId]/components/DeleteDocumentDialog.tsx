@@ -12,16 +12,16 @@ import {
 } from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
-export function DeleteDocumentDialog({ document }: { document: DocumentDetail }) {
+export function DeleteDocumentDialog({ doc }: { doc: DocumentDetail }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { projectId } = useParams<{ projectId: string }>();
 
   const { mutate: deleteDocument, isPending: loading } = useMutation({
-    mutationFn: () => api.delete(`/api/documents/${document.id}`),
+    mutationFn: () => api.delete(`/api/documents/${doc.id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
-      queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(document.id) });
+      queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(doc.id) });
       toast.success('문서를 삭제했습니다.');
       dialog.close();
       router.replace(`/projects/${projectId}/documents`);
@@ -37,8 +37,8 @@ export function DeleteDocumentDialog({ document }: { document: DocumentDetail })
       <Dialog.Header>문서 삭제</Dialog.Header>
       <Dialog.Body>
         <p className="text-text-secondary text-sm">
-          <span className="text-text-primary font-medium">&lsquo;{document.title}&rsquo;</span>{' '}
-          문서를 삭제할까요? 삭제한 문서는 되돌릴 수 없습니다.
+          <span className="text-text-primary font-medium">&lsquo;{doc.title}&rsquo;</span> 문서를
+          삭제할까요? 삭제한 문서는 되돌릴 수 없습니다.
         </p>
       </Dialog.Body>
       <Dialog.Footer>

@@ -5,12 +5,7 @@ import { FileX, Pencil, Trash2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Loader, Tooltip } from '@/components/common';
-import {
-  DOCUMENT_CATEGORY_LABELS,
-  folderChain,
-  useDocument,
-  useProjectTree,
-} from '@/hooks/useDocuments';
+import { DOCUMENT_CATEGORY_LABELS, useDocument } from '@/hooks/useDocuments';
 import { useMember } from '@/hooks/useMember';
 
 import { PathBreadcrumb } from '../components/PathBreadcrumb';
@@ -34,9 +29,6 @@ export default function DocumentDetailPage() {
   const { projectId, documentId } = useParams<{ projectId: string; documentId: string }>();
   const { data: doc, isLoading, isError } = useDocument(documentId);
   const { data: author } = useMember(doc?.authorId);
-  const { data: tree = [] } = useProjectTree(projectId);
-
-  const crumbs = doc?.folderId ? (folderChain(tree, doc.folderId) ?? []) : [];
 
   if (isLoading) {
     return (
@@ -53,7 +45,10 @@ export default function DocumentDetailPage() {
         <p className="text-text-secondary text-sm">
           문서를 찾을 수 없습니다. 삭제되었을 수 있습니다.
         </p>
-        <Button variant="outline" onClick={() => router.replace(`/projects/${projectId}/documents`)}>
+        <Button
+          variant="outline"
+          onClick={() => router.replace(`/projects/${projectId}/documents`)}
+        >
           문서 목록으로
         </Button>
       </div>
@@ -67,7 +62,7 @@ export default function DocumentDetailPage() {
         <PathBreadcrumb
           root={{ href: `/projects/${projectId}/documents` }}
           items={[
-            ...crumbs.map((crumb) => ({
+            ...(doc.folderPath ?? []).map((crumb) => ({
               id: crumb.id,
               name: crumb.name,
               type: 'FOLDER' as const,
@@ -81,23 +76,23 @@ export default function DocumentDetailPage() {
       <div className="relative flex-1 overflow-x-hidden overflow-y-auto p-6">
         {/* 작성 페이지와 같은 A4 용지 */}
         <article className="bg-bg-primary border-border relative z-10 mx-auto flex min-h-[1123px] w-[794px] flex-col rounded-none border px-16 py-20 shadow-[0_12px_48px_rgba(0,0,0,0.12)]">
-        <h1 className="text-text-primary mb-4 text-center text-[40px] leading-tight font-bold break-all">
-          {doc.title}
-        </h1>
+          <h1 className="text-text-primary mb-4 text-center text-[40px] leading-tight font-bold break-all">
+            {doc.title}
+          </h1>
 
-        {/* 문서 정보: 카테고리 · 작성자 · 작성/수정 일시 */}
-        <div className="text-text-secondary mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
-          <span className="bg-bg-secondary text-text-primary rounded-full px-2.5 py-0.5">
-            {DOCUMENT_CATEGORY_LABELS[doc.category] ?? doc.category}
-          </span>
-          <span>{author?.name || `작성자 #${doc.authorId}`}</span>
-          <span>작성 {new Date(doc.createdAt).toLocaleString('ko-KR')}</span>
-          {doc.updatedAt !== doc.createdAt && (
-            <span>수정 {new Date(doc.updatedAt).toLocaleString('ko-KR')}</span>
-          )}
-        </div>
+          {/* 문서 정보: 카테고리 · 작성자 · 작성/수정 일시 */}
+          <div className="text-text-secondary mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
+            <span className="bg-bg-secondary text-text-primary rounded-full px-2.5 py-0.5">
+              {DOCUMENT_CATEGORY_LABELS[doc.category] ?? doc.category}
+            </span>
+            <span>{author?.name || `작성자 #${doc.authorId}`}</span>
+            <span>작성 {new Date(doc.createdAt).toLocaleString('ko-KR')}</span>
+            {doc.updatedAt !== doc.createdAt && (
+              <span>수정 {new Date(doc.updatedAt).toLocaleString('ko-KR')}</span>
+            )}
+          </div>
 
-        <hr className="border-border mb-8" />
+          <hr className="border-border mb-8" />
 
           <DocumentViewer content={doc.content} />
         </article>
@@ -120,7 +115,7 @@ export default function DocumentDetailPage() {
         <Tooltip content="문서 삭제" position="left">
           <button
             type="button"
-            onClick={() => dialog.open(<DeleteDocumentDialog document={doc} />)}
+            onClick={() => dialog.open(<DeleteDocumentDialog doc={doc} />)}
             aria-label="문서 삭제"
             className="bg-bg-primary text-error hover:bg-error/10 flex h-12 w-12 items-center justify-center rounded-full shadow-md transition-colors"
           >
