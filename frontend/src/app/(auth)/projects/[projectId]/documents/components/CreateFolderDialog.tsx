@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
-import { DOC_ERROR_MESSAGES, TREE_QUERY_KEY } from '@/hooks/useDocuments';
+import { DOC_ERROR_MESSAGES, FOLDER_SEARCH_QUERY_KEY, TREE_QUERY_KEY } from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
 interface FolderCreateResponse {
@@ -37,7 +37,7 @@ export function CreateFolderDialog({
       }),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
-      queryClient.invalidateQueries({ queryKey: ['project', projectId, 'folders'] });
+      queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
       toast.success(`'${name}' 폴더를 만들었습니다.`);
       onCreated({ id: created.id, name: created.name });
       dialog.close();

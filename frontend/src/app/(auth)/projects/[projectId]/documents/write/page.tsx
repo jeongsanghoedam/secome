@@ -1,44 +1,34 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 
-import { Button, Loader, toast, Tooltip } from '@/components/common';
-import {
-  DOC_ERROR_MESSAGES,
-  DOCUMENT_QUERY_KEY,
-  DocumentCategory,
-  DocumentDetail,
-  TREE_QUERY_KEY,
-  useDocument,
-} from '@/hooks/useDocuments';
-import { api, ApiError } from '@/lib/api';
+import { Button, dialog, Loader, toast, Tooltip } from '@/components/common';
+import { DOCUMENT_TITLE_MAX_LENGTH, DocumentDetail, useDocument } from '@/hooks/useDocuments';
 
 import { documentExtensions } from '../editorExtensions';
 
 import { EditorToolbar } from './components/EditorToolbar';
+import { LeaveWriteDialog } from './components/LeaveWriteDialog';
 import { SaveDocumentDialog } from './components/SaveDocumentDialog';
-
-interface DocumentSaveResponse {
-  id: string;
-}
 
 function WriteEditor({ initial }: { initial?: DocumentDetail }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { projectId } = useParams<{ projectId: string }>();
   const isEdit = !!initial;
 
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [saveOpen, setSaveOpen] = useState(false);
+  // 저장하지 않은 변경이 있는지. 저장이 끝나면 풀린다.
+  const [dirty, setDirty] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const editor = useEditor({
     immediatelyRender: false,
     extensions: documentExtensions,
     content: initial?.content ?? '<p></p>',
+    onUpdate: () => setDirty(true),
     editorProps: {
       attributes: {
         class: 'h-full focus:outline-none',
@@ -46,41 +36,53 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
     },
   });
 
-  const { mutate: saveDocument, isPending: saving } = useMutation({
-    mutationFn: ({ category, folderId }: { category: DocumentCategory; folderId?: string }) => {
-      const body = { category, title: title.trim(), content: editor?.getHTML() ?? '' };
-      return isEdit
-        ? api.put<DocumentSaveResponse>(`/api/projects/${projectId}/documents/${initial.id}`, body)
-        : api.post<DocumentSaveResponse>(`/api/projects/${projectId}/documents`, {
-            ...body,
-            folderId,
-          });
-    },
-    onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
-      if (isEdit) {
-        queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(initial.id) });
-      }
-      toast.success(isEdit ? '문서를 수정했습니다.' : '문서를 저장했습니다.');
-      router.replace(`/projects/${projectId}/documents/${isEdit ? initial.id : saved.id}`);
-    },
-    onError: (error) => {
-      const code = error instanceof ApiError ? (error.code ?? '') : '';
-      toast.error(DOC_ERROR_MESSAGES[code] ?? '문서 저장에 실패했습니다.');
-    },
-  });
+  // 새로고침·탭 닫기·주소창 이동을 막는다. 앱 안에서의 이동은 아래 handleBack 이 맡는다.
+  useEffect(() => {
+    if (!dirty) return;
+
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // 구형 브라우저는 preventDefault 만으로는 확인창을 띄우지 않는다.
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const leaveToList = () => router.push(`/projects/${projectId}/documents`);
+
+  const handleBack = () => {
+    if (!dirty) {
+      leaveToList();
+      return;
+    }
+    dialog.open(<LeaveWriteDialog onLeave={leaveToList} />);
+  };
 
   const handleComplete = () => {
     if (!title.trim()) {
       toast.error('제목을 입력해주세요.');
       return;
     }
-    setSaveOpen(true);
+    if (!editor || editor.isEmpty) {
+      toast.error('내용을 입력해주세요.');
+      return;
+    }
+
+    dialog.open(
+      <SaveDocumentDialog
+        projectId={projectId}
+        initial={initial}
+        title={title.trim()}
+        content={editor.getHTML()}
+        onSaved={() => setDirty(false)}
+      />,
+    );
   };
 
   return (
     <div
-      id="document-scroll-container"
+      ref={scrollRef}
       className="bg-bg-tertiary relative h-screen overflow-x-hidden overflow-y-auto p-6"
     >
       <div className="relative mx-auto max-w-4xl">
@@ -88,7 +90,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
           <Tooltip content="문서 목록으로" position="right">
             <button
               type="button"
-              onClick={() => router.push(`/projects/${projectId}/documents`)}
+              onClick={handleBack}
               className="bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors"
               aria-label="문서 목록으로"
             >
@@ -116,8 +118,12 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
             <input
               type="text"
               placeholder="제목 없는 문서"
+              maxLength={DOCUMENT_TITLE_MAX_LENGTH}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setDirty(true);
+              }}
               className="text-text-primary placeholder:text-text-muted mb-8 w-full cursor-text bg-transparent text-center text-[40px] leading-tight font-bold outline-none"
               onClick={(e) => e.stopPropagation()}
             />
@@ -126,21 +132,10 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
 
           {/* 툴바 영역 (lg 미만: 하단 플로팅, lg 이상: 우측 플로팅) */}
           <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 lg:absolute lg:top-0 lg:bottom-auto lg:left-full lg:ml-6 lg:h-full lg:translate-x-0">
-            <EditorToolbar editor={editor} />
+            <EditorToolbar editor={editor} scrollContainerRef={scrollRef} />
           </div>
         </div>
       </div>
-
-      {saveOpen && (
-        <SaveDocumentDialog
-          projectId={projectId}
-          isEdit={isEdit}
-          initialCategory={initial?.category ?? 'PLANNING'}
-          saving={saving}
-          onSave={(category, folderId) => saveDocument({ category, folderId })}
-          onClose={() => setSaveOpen(false)}
-        />
-      )}
     </div>
   );
 }
