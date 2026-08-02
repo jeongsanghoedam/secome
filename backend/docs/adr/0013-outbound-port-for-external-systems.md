@@ -70,3 +70,5 @@
 - [0001. 도메인 우선 패키지 구조](0001-domain-first-package-structure.md)
 - [0006. 알림 도메인 의존 방식](0006-notification-domain-dependency.md) — `WebPushSender` 가 이
   결정을 따르지 않은 채 남아 있는 자리
+- [0014. 챗봇 연동은 얇게 둔다](0014-thin-project-assistant-integration.md) — 실패 표현이
+  "예외" 쪽으로 갈리는 세 번째 사례(`ProjectAssistant`)
