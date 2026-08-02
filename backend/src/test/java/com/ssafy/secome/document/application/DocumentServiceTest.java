@@ -291,6 +291,88 @@ class DocumentServiceTest {
     }
 
     @Test
+    @DisplayName("다른 폴더로 옮기면 folderId 가 바뀐다")
+    void 문서_이동_성공() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(folderReader.existsInProject(FOLDER_ID, PROJECT_ID)).willReturn(true);
+
+        DocumentResult moved = documentService.moveDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentMoveCommand(FOLDER_ID));
+
+        assertThat(moved.folderId()).isEqualTo(FOLDER_ID);
+        assertThat(document.getFolderId()).isEqualTo(FOLDER_ID);
+    }
+
+    @Test
+    @DisplayName("folderId 를 null 로 보내면 폴더 밖 최상위로 올라간다 — 폴더 검증도 건너뛴다")
+    void 문서_이동_최상위로() {
+        Document document = document();
+        document.moveTo(FOLDER_ID);
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        DocumentResult moved = documentService.moveDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentMoveCommand(null));
+
+        assertThat(moved.folderId()).isNull();
+        verify(folderReader, never()).existsInProject(any(), any());
+    }
+
+    @Test
+    @DisplayName("작성자가 아니어도 프로젝트 멤버면 옮길 수 있다 — 위치는 내용이 아니다")
+    void 문서_이동_작성자_아닌_멤버() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, LEADER_ID)).willReturn(true);
+        given(folderReader.existsInProject(FOLDER_ID, PROJECT_ID)).willReturn(true);
+
+        DocumentResult moved = documentService.moveDocument(
+                DOCUMENT_ID, LEADER_ID, new DocumentMoveCommand(FOLDER_ID));
+
+        assertThat(moved.folderId()).isEqualTo(FOLDER_ID);
+    }
+
+    @Test
+    @DisplayName("다른 프로젝트의 폴더로는 옮길 수 없다")
+    void 문서_이동_다른_프로젝트_폴더() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(folderReader.existsInProject(FOLDER_ID, PROJECT_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.moveDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentMoveCommand(FOLDER_ID)))
+                .isInstanceOf(FolderNotFoundException.class);
+
+        assertThat(document.getFolderId()).isNull();
+    }
+
+    @Test
+    @DisplayName("없는 문서는 옮길 수 없다")
+    void 문서_이동_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.moveDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentMoveCommand(FOLDER_ID)))
+                .isInstanceOf(DocumentNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 옮길 수 없다")
+    void 문서_이동_멤버_아님() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.moveDocument(
+                DOCUMENT_ID, 99L, new DocumentMoveCommand(FOLDER_ID)))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        verify(folderReader, never()).existsInProject(any(), any());
+    }
+
+    @Test
     @DisplayName("상세 조회는 문서가 담긴 폴더의 경로를 함께 돌려준다")
     void 문서_상세_조회_폴더_경로_포함() {
         Document document = Document.builder()

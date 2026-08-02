@@ -89,6 +89,17 @@ public class Document {
         this.content = content;
     }
 
+    /**
+     * setter 아님 — 소속 폴더만 옮긴다. null 이면 폴더 밖 최상위 문서가 된다.
+     *
+     * <p>폴더 이동과 달리 사이클 검사가 없다. 문서는 자식을 갖지 않아(docs/adr/0012) 어느 폴더 아래로
+     * 옮겨도 고리가 생기지 않는다. 대상 폴더가 같은 프로젝트인지는
+     * {@code DocumentService.validateFolderInSameProject} 가 부르기 전에 확인한다.
+     */
+    public void moveTo(UUID folderId) {
+        this.folderId = folderId;
+    }
+
     public boolean isAuthor(Long memberId) {
         return this.authorId.equals(memberId);
     }
