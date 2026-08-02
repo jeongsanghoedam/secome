@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Plus, User, UserPlus } from 'lucide-react';
+import { Key, Plus, User, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Tooltip } from '@/components/common';
@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
 import { CreateMeetingDialog } from './components/CreateMeetingDialog';
+import { InviteCodeDialog } from './components/InviteCodeDialog';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -34,6 +35,10 @@ export default function DashboardPage() {
 
   const handleAddMember = () => {
     dialog.open(<AddMemberDialog projectId={projectId} />);
+  };
+
+  const handleInviteCode = () => {
+    dialog.open(<InviteCodeDialog projectId={projectId} />);
   };
 
   return (
@@ -89,15 +94,35 @@ export default function DashboardPage() {
           </Button>
         </Tooltip>
 
-        <Tooltip
-          content="프로젝트에 새로운 팀원을 초대합니다"
-          position="left"
-          className="mb-6 block w-full"
-        >
-          <Button onClick={handleAddMember} variant="secondary" className="flex w-full gap-2">
-            <UserPlus size={16} /> 멤버 추가하기
-          </Button>
-        </Tooltip>
+        <div className="mb-6 flex w-full gap-2">
+          <Tooltip
+            content="프로젝트에 새로운 팀원을 초대합니다"
+            position="bottom"
+            className="block flex-1"
+          >
+            <Button
+              onClick={handleAddMember}
+              variant="secondary"
+              className="flex w-full gap-2 px-0 text-sm"
+            >
+              <UserPlus size={16} /> 멤버 초대
+            </Button>
+          </Tooltip>
+
+          <Tooltip
+            content="초대 코드를 확인하고 재발급합니다"
+            position="bottom"
+            className="block flex-1"
+          >
+            <Button
+              onClick={handleInviteCode}
+              variant="secondary"
+              className="flex w-full gap-2 px-0 text-sm"
+            >
+              <Key size={16} /> 초대 코드
+            </Button>
+          </Tooltip>
+        </div>
 
         <Button
           onClick={handleLogout}
