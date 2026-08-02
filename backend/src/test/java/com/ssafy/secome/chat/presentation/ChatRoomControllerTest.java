@@ -2,9 +2,11 @@ package com.ssafy.secome.chat.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -12,7 +14,10 @@ import com.ssafy.secome.chat.application.ChatMessageResult;
 import com.ssafy.secome.chat.application.ChatRoomNotFoundException;
 import com.ssafy.secome.chat.application.ChatRoomQueryService;
 import com.ssafy.secome.chat.application.ChatRoomResult;
+import com.ssafy.secome.chat.application.MarkChatRoomReadCommand;
+import com.ssafy.secome.chat.application.MarkChatRoomReadService;
 import com.ssafy.secome.chat.application.NotChatRoomMemberException;
+import org.springframework.http.MediaType;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -33,15 +38,20 @@ class ChatRoomControllerTest {
     @MockitoBean
     private ChatRoomQueryService chatRoomQueryService;
 
+    @MockitoBean
+    private MarkChatRoomReadService markChatRoomReadService;
+
     @Test
-    @DisplayName("방 목록은 200 과 방 배열을 반환한다")
+    @DisplayName("방 목록은 200 과 방 배열을 반환한다 — 배지용 unreadCount 와 구분선용 lastReadMessageId 포함")
     void 방_목록() throws Exception {
-        when(chatRoomQueryService.myChatRooms(any())).thenReturn(List.of(new ChatRoomResult(3L, 7L)));
+        when(chatRoomQueryService.myChatRooms(any())).thenReturn(List.of(new ChatRoomResult(3L, 7L, 2L, 5L)));
 
         mockMvc.perform(get("/chatrooms"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].chatRoomId").value(3))
-                .andExpect(jsonPath("$[0].projectId").value(7));
+                .andExpect(jsonPath("$[0].projectId").value(7))
+                .andExpect(jsonPath("$[0].unreadCount").value(2))
+                .andExpect(jsonPath("$[0].lastReadMessageId").value(5));
     }
 
     @Test
@@ -89,6 +99,28 @@ class ChatRoomControllerTest {
         mockMvc.perform(get("/chatrooms/3/messages"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CHAT_001"));
+    }
+
+    @Test
+    @DisplayName("읽음 처리는 204 — 경로의 방과 본문의 메시지 id 를 유스케이스에 넘긴다")
+    void 읽음_처리_204() throws Exception {
+        mockMvc.perform(put("/chatrooms/3/read")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lastReadMessageId\": 7}"))
+                .andExpect(status().isNoContent());
+
+        verify(markChatRoomReadService).markRead(new MarkChatRoomReadCommand(3L, null, 7L));
+    }
+
+    @Test
+    @DisplayName("lastReadMessageId 가 없으면 400 — 유스케이스에 닿지 않는다")
+    void 읽음_처리_본문_누락_400() throws Exception {
+        mockMvc.perform(put("/chatrooms/3/read")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+
+        verify(markChatRoomReadService, never()).markRead(any());
     }
 
     private ChatMessageResult message() {

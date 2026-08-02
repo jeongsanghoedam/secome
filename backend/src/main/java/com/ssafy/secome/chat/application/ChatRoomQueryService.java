@@ -5,6 +5,7 @@ import com.ssafy.secome.chat.domain.ChatMessageRepository;
 import com.ssafy.secome.chat.domain.ChatRoomMember;
 import com.ssafy.secome.chat.domain.ChatRoomMemberRepository;
 import com.ssafy.secome.chat.domain.ChatRoomRepository;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,11 +33,19 @@ public class ChatRoomQueryService {
     }
 
     public List<ChatRoomResult> myChatRooms(Long memberId) {
-        List<Long> chatRoomIds = chatRoomMemberRepository.findByMemberId(memberId).stream()
-                .map(ChatRoomMember::getChatRoomId)
-                .toList();
-        return chatRoomRepository.findAllById(chatRoomIds).stream()
-                .map(room -> new ChatRoomResult(room.getId(), room.getProjectId()))
+        List<ChatRoomMember> memberships = chatRoomMemberRepository.findByMemberId(memberId);
+        // Collectors.toMap 은 null 값에서 NPE — lastReadMessageId 는 nullable 이라 못 쓴다
+        Map<Long, Long> lastReadOf = new HashMap<>();
+        memberships.forEach(m -> lastReadOf.put(m.getChatRoomId(), m.getLastReadMessageId()));
+        Map<Long, Long> unreadCounts = chatMessageRepository.countUnreadByMemberId(memberId).stream()
+                .collect(Collectors.toMap(
+                        ChatMessageRepository.UnreadCountProjection::getChatRoomId,
+                        ChatMessageRepository.UnreadCountProjection::getUnreadCount));
+
+        return chatRoomRepository.findAllById(lastReadOf.keySet()).stream()
+                .map(room -> new ChatRoomResult(room.getId(), room.getProjectId(),
+                        unreadCounts.getOrDefault(room.getId(), 0L),   // 집계에 없는 방 = 안 읽은 것 없음
+                        lastReadOf.get(room.getId())))
                 .toList();
     }
 

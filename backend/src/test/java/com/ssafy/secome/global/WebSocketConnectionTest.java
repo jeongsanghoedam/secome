@@ -66,7 +66,7 @@ class WebSocketConnectionTest {
     @Test
     @DisplayName("멤버는 자기 방을 구독하고 메시지를 받는다")
     void 멤버_구독() throws Exception {
-        chatRoomMemberRepository.saveAndFlush(ChatRoomMember.join(100L, 20L));
+        chatRoomMemberRepository.saveAndFlush(ChatRoomMember.join(100L, 20L, null));
         StompSession session = connectAs(20L);
         MessageCapturingHandler handler = new MessageCapturingHandler();
         session.subscribe("/topic/chatrooms/100", handler);

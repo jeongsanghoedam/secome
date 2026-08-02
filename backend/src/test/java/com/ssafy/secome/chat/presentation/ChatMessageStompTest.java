@@ -65,7 +65,7 @@ class ChatMessageStompTest {
         memberId = memberOf("oauth-chat-1", "재은", "http://img/1.png");
         strangerId = memberOf("oauth-chat-2", "낯선이", null);
         if (!chatRoomMemberRepository.existsByChatRoomIdAndMemberId(CHAT_ROOM_ID, memberId)) {
-            chatRoomMemberRepository.saveAndFlush(ChatRoomMember.join(CHAT_ROOM_ID, memberId));
+            chatRoomMemberRepository.saveAndFlush(ChatRoomMember.join(CHAT_ROOM_ID, memberId, null));
         }
     }
 
