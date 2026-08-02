@@ -3,12 +3,17 @@ package com.ssafy.secome.chat.presentation;
 import com.ssafy.secome.chat.application.ChatMessageResult;
 import com.ssafy.secome.chat.application.ChatRoomQueryService;
 import com.ssafy.secome.chat.application.ChatRoomResult;
+import com.ssafy.secome.chat.application.MarkChatRoomReadCommand;
+import com.ssafy.secome.chat.application.MarkChatRoomReadService;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ChatRoomController {
 
     private final ChatRoomQueryService chatRoomQueryService;
+    private final MarkChatRoomReadService markChatRoomReadService;
 
     @GetMapping
     public ResponseEntity<List<ChatRoomResult>> myChatRooms(@AuthenticationPrincipal Long requesterId) {
@@ -44,5 +50,17 @@ public class ChatRoomController {
     ) {
         return ResponseEntity.ok(
                 chatRoomQueryService.messages(chatRoomId, requesterId, before, after, size));
+    }
+
+    /** 읽음 위치 전진. 멱등이고 뒤로 가지 않는다 — 같은 값·과거 값으로 다시 불러도 무해. */
+    @PutMapping("/{chatRoomId}/read")
+    public ResponseEntity<Void> markRead(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long chatRoomId,
+            @Valid @RequestBody MarkReadRequest request
+    ) {
+        markChatRoomReadService.markRead(
+                new MarkChatRoomReadCommand(chatRoomId, requesterId, request.lastReadMessageId()));
+        return ResponseEntity.noContent().build();
     }
 }
