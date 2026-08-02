@@ -1,6 +1,6 @@
 package com.ssafy.secome.document.presentation;
 
-import com.ssafy.secome.document.application.DocumentResult;
+import com.ssafy.secome.document.application.DocumentDetailResult;
 import com.ssafy.secome.document.application.DocumentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,7 +28,7 @@ public class DocumentDetailController {
 
     @Operation(
             summary = "문서 상세 조회",
-            description = "문서 ID만으로 본문을 포함한 상세 내용을 조회합니다."
+            description = "문서 ID만으로 본문과 폴더 경로를 포함한 상세 내용을 조회합니다."
     )
     @ApiResponses({
             @ApiResponse(
@@ -51,7 +51,7 @@ public class DocumentDetailController {
             @PathVariable("id") UUID id,
             @AuthenticationPrincipal Long memberId
     ) {
-        DocumentResult document = documentService.getDocument(id, memberId);
-        return ResponseEntity.ok(DocumentDetailResponse.from(document));
+        DocumentDetailResult detail = documentService.getDocumentDetail(id, memberId);
+        return ResponseEntity.ok(DocumentDetailResponse.from(detail));
     }
 }

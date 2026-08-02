@@ -6,12 +6,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ssafy.secome.document.application.DocumentDetailResult;
 import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.domain.DocumentCategory;
+import com.ssafy.secome.folder.application.FolderPathSegment;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ class DocumentDetailControllerTest {
 
     private static final UUID DOCUMENT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID FOLDER_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID PARENT_FOLDER_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final String PATH = "/documents/11111111-1111-1111-1111-111111111111";
 
     @Autowired
@@ -36,9 +40,9 @@ class DocumentDetailControllerTest {
     private DocumentService documentService;
 
     @Test
-    @DisplayName("GET 정상이면 200 과 본문을 포함한 문서를 반환한다")
+    @DisplayName("GET 정상이면 200 과 본문·폴더 경로를 포함한 문서를 반환한다")
     void 상세_조회_200() throws Exception {
-        when(documentService.getDocument(any(), any())).thenReturn(document());
+        when(documentService.getDocumentDetail(any(), any())).thenReturn(detail());
 
         mockMvc.perform(get(PATH))
                 .andExpect(status().isOk())
@@ -48,13 +52,28 @@ class DocumentDetailControllerTest {
                 .andExpect(jsonPath("$.content").value("본문 내용"))
                 .andExpect(jsonPath("$.authorId").value(10))
                 .andExpect(jsonPath("$.folderId").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.folderPath.length()").value(2))
+                .andExpect(jsonPath("$.folderPath[0].name").value("기획"))
+                .andExpect(jsonPath("$.folderPath[1].id").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.folderPath[1].name").value("MVP"))
                 .andExpect(jsonPath("$.updatedAt").value("2026-07-27T10:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("최상위 문서는 폴더 경로가 빈 배열이다")
+    void 상세_조회_최상위_경로_빈배열() throws Exception {
+        when(documentService.getDocumentDetail(any(), any()))
+                .thenReturn(new DocumentDetailResult(document(), List.of()));
+
+        mockMvc.perform(get(PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folderPath.length()").value(0));
     }
 
     @Test
     @DisplayName("문서가 없으면 404 DOC_001")
     void 상세_조회_문서_없음_404() throws Exception {
-        when(documentService.getDocument(any(), any())).thenThrow(new DocumentNotFoundException(DOCUMENT_ID));
+        when(documentService.getDocumentDetail(any(), any())).thenThrow(new DocumentNotFoundException(DOCUMENT_ID));
 
         mockMvc.perform(get(PATH))
                 .andExpect(status().isNotFound())
@@ -64,11 +83,21 @@ class DocumentDetailControllerTest {
     @Test
     @DisplayName("프로젝트 멤버가 아니면 403 DOC_004")
     void 상세_조회_멤버_아님_403() throws Exception {
-        when(documentService.getDocument(any(), any())).thenThrow(new NotProjectMemberException(1L, 99L));
+        when(documentService.getDocumentDetail(any(), any())).thenThrow(new NotProjectMemberException(1L, 99L));
 
         mockMvc.perform(get(PATH))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("DOC_004"));
+    }
+
+    private DocumentDetailResult detail() {
+        return new DocumentDetailResult(
+                document(),
+                List.of(
+                        new FolderPathSegment(PARENT_FOLDER_ID, "기획"),
+                        new FolderPathSegment(FOLDER_ID, "MVP")
+                )
+        );
     }
 
     private DocumentResult document() {
