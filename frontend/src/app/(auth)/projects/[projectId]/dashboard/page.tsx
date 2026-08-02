@@ -14,7 +14,7 @@ import { CreateMeetingDialog } from './components/CreateMeetingDialog';
 export default function DashboardPage() {
   const router = useRouter();
   const { projectId } = useParams<{ projectId: string }>();
-  const { data: members = [] } = useProjectMembers(projectId);
+  const { data: members = [], isLoading: membersLoading } = useProjectMembers(projectId);
 
   const { mutate: logout } = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
@@ -41,17 +41,34 @@ export default function DashboardPage() {
       <div className="bg-bg-primary shadow-card w-full max-w-md rounded-md p-8 text-center">
         <h1 className="text-text-primary mb-8 text-2xl font-bold">대시보드</h1>
 
+        {/* 도착 전에는 자리 표시 아바타로 "불러오는 중"을 보여준다 — 뒤늦게 나타나면 화면이 덜컹인다 */}
+        {membersLoading && (
+          <div className="mb-8 flex justify-center -space-x-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="border-bg-primary bg-bg-active h-10 w-10 shrink-0 animate-pulse rounded-full border-2"
+              />
+            ))}
+          </div>
+        )}
         {members.length > 0 && (
           <div className="mb-8 flex justify-center -space-x-3">
             {members.map((member) => {
               const displayName = member.name || member.email || '이름 없음';
-              const tooltipContent = member.email ? `${displayName} (${member.email})` : displayName;
+              const tooltipContent = member.email
+                ? `${displayName} (${member.email})`
+                : displayName;
 
               return (
                 <Tooltip key={member.memberId} content={tooltipContent} position="top">
                   <div className="border-bg-primary bg-bg-secondary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition-transform hover:z-10 hover:scale-110">
                     {member.profileImageUrl ? (
-                      <img src={member.profileImageUrl} alt={displayName} className="h-full w-full rounded-full object-cover" />
+                      <img
+                        src={member.profileImageUrl}
+                        alt={displayName}
+                        className="h-full w-full rounded-full object-cover"
+                      />
                     ) : (
                       <User size={16} />
                     )}
