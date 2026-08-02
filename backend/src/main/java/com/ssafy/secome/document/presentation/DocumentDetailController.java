@@ -1,6 +1,7 @@
 package com.ssafy.secome.document.presentation;
 
 import com.ssafy.secome.document.application.DocumentDetailResult;
+import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
