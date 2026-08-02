@@ -39,6 +39,7 @@ class FolderControllerTest {
     private static final UUID FOLDER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
     private static final String DELETE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000";
     private static final String MOVE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000/move";
+    private static final String RENAME_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000";
 
     @Autowired
     private MockMvc mockMvc;
@@ -278,5 +279,82 @@ class FolderControllerTest {
     void 검색_키워드_누락_400() throws Exception {
         mockMvc.perform(get("/projects/1/folders"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("PATCH 이름 변경 정상이면 200 과 바뀐 이름을 반환한다")
+    void 이름_변경_200() throws Exception {
+        when(folderService.renameFolder(any(), any(), any())).thenReturn(new FolderResult(
+                FOLDER_ID, 1L, null, "기획 (2차)", LocalDateTime.parse("2026-07-29T10:00:00")));
+
+        mockMvc.perform(patch(RENAME_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"기획 (2차)"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.name").value("기획 (2차)"))
+                .andExpect(jsonPath("$.parentId").doesNotExist());
+
+        verify(folderService).renameFolder(eq(FOLDER_ID), any(), any());
+    }
+
+    @Test
+    @DisplayName("name 이 비어 있으면 400 COMMON_001 이고 서비스는 호출되지 않는다")
+    void 이름_변경_공백_400() throws Exception {
+        mockMvc.perform(patch(RENAME_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"  "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(folderService, never()).renameFolder(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("경로 구분자가 든 이름으로는 바꿀 수 없다 — 생성과 같은 규칙을 쓴다")
+    void 이름_변경_슬래시_400() throws Exception {
+        mockMvc.perform(patch(RENAME_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"기획/문서"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(folderService, never()).renameFolder(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("없는 폴더의 이름을 바꾸면 404 FOLDER_001")
+    void 이름_변경_폴더_없음_404() throws Exception {
+        when(folderService.renameFolder(any(), any(), any()))
+                .thenThrow(new FolderNotFoundException(FOLDER_ID));
+
+        mockMvc.perform(patch(RENAME_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"기획 (2차)"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("FOLDER_001"));
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 이름 변경도 403 FOLDER_002")
+    void 이름_변경_멤버_아님_403() throws Exception {
+        when(folderService.renameFolder(any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(patch(RENAME_PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"기획 (2차)"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FOLDER_002"));
     }
 }
