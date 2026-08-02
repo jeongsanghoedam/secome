@@ -25,6 +25,14 @@ public class AiRestClientConfig {
     // 최악 420초다. 위 200초로는 백엔드가 먼저 끊는다.
     private static final Duration STT_READ_TIMEOUT = Duration.ofSeconds(450);
 
+    // 어시스턴트는 실측 평균 2.8초·최대 4.9초다(ai/docs/API.md 4.1). 200초를 물려받으면 AI 서버가
+    // 멈췄을 때 사용자 요청 스레드를 200초씩 잡는데, 그 풀은 모든 API가 함께 쓴다.
+    //
+    // 다만 첫 질문은 예외다 — AI 서버가 검색 직전에 바뀐 문서를 다시 임베딩하고(rag/retrieval.py),
+    // 그 비용이 문서 건수에 선형이라 문서가 많이 쌓인 뒤라면 이 30초를 넘길 수 있다. 실측 후
+    // 조정하거나, 문서 저장 쪽에서 미리 한 번 데우는 방법이 있다 (ADR 0014).
+    private static final Duration ASSISTANT_READ_TIMEOUT = Duration.ofSeconds(30);
+
     @Bean
     RestClientCustomizer aiServerTimeoutCustomizer() {
         ClientHttpRequestFactory factory = requestFactory(READ_TIMEOUT);
@@ -46,6 +54,18 @@ public class AiRestClientConfig {
             RestClient.Builder builder, @Value("${ai.base-url}") String baseUrl) {
         return builder.baseUrl(baseUrl)
                 .requestFactory(requestFactory(STT_READ_TIMEOUT))
+                .build();
+    }
+
+    /**
+     * 어시스턴트 전용 클라이언트. {@code sessionTranscribeRestClient} 와 같은 이유로 Builder 가
+     * 아니라 다 지은 {@link RestClient} 를 빈으로 둔다 — 테스트가 자기가 만든 것을 그대로 넣는다.
+     */
+    @Bean
+    RestClient projectAssistantRestClient(
+            RestClient.Builder builder, @Value("${ai.base-url}") String baseUrl) {
+        return builder.baseUrl(baseUrl)
+                .requestFactory(requestFactory(ASSISTANT_READ_TIMEOUT))
                 .build();
     }
 

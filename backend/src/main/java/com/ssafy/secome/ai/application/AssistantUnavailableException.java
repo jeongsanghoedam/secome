@@ -14,4 +14,9 @@ public class AssistantUnavailableException extends BusinessException {
     public AssistantUnavailableException(String message, Throwable cause) {
         super(ErrorCode.AI_001, message, cause);
     }
+
+    /** 응답이 비어 있을 때처럼 감쌀 예외가 없는 경우. */
+    public AssistantUnavailableException(String message) {
+        super(ErrorCode.AI_001, message);
+    }
 }
