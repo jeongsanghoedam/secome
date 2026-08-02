@@ -10,70 +10,92 @@
 
 @theme inline {
   /* ════════════════════════════════════════════════
-     BASE COLORS
-     ════════════════════════════════════════════════ */
+     BASE COLORS — 표면 사다리 (AGENTS.md § 색·표면 규칙)
+     ════════════════════════════════════════════════
+
+     모든 무채색 배경은 아래 5단 사다리에서만 고른다. 웜 그레이(hue ≈ 45°)로
+     통일되어 있고, 단 사이가 눈으로 구분되도록 명도를 계단식으로 깎았다.
+     예전 값은 hover 가 캔버스(tertiary)와 동일했고 active 와도 3% 차이라
+     "지금 어디에 있는지"가 회색조만으로 읽히지 않았다.
+
+       00 #FFFFFF  콘텐츠 표면 — 카드·문서·다이얼로그
+       01 #F8F7F4  사이드바·패널
+       02 #F2F1ED  앱 캔버스 (콘텐츠 뒤 바닥)
+       03 #ECEAE4  hover        (rest 가 00~02 어디든 +1단 이상)
+       04 #E4E1D9  active·선택   (hover 와 반드시 한 단 차이)
+  */
 
   /* Surface */
   --color-bg-primary: #ffffff;
-  /* 메인 콘텐츠 영역 */
-  --color-bg-secondary: #f7f7f5;
-  /* 사이드바·패널 */
-  --color-bg-tertiary: #efefed;
-  /* 앱 기본 배경 */
-  --color-bg-hover: #efefed;
-  /* hover / active */
-  --color-bg-active: #e8e8e5;
-  /* 선택된 채널·페이지 항목 */
-  --color-border: #e9e9e7;
-  /* 구분선·테두리 */
+  /* 00 — 카드·문서·다이얼로그 */
+  --color-bg-secondary: #f8f7f4;
+  /* 01 — 사이드바·패널 */
+  --color-bg-tertiary: #f2f1ed;
+  /* 02 — 앱 캔버스 */
+  --color-bg-hover: #eceae4;
+  /* 03 — hover 전용. rest 색과 겸용 금지 */
+  --color-bg-active: #e4e1d9;
+  /* 04 — 선택·활성. hover 보다 한 단 진하다 */
+  --color-border: #e7e4dd;
+  /* 표면이 만나는 곳의 구분선. 02½ 단 */
 
-  /* Text */
-  --color-text-primary: #1a1a1a;
-  --color-text-secondary: #6b6b6b;
-  --color-text-muted: #ababab;
-  /* placeholder */
+  /* Text — 웜 잉크 3단. 이 셋 밖의 회색 텍스트 금지 */
+  --color-text-primary: #1b1a17;
+  --color-text-secondary: #6e6a62;
+  --color-text-muted: #a6a198;
+  /* placeholder·장식 전용 (대비 <3:1) — 읽어야 하는 정보에 쓰지 않는다 */
 
-  /* Semantic */
+  /* Semantic — 상태 전달 전용. 장식으로 쓰지 않는다 */
   --color-success: #2fa84f;
   --color-warning: #f5a623;
   --color-error: #e74c3c;
 
   /* Buttons */
-  --color-btn-primary: #1a1a1a;
+  --color-btn-primary: #1b1a17;
   --color-btn-primary-text: #ffffff;
-  --color-btn-secondary: #f7f7f5;
-  --color-btn-secondary-hover: #efefed;
-  --color-btn-secondary-text: #1a1a1a;
+  --color-btn-secondary: #f2f1ed;
+  /* 02 — 흰 카드(00) 위에서도 보이도록 예전(01)보다 한 단 내림 */
+  --color-btn-secondary-hover: #eceae4;
+  /* 03 */
+  --color-btn-secondary-text: #1b1a17;
   --color-btn-danger: #e74c3c;
   --color-btn-danger-text: #ffffff;
-  --color-btn-ghost-hover: #efefed;
-  --color-btn-outline: #e9e9e7;
+  --color-btn-ghost-hover: #eceae4;
+  /* 03 */
+  --color-btn-outline: #dbd8d0;
+  /* 눌리는 것의 테두리 — 정지 표면의 --color-border 보다 한 단 진해 상호작용을 암시 */
+
+  /* Brand */
+  --color-logo: #f4e1a1;
+  /* 🦊 로고 배지 배경 — 크롬에서 허용되는 유일한 장식 유채색 */
+  --color-scrim: rgba(27, 26, 23, 0.4);
+  /* 다이얼로그 뒤 차단막 */
   /* ════════════════════════════════════════════════
      MESSAGING
      ════════════════════════════════════════════════ */
 
   /* 읽지 않은 메시지 · 알림 배지 */
-  --color-unread: #1a1a1a;
+  --color-unread: #1b1a17;
   /* 읽지 않은 채널 텍스트 */
   --color-badge: #5865f2;
-  /* 멘션 배지 배경 */
+  /* 멘션 배지 배경 — 기능적 신호라 유채색 허용 */
   --color-badge-text: #ffffff;
 
   /* 메시지 영역 */
-  --color-msg-hover: #f4f4f2;
-  /* 메시지 행 hover */
+  --color-msg-hover: #f2f1ed;
+  /* 메시지 행 hover — 흰 표면(00) 위라 02 로 충분히 구분된다 */
   --color-msg-mention-bg: #fff8e6;
-  /* @mention 하이라이트 행 배경 */
+  /* @mention 하이라이트 행 배경 (warning 틴트) */
   --color-msg-mention-bar: #f5a623;
   /* mention 행 왼쪽 강조 바 */
   --color-msg-own-bg: #f0f0fe;
-  /* 내 DM 메시지 버블 */
-  --color-msg-reaction-bg: #f0f0ef;
-  /* 이모지 리액션 칩 배경 */
+  /* 내 DM 메시지 버블 (badge 틴트) */
+  --color-msg-reaction-bg: #f2f1ed;
+  /* 이모지 리액션 칩 배경 — 02 */
   --color-msg-reaction-active-bg: #eef0fd;
-  /* 내가 누른 리액션 배경 */
-  --color-msg-thread-line: #e9e9e7;
-  /* 스레드 연결선 */
+  /* 내가 누른 리액션 배경 (badge 틴트) */
+  --color-msg-thread-line: #e7e4dd;
+  /* 스레드 연결선 = --color-border */
 
   /* 온라인 프레즌스 (Discord 4-state) */
   --color-presence-online: #2fa84f;
@@ -107,14 +129,14 @@
      DOCUMENT  (Notion 기능 전용)
      ════════════════════════════════════════════════ */
 
-  --color-bg-callout: #f0f0ef;
-  /* 콜아웃 블록 배경 */
-  --color-bg-code: #f3f3f1;
-  /* 코드블록·인라인 코드 */
+  --color-bg-callout: #f2f1ed;
+  /* 콜아웃 블록 배경 — 02 */
+  --color-bg-code: #f2f1ed;
+  /* 코드블록·인라인 코드 — 02 */
   --color-bg-selection: #d4d8fb;
   /* 텍스트 드래그 선택 */
-  --color-bg-tooltip: #1a1a1a;
-  /* 툴팁 배경 */
+  --color-bg-tooltip: #1b1a17;
+  /* 툴팁 배경 — 다크 표면 예외. 이 위 텍스트만 흰색 허용 */
 
   /* Notion 10색 라벨 팔레트 — text / background 쌍 */
   --color-tag-gray: #787774;
@@ -159,12 +181,19 @@
   /* 뱃지, 아바타, 온라인 점 */
 
   /* ════════════════════════════════════════════════
-     SHADOW
-     ════════════════════════════════════════════════ */
+     SHADOW — 2계층: 정지 / 부유
+     ════════════════════════════════════════════════
 
-  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.08);
-  --shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.18);
+     그림자는 "떠 있는 정도"를 말한다. 페이지에 붙어 있는 것(정지)과
+     페이지 위에 뜬 것(부유)의 두 계층뿐이고, 부유 안에서만 dropdown < modal 로
+     높이가 갈린다. 색은 잉크(#1B1A17) 기반 — 검정 그림자는 웜 그레이 위에서 차갑게 뜬다. */
+
+  --shadow-card: 0 1px 2px rgba(27, 26, 23, 0.05);
+  /* 정지 — 흰 표면(00)이 흰 바닥(00) 위에 놓일 때만. 평소엔 배경차·테두리가 구분을 맡는다 */
+  --shadow-dropdown: 0 8px 24px rgba(27, 26, 23, 0.12);
+  /* 부유 — 드롭다운·팝오버·토스트 */
+  --shadow-modal: 0 16px 48px rgba(27, 26, 23, 0.18);
+  /* 부유(차단) — 다이얼로그. 스크림과 함께 쓴다 */
 
   /* ════════════════════════════════════════════════
      MOTION

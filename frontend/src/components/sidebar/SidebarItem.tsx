@@ -29,7 +29,7 @@ export default function SidebarItem({
         <span className="text-sm">{label}</span>
       </div>
       {badge !== undefined && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-badge) px-1.5 text-xs font-bold text-white">
+        <span className="bg-badge text-badge-text flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold">
           {badge}
         </span>
       )}

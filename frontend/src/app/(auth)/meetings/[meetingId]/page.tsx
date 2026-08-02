@@ -15,20 +15,21 @@ export default function MeetingPage() {
     router.back();
   };
 
+  // 회의 스테이지는 라이트 테마의 유일한 다크 표면 예외 — 색은 전부 stage-* 토큰을 쓴다
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#1a1a1a]">
-        <p className="text-red-400">{error}</p>
+      <div className="bg-stage-tile flex min-h-screen items-center justify-center">
+        <p className="text-error">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#1a1a1a]">
+    <div className="bg-stage-tile relative flex min-h-screen flex-col">
       {/* 헤더 */}
-      <div className="flex h-12 items-center px-4 text-sm font-semibold text-white/70">
+      <div className="text-stage-on-dark-muted flex h-12 items-center px-4 text-sm font-semibold">
         {connected ? '🟢 연결됨' : '🟡 연결 중...'}
-        <span className="ml-2 text-white">음성 회의</span>
+        <span className="text-stage-on-dark ml-2">음성 회의</span>
       </div>
 
       {/* 참가자 그리드 */}
@@ -36,16 +37,16 @@ export default function MeetingPage() {
         {participants.map((p) => (
           <div
             key={p.identity}
-            className="flex h-32 w-40 flex-col items-center justify-center rounded-lg bg-[#2a2a2a]"
+            className="bg-stage-tile-empty flex h-32 w-40 flex-col items-center justify-center rounded-lg"
           >
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#3a3a3a] text-lg font-bold text-white">
+            <div className="bg-stage-overlay text-stage-on-dark flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold">
               {p.identity?.[0]?.toUpperCase() ?? '?'}
             </div>
-            <span className="mt-2 text-xs text-white/70">{p.identity}</span>
+            <span className="text-stage-on-dark-muted mt-2 text-xs">{p.identity}</span>
           </div>
         ))}
         {participants.length === 0 && (
-          <p className="text-sm text-white/40">참가자를 기다리는 중...</p>
+          <p className="text-stage-on-dark-muted text-sm">참가자를 기다리는 중...</p>
         )}
       </div>
 
@@ -53,15 +54,15 @@ export default function MeetingPage() {
       <div className="fixed bottom-6 left-1/2 flex -translate-x-1/2 gap-3">
         <button
           onClick={toggleMic}
-          className={`flex h-12 w-12 items-center justify-center rounded-full ${isMicOn ? 'bg-white/20 hover:bg-white/30' : 'bg-red-500 hover:bg-red-600'}`}
+          className={`text-stage-on-dark flex h-12 w-12 items-center justify-center rounded-full ${isMicOn ? 'bg-stage-tile-empty hover:opacity-90' : 'bg-error hover:opacity-90'}`}
         >
-          {isMicOn ? <Mic size={20} className="text-white" /> : <MicOff size={20} className="text-white" />}
+          {isMicOn ? <Mic size={20} /> : <MicOff size={20} />}
         </button>
         <button
           onClick={handleLeave}
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500 hover:bg-red-600"
+          className="bg-error text-stage-on-dark flex h-12 w-12 items-center justify-center rounded-full hover:opacity-90"
         >
-          <PhoneOff size={20} className="text-white" />
+          <PhoneOff size={20} />
         </button>
       </div>
     </div>

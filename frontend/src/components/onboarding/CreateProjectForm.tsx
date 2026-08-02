@@ -102,7 +102,7 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
               <div
                 className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold transition-colors sm:h-8 sm:w-8 sm:text-sm ${
                   step === stepIndex
-                    ? 'bg-text-primary text-white'
+                    ? 'bg-btn-primary text-btn-primary-text'
                     : step > stepIndex
                       ? 'bg-text-primary/20 text-text-primary'
                       : 'bg-bg-secondary text-text-muted'

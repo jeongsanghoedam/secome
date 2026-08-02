@@ -57,10 +57,10 @@ export default function SidebarFooter() {
   if (isLoading) {
     return (
       <div className="border-border flex items-center gap-2 border-t px-3 py-2 opacity-50">
-        <div className="h-8 w-8 animate-pulse rounded-full bg-gray-300" />
+        <div className="bg-bg-active h-8 w-8 animate-pulse rounded-full" />
         <div className="flex grow flex-col gap-1">
-          <div className="h-3 w-16 animate-pulse rounded bg-gray-300" />
-          <div className="h-2 w-24 animate-pulse rounded bg-gray-300" />
+          <div className="bg-bg-active h-3 w-16 animate-pulse rounded" />
+          <div className="bg-bg-active h-2 w-24 animate-pulse rounded" />
         </div>
       </div>
     );
@@ -75,7 +75,8 @@ export default function SidebarFooter() {
   return (
     <div className="border-border flex items-center gap-2 border-t px-3 py-2">
       <div className="relative shrink-0">
-        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gray-900 text-sm font-bold text-white">
+        {/* 아바타 폴백은 앱 공통 패턴(AddMemberDialog 등)과 같은 톤 — 사다리 04 + 잉크 아이콘 */}
+        <div className="bg-bg-active text-text-primary flex h-8 w-8 items-center justify-center overflow-hidden rounded-full text-sm font-bold">
           {member.profileImageUrl ? (
             <img
               src={member.profileImageUrl}
