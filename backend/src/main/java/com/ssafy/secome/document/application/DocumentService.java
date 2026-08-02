@@ -108,6 +108,23 @@ public class DocumentService {
     }
 
     /**
+     * 문서를 다른 폴더로 옮긴다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     * 수정(작성자만)과 달리 프로젝트 멤버면 누구나 옮길 수 있다 — 위치는 내용이 아니라 팀의 정리 방식이다.
+     */
+    @Transactional
+    public DocumentResult moveDocument(UUID id, Long memberId, DocumentMoveCommand command) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+        validateFolderInSameProject(document.getProjectId(), command.folderId());
+
+        document.moveTo(command.folderId());
+
+        return DocumentResult.from(document);
+    }
+
+    /**
      * meeting_reference_document 가 documents(id) 를 ON DELETE 옵션 없이 참조하므로, 참조된 문서를
      * 그냥 지우면 FK 위반이 500 으로 새어 나간다. 삭제를 막고 어떤 상황인지 알려주는 편이 낫다.
      *
