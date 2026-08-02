@@ -1,12 +1,13 @@
 'use client';
 
-import { Check, Plus, Trash2, Pencil, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Pencil, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
 
 import { dialog, Dialog, Tooltip } from '@/components/common';
 import CreateProjectForm from '@/components/onboarding/CreateProjectForm';
+import JoinProjectForm from '@/components/onboarding/JoinProjectForm';
 import { useMember } from '@/hooks/useMember';
 import { useProjectDetail } from '@/hooks/useProjectDetail';
 import { useProjects } from '@/hooks/useProjects';
@@ -155,6 +156,27 @@ export default function SidebarHeader() {
           >
             <Plus size={16} className="text-text-secondary" />
             <span>새 프로젝트 생성</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsOpen(false);
+              dialog.open(
+                <Dialog.Body>
+                  <JoinProjectForm
+                    onBack={() => dialog.close()}
+                    onSuccess={(joinedProjectId) => {
+                      dialog.close();
+                      router.push(`/projects/${joinedProjectId}/dashboard`);
+                    }}
+                  />
+                </Dialog.Body>,
+              );
+            }}
+            className="text-text-primary hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors"
+          >
+            <LogIn size={16} className="text-text-secondary" />
+            <span>프로젝트 참가</span>
           </button>
         </div>
       )}
