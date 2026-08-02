@@ -8,6 +8,11 @@
 @import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 @import 'tailwindcss';
 
+/* Tailwind v4 는 gitignore 되지 않은 모든 파일에서 클래스 문자열을 긁는다.
+   AGENTS.md 가 규칙 설명으로 적어 둔 잘못된 클래스 예시까지 CSS 로 생성돼
+   빌드가 깨진 적이 있다 — 문서는 스캔에서 뺀다. */
+@source not '../../**/*.md';
+
 @theme inline {
   /* ════════════════════════════════════════════════
      BASE COLORS — 표면 사다리 (AGENTS.md § 색·표면 규칙)
