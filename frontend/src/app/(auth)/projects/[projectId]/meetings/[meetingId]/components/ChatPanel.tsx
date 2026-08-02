@@ -92,7 +92,7 @@ export function ChatPanel({
       <div className="bg-bg-secondary border-border flex h-full w-80 flex-col border-l">
         {/* h-16 = 회의 헤더와 같은 높이 — 두 구분선이 한 줄로 이어진다 */}
         <div className="border-border flex h-16 shrink-0 items-center justify-between border-b px-4">
-          <span className="text-text-primary text-[15px] font-semibold">메시지</span>
+          <span className="text-text-primary text-h3 font-semibold">메시지</span>
           <button
             onClick={onClose}
             title="메시지 닫기"
@@ -104,7 +104,7 @@ export function ChatPanel({
 
         <div ref={listRef} onScroll={handleScroll} className="flex-1 overflow-y-auto py-2">
           {isSyncing && (
-            <p className="text-text-muted px-4 py-1 text-center text-[11px]">
+            <p className="text-text-muted px-4 py-1 text-center text-xs">
               이전 대화를 불러오는 중...
             </p>
           )}
@@ -118,7 +118,7 @@ export function ChatPanel({
           {entries.map((entry, index) => {
             if (entry.kind === 'system') {
               return (
-                <p key={entry.id} className="text-text-muted px-4 py-1 text-center text-[11px]">
+                <p key={entry.id} className="text-text-muted px-4 py-1 text-center text-xs">
                   {displayName(entry.actorId)}님이{' '}
                   {entry.action === 'join' ? '입장했습니다' : '퇴장했습니다'}
                 </p>
@@ -130,16 +130,16 @@ export function ChatPanel({
               <div key={entry.id} className={`hover:bg-msg-hover px-4 ${withAuthor ? 'pt-2' : ''}`}>
                 {withAuthor && (
                   <div className="flex items-baseline gap-2">
-                    <span className="text-text-primary text-[13px] font-semibold">
+                    <span className="text-text-primary text-sm font-semibold">
                       {displayName(entry.senderId)}
                       {entry.senderId === localIdentity && ' (나)'}
                     </span>
-                    <span className="text-text-muted text-[11px]">
+                    <span className="text-text-muted text-xs">
                       {timeFormat.format(entry.sentAt)}
                     </span>
                   </div>
                 )}
-                <p className="text-text-primary text-[13px] leading-relaxed break-words whitespace-pre-wrap">
+                <p className="text-text-primary text-sm leading-relaxed break-words whitespace-pre-wrap">
                   {entry.body}
                 </p>
               </div>
@@ -158,7 +158,7 @@ export function ChatPanel({
               disabled={!canChat}
               aria-invalid={isTooLong}
               placeholder={canChat ? '메시지 입력 (Enter 전송)' : '메시지를 보낼 수 없습니다'}
-              className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-[13px] focus:outline-none disabled:opacity-50 ${
+              className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none disabled:opacity-50 ${
                 isTooLong ? 'border-error' : 'border-border'
               }`}
             />
@@ -172,12 +172,12 @@ export function ChatPanel({
             </Button>
           </div>
           {isTooLong && (
-            <p className="text-error mt-2 text-right text-[11px]">
+            <p className="text-error mt-2 text-right text-xs">
               {bodyLength} / {MAX_BODY_LENGTH}자
             </p>
           )}
           {!canChat && (
-            <p className="text-text-muted mt-2 text-[11px]">
+            <p className="text-text-muted mt-2 text-xs">
               이 회의 토큰에는 메시지 전송 권한이 없습니다.
             </p>
           )}

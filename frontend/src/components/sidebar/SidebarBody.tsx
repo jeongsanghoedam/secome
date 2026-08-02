@@ -15,7 +15,7 @@ export default function SidebarBody() {
   const { data: meetings = [] } = useMeetings(projectId);
 
   return (
-    <div className="flex-1 flex flex-col gap-2 overflow-y-auto px-2 py-3 custom-scrollbar">
+    <div className="custom-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-3">
       <div className="flex flex-col gap-1">
         <SidebarItem icon={Megaphone} label="공지사항" iconColor="text-error" />
         <SidebarItem
@@ -34,7 +34,7 @@ export default function SidebarBody() {
 
       <SidebarGroup label="회의">
         {meetings.length === 0 ? (
-          <p className="pl-4 py-1 text-[11px] text-text-muted">진행 중인 회의 없음</p>
+          <p className="text-text-muted py-1 pl-4 text-xs">진행 중인 회의 없음</p>
         ) : (
           meetings.map((m) => (
             <SidebarItem

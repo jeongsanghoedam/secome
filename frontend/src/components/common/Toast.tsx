@@ -51,7 +51,7 @@ function ToastMessage({ toast, onRemove }: { toast: ToastItem; onRemove: () => v
     <div className="animate-fade-slide pointer-events-auto flex w-full max-w-sm min-w-75 items-center justify-between overflow-hidden rounded-(--radius-md) bg-(--color-bg-primary) p-4 shadow-(--shadow-dropdown)">
       <div className="flex items-center gap-3">
         {variants[toast.variant || 'info'].icon}
-        <span className="text-[14px] font-medium text-(--color-text-primary)">{toast.message}</span>
+        <span className="text-sm font-medium text-(--color-text-primary)">{toast.message}</span>
       </div>
       <button
         onClick={onRemove}

@@ -12,7 +12,11 @@ interface EditProjectDialogProps {
   initialDescription?: string;
 }
 
-export function EditProjectDialog({ projectId, initialName, initialDescription = '' }: EditProjectDialogProps) {
+export function EditProjectDialog({
+  projectId,
+  initialName,
+  initialDescription = '',
+}: EditProjectDialogProps) {
   const [projectName, setProjectName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
 
@@ -40,7 +44,7 @@ export function EditProjectDialog({ projectId, initialName, initialDescription =
             toast.error(error.message);
           }
         },
-      }
+      },
     );
   };
 
@@ -48,9 +52,11 @@ export function EditProjectDialog({ projectId, initialName, initialDescription =
     <>
       <Dialog.Header>프로젝트 정보 수정</Dialog.Header>
       <Dialog.Body>
-        <div className="flex flex-col gap-4 mt-2">
+        <div className="mt-2 flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <label className="text-text-primary text-sm font-medium">프로젝트 이름 <span className="text-error">*</span></label>
+            <label className="text-text-primary text-sm font-medium">
+              프로젝트 이름 <span className="text-error">*</span>
+            </label>
             <input
               type="text"
               value={projectName}
@@ -68,7 +74,7 @@ export function EditProjectDialog({ projectId, initialName, initialDescription =
               placeholder="프로젝트에 대한 설명을 입력하세요"
               disabled={isPending}
               rows={3}
-              className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-[var(--radius-sm)] border px-3 py-2 text-sm focus:ring-1 focus:outline-none resize-none"
+              className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary resize-none rounded-[var(--radius-sm)] border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
             />
           </div>
         </div>

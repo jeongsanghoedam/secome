@@ -56,11 +56,11 @@ export default function SidebarFooter() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 border-t border-border px-3 py-2 opacity-50">
-        <div className="h-8 w-8 rounded-full bg-gray-300 animate-pulse" />
+      <div className="border-border flex items-center gap-2 border-t px-3 py-2 opacity-50">
+        <div className="h-8 w-8 animate-pulse rounded-full bg-gray-300" />
         <div className="flex grow flex-col gap-1">
-          <div className="h-3 w-16 bg-gray-300 rounded animate-pulse" />
-          <div className="h-2 w-24 bg-gray-300 rounded animate-pulse" />
+          <div className="h-3 w-16 animate-pulse rounded bg-gray-300" />
+          <div className="h-2 w-24 animate-pulse rounded bg-gray-300" />
         </div>
       </div>
     );
@@ -73,24 +73,28 @@ export default function SidebarFooter() {
   const displayName = member.name || member.email || '이름 없음';
 
   return (
-    <div className="flex items-center gap-2 border-t border-border px-3 py-2">
+    <div className="border-border flex items-center gap-2 border-t px-3 py-2">
       <div className="relative shrink-0">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white text-sm font-bold overflow-hidden">
+        <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-gray-900 text-sm font-bold text-white">
           {member.profileImageUrl ? (
-            <img src={member.profileImageUrl} alt={displayName} className="h-full w-full object-cover" />
+            <img
+              src={member.profileImageUrl}
+              alt={displayName}
+              className="h-full w-full object-cover"
+            />
           ) : (
             <User size={16} />
           )}
         </div>
         {/* Status Dot */}
-        <div className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-bg-secondary bg-success" />
+        <div className="border-bg-secondary bg-success absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2" />
       </div>
 
       <div className="flex grow flex-col items-start overflow-hidden">
-        <span className="truncate w-full text-[12px] font-semibold text-text-primary">
+        <span className="text-text-primary w-full truncate text-sm font-semibold">
           {displayName}
         </span>
-        <span className="truncate w-full text-[10px] font-medium text-text-secondary">
+        <span className="text-text-secondary w-full truncate text-xs font-medium">
           {member.email}
         </span>
       </div>
@@ -102,13 +106,9 @@ export default function SidebarFooter() {
         disabled={isReissuing}
         title="[테스트] AT 무효화 → RT 재발급 → 원요청 재시도"
         aria-label="토큰 재발급 테스트"
-        className="shrink-0 rounded-md p-1.5 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:opacity-50"
+        className="text-text-secondary hover:bg-bg-hover hover:text-text-primary shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
       >
-        {isReissuing ? (
-          <RefreshCw size={18} className="animate-spin" />
-        ) : (
-          <Settings size={18} />
-        )}
+        {isReissuing ? <RefreshCw size={18} className="animate-spin" /> : <Settings size={18} />}
       </button>
     </div>
   );
