@@ -1,0 +1,269 @@
+import { http, HttpResponse } from 'msw';
+
+// 문서/폴더 목 상태. 새로고침하면 초기화된다 — mock 특성상 허용.
+interface MockFolder {
+  id: string;
+  projectId: number;
+  parentId: string | null;
+  name: string;
+  createdAt: string;
+}
+
+interface MockDocument {
+  id: string;
+  projectId: number;
+  category: string;
+  folderId: string | null;
+  title: string;
+  content: string;
+  authorId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+let seq = 0;
+const uuid = () => `00000000-0000-0000-0000-${String(++seq).padStart(12, '0')}`;
+
+const folders: MockFolder[] = [
+  { id: uuid(), projectId: 1, parentId: null, name: '기획', createdAt: '2026-07-29T10:00:00Z' },
+];
+folders.push({
+  id: uuid(),
+  projectId: 1,
+  parentId: folders[0].id,
+  name: 'MVP',
+  createdAt: '2026-07-29T10:01:00Z',
+});
+
+const documents: MockDocument[] = [
+  {
+    id: uuid(),
+    projectId: 1,
+    category: 'PLANNING',
+    folderId: folders[1].id,
+    title: '요구사항 명세서',
+    content: '<h2>요구사항</h2><p>새코미 MVP 핵심 기능 정의.</p>',
+    authorId: 1,
+    createdAt: '2026-07-29T11:00:00Z',
+    updatedAt: '2026-07-29T11:00:00Z',
+  },
+  {
+    id: uuid(),
+    projectId: 1,
+    category: 'MEETING_NOTE',
+    folderId: null,
+    title: '킥오프 회의록',
+    content: '<p>첫 회의 내용입니다.</p>',
+    authorId: 1,
+    createdAt: '2026-07-30T09:00:00Z',
+    updatedAt: '2026-07-30T09:00:00Z',
+  },
+];
+
+interface TreeNode {
+  type: 'FOLDER' | 'DOCUMENT';
+  id: string;
+  title: string;
+  folderId: string | null;
+  children: TreeNode[];
+}
+
+function buildTree(projectId: number, parentId: string | null): TreeNode[] {
+  const childFolders = folders
+    .filter((f) => f.projectId === projectId && f.parentId === parentId)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((f) => ({
+      type: 'FOLDER' as const,
+      id: f.id,
+      title: f.name,
+      folderId: f.parentId,
+      children: buildTree(projectId, f.id),
+    }));
+  const childDocs = documents
+    .filter((d) => d.projectId === projectId && d.folderId === parentId)
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((d) => ({
+      type: 'DOCUMENT' as const,
+      id: d.id,
+      title: d.title,
+      folderId: d.folderId,
+      children: [],
+    }));
+  return [...childFolders, ...childDocs];
+}
+
+function pathOf(folder: MockFolder): string[] {
+  const path = [folder.name];
+  let current = folder;
+  while (current.parentId) {
+    const parent = folders.find((f) => f.id === current.parentId);
+    if (!parent) break;
+    path.unshift(parent.name);
+    current = parent;
+  }
+  return path;
+}
+
+/** 최상위부터 folderId 까지의 경로(id+name). 백엔드 FolderReader.pathOf 와 같은 규칙. */
+function pathSegmentsOf(folderId: string | null): { id: string; name: string }[] {
+  const folder = folderId ? folders.find((f) => f.id === folderId) : undefined;
+  if (!folder) return [];
+
+  const segments = [{ id: folder.id, name: folder.name }];
+  let current = folder;
+  while (current.parentId) {
+    const parent = folders.find((f) => f.id === current.parentId);
+    if (!parent) break;
+    segments.unshift({ id: parent.id, name: parent.name });
+    current = parent;
+  }
+  return segments;
+}
+
+/**
+ * 검색 결과 정렬. 백엔드 FolderService.NAME_THEN_PATH 와 같은 규칙이다 —
+ * 이름순으로 놓고, 같은 이름이면 경로를 앞에서부터 한 칸씩 비교한다.
+ */
+function byNameThenPath(
+  a: { name: string; path: string[] },
+  b: { name: string; path: string[] },
+): number {
+  const byName = a.name.localeCompare(b.name);
+  if (byName !== 0) return byName;
+
+  for (let i = 0; i < Math.min(a.path.length, b.path.length); i++) {
+    const cmp = a.path[i].localeCompare(b.path[i]);
+    if (cmp !== 0) return cmp;
+  }
+  return a.path.length - b.path.length;
+}
+
+function isDescendantOf(folder: MockFolder, ancestorId: string): boolean {
+  let current = folder;
+  while (current.parentId) {
+    if (current.parentId === ancestorId) return true;
+    const parent = folders.find((f) => f.id === current.parentId);
+    if (!parent) return false;
+    current = parent;
+  }
+  return false;
+}
+
+export const documentHandlers = [
+  // 프로젝트 폴더+문서 트리
+  http.get('/api/projects/:projectId/tree', ({ params }) => {
+    return HttpResponse.json(buildTree(Number(params.projectId), null));
+  }),
+
+  // 폴더 검색 (백엔드 미구현이지만 목에서는 스펙대로 동작)
+  http.get('/api/projects/:projectId/folders', ({ request, params }) => {
+    const url = new URL(request.url);
+    const keyword = (url.searchParams.get('keyword') ?? '').toLowerCase();
+    const parentId = url.searchParams.get('parentId');
+    if (!keyword) {
+      return HttpResponse.json(
+        { code: 'COMMON_001', status: 400, message: 'keyword 누락' },
+        { status: 400 },
+      );
+    }
+    const results = folders
+      .filter((f) => f.projectId === Number(params.projectId))
+      .filter((f) => f.name.toLowerCase().startsWith(keyword))
+      .filter((f) => (parentId ? isDescendantOf(f, parentId) : true))
+      .map((f) => ({ id: f.id, name: f.name, path: pathOf(f) }))
+      .sort(byNameThenPath);
+    return HttpResponse.json(results);
+  }),
+
+  // 폴더 생성
+  http.post('/api/projects/:projectId/folders', async ({ request, params }) => {
+    const body = (await request.json()) as { name: string; parentId?: string | null };
+    const projectId = Number(params.projectId);
+    if (
+      body.parentId &&
+      !folders.some((f) => f.id === body.parentId && f.projectId === projectId)
+    ) {
+      return HttpResponse.json(
+        { code: 'FOLDER_001', status: 404, message: '폴더를 찾을 수 없습니다.' },
+        { status: 404 },
+      );
+    }
+    const folder: MockFolder = {
+      id: uuid(),
+      projectId,
+      parentId: body.parentId ?? null,
+      name: body.name,
+      createdAt: new Date().toISOString(),
+    };
+    folders.push(folder);
+    return HttpResponse.json(folder, { status: 201 });
+  }),
+
+  // 문서 생성
+  http.post('/api/projects/:projectId/documents', async ({ request, params }) => {
+    const body = (await request.json()) as {
+      category: string;
+      title: string;
+      content: string;
+      folderId?: string | null;
+    };
+    const doc: MockDocument = {
+      id: uuid(),
+      projectId: Number(params.projectId),
+      category: body.category,
+      folderId: body.folderId ?? null,
+      title: body.title,
+      content: body.content,
+      authorId: 1,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    documents.push(doc);
+    return HttpResponse.json(
+      { id: doc.id, projectId: doc.projectId, createdAt: doc.createdAt },
+      { status: 201 },
+    );
+  }),
+
+  // 문서 상세 — 브레드크럼용 폴더 경로(id+name)를 함께 준다
+  http.get('/api/documents/:documentId', ({ params }) => {
+    const doc = documents.find((d) => d.id === params.documentId);
+    if (!doc) {
+      return HttpResponse.json(
+        { code: 'DOC_001', status: 404, message: '문서를 찾을 수 없습니다.' },
+        { status: 404 },
+      );
+    }
+    return HttpResponse.json({ ...doc, folderPath: pathSegmentsOf(doc.folderId) });
+  }),
+
+  // 문서 수정 (덮어쓰기)
+  http.put('/api/projects/:projectId/documents/:documentId', async ({ request, params }) => {
+    const doc = documents.find((d) => d.id === params.documentId);
+    if (!doc) {
+      return HttpResponse.json(
+        { code: 'DOC_001', status: 404, message: '문서를 찾을 수 없습니다.' },
+        { status: 404 },
+      );
+    }
+    const body = (await request.json()) as { category: string; title: string; content: string };
+    doc.category = body.category;
+    doc.title = body.title;
+    doc.content = body.content;
+    doc.updatedAt = new Date().toISOString();
+    return HttpResponse.json(doc);
+  }),
+
+  // 문서 삭제
+  http.delete('/api/documents/:documentId', ({ params }) => {
+    const index = documents.findIndex((d) => d.id === params.documentId);
+    if (index === -1) {
+      return HttpResponse.json(
+        { code: 'DOC_001', status: 404, message: '문서를 찾을 수 없습니다.' },
+        { status: 404 },
+      );
+    }
+    documents.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+];

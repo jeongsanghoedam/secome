@@ -26,6 +26,12 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @Table(name = "documents")
 public class Document {
 
+    /**
+     * documents.title 컬럼 길이와 같은 값. 요청 검증(@Size)이 이 값을 그대로 써야 한다 —
+     * DTO 에 제한이 없으면 초과 입력이 DB 제약 위반으로 500 이 되어 나간다.
+     */
+    public static final int TITLE_MAX_LENGTH = 300;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id")
@@ -38,7 +44,7 @@ public class Document {
     @Column(name = "category", nullable = false)
     private DocumentCategory category;
 
-    @Column(name = "title", nullable = false, length = 300)
+    @Column(name = "title", nullable = false, length = TITLE_MAX_LENGTH)
     private String title;
 
     @Column(name = "content", columnDefinition = "TEXT")

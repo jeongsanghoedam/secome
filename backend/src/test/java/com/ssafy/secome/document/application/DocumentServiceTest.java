@@ -11,11 +11,13 @@ import com.ssafy.secome.document.domain.Document;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
+import com.ssafy.secome.folder.application.FolderPathSegment;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -368,6 +370,28 @@ class DocumentServiceTest {
                 .isInstanceOf(NotProjectMemberException.class);
 
         verify(folderReader, never()).existsInProject(any(), any());
+    }
+
+    @Test
+    @DisplayName("상세 조회는 문서가 담긴 폴더의 경로를 함께 돌려준다")
+    void 문서_상세_조회_폴더_경로_포함() {
+        Document document = Document.builder()
+                .projectId(PROJECT_ID)
+                .category(DocumentCategory.MEETING_NOTE)
+                .title("기존 제목")
+                .content("기존 내용")
+                .authorId(AUTHOR_ID)
+                .folderId(FOLDER_ID)
+                .build();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+        given(folderReader.pathOf(FOLDER_ID, PROJECT_ID))
+                .willReturn(List.of(new FolderPathSegment(FOLDER_ID, "기획")));
+
+        DocumentDetailResult result = documentService.getDocumentDetail(DOCUMENT_ID, AUTHOR_ID);
+
+        assertThat(result.document().title()).isEqualTo("기존 제목");
+        assertThat(result.folderPath()).extracting(FolderPathSegment::name).containsExactly("기획");
     }
 
     private Document document() {

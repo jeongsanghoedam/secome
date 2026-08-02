@@ -68,6 +68,19 @@ public class DocumentService {
         return DocumentResult.from(document);
     }
 
+    /**
+     * 상세 조회에 폴더 경로를 얹어 준다. 화면이 브레드크럼 하나 때문에 프로젝트 트리 전체를 따로 받지
+     * 않게 하려는 것이다. 문서 조회 1건 + 폴더 목록 1건으로 끝난다.
+     */
+    public DocumentDetailResult getDocumentDetail(UUID id, Long memberId) {
+        DocumentResult document = getDocument(id, memberId);
+
+        return new DocumentDetailResult(
+                document,
+                folderReader.pathOf(document.folderId(), document.projectId())
+        );
+    }
+
     // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
     @Transactional
     public DocumentResult updateDocument(

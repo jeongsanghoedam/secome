@@ -222,6 +222,77 @@ class FolderServiceTest {
                 .isInstanceOf(FolderNotFoundException.class);
     }
 
+    // ── 폴더 검색 ──
+    // 트리 구조: 기획/ ├─ api/ │ ├─ v2/ │ └─ auth/ └─ app/  |  개발/ └─ about/  (API 문서의 예시)
+
+    private static final UUID 기획 = UUID.fromString("11111111-0000-0000-0000-000000000001");
+    private static final UUID API = UUID.fromString("11111111-0000-0000-0000-000000000002");
+    private static final UUID V2 = UUID.fromString("11111111-0000-0000-0000-000000000003");
+    private static final UUID AUTH = UUID.fromString("11111111-0000-0000-0000-000000000004");
+    private static final UUID APP = UUID.fromString("11111111-0000-0000-0000-000000000005");
+    private static final UUID 개발 = UUID.fromString("11111111-0000-0000-0000-000000000006");
+    private static final UUID ABOUT = UUID.fromString("11111111-0000-0000-0000-000000000007");
+
+    private void 검색_트리_준비() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.findTreeNodesByProjectId(PROJECT_ID)).willReturn(List.of(
+                new FolderTreeNode(기획, null, "기획"),
+                new FolderTreeNode(API, 기획, "api"),
+                new FolderTreeNode(V2, API, "v2"),
+                new FolderTreeNode(AUTH, API, "auth"),
+                new FolderTreeNode(APP, 기획, "app"),
+                new FolderTreeNode(개발, null, "개발"),
+                new FolderTreeNode(ABOUT, 개발, "about")
+        ));
+    }
+
+    @Test
+    @DisplayName("이름 앞부분이 일치하는 폴더를 깊이와 무관하게 찾고 경로 사전순으로 준다")
+    void 검색_전체() {
+        검색_트리_준비();
+
+        List<FolderSearchResult> results = folderService.searchFolders(PROJECT_ID, MEMBER_ID, "a", null);
+
+        assertThat(results).extracting(FolderSearchResult::name)
+                .containsExactly("about", "api", "app", "auth");
+        assertThat(results.get(0).path()).containsExactly("개발", "about");
+        assertThat(results.get(3).path()).containsExactly("기획", "api", "auth");
+    }
+
+    @Test
+    @DisplayName("대소문자를 구분하지 않고 이름 앞부분만 본다 (v2 는 a 로 시작하지 않아 빠진다)")
+    void 검색_대소문자_무시() {
+        검색_트리_준비();
+
+        List<FolderSearchResult> results = folderService.searchFolders(PROJECT_ID, MEMBER_ID, "API", null);
+
+        assertThat(results).extracting(FolderSearchResult::name).containsExactly("api");
+    }
+
+    @Test
+    @DisplayName("parentId 를 주면 그 폴더의 모든 하위에서만 찾는다 (다른 최상위의 about 은 빠진다)")
+    void 검색_부모_하위만() {
+        검색_트리_준비();
+        given(folderRepository.existsByIdAndProjectId(기획, PROJECT_ID)).willReturn(true);
+
+        List<FolderSearchResult> results = folderService.searchFolders(PROJECT_ID, MEMBER_ID, "a", 기획);
+
+        assertThat(results).extracting(FolderSearchResult::name)
+                .containsExactly("api", "app", "auth");
+    }
+
+    @Test
+    @DisplayName("parentId 폴더가 이 프로젝트에 없으면 FolderNotFoundException")
+    void 검색_부모_없음() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
+        given(folderRepository.existsByIdAndProjectId(PARENT_ID, PROJECT_ID)).willReturn(false);
+
+        assertThatThrownBy(() -> folderService.searchFolders(PROJECT_ID, MEMBER_ID, "a", PARENT_ID))
+                .isInstanceOf(FolderNotFoundException.class);
+    }
+
     @Test
     @DisplayName("없는 폴더는 옮길 수 없다")
     void 이동_폴더_없음() {
@@ -239,6 +310,16 @@ class FolderServiceTest {
         given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
 
         assertThatThrownBy(() -> folderService.moveFolder(FOLDER_ID, 99L, new FolderMoveCommand(PARENT_ID)))
+                .isInstanceOf(NotProjectMemberException.class);
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 검색할 수 없다")
+    void 검색_멤버_아님() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> folderService.searchFolders(PROJECT_ID, 99L, "a", null))
                 .isInstanceOf(NotProjectMemberException.class);
     }
 }
