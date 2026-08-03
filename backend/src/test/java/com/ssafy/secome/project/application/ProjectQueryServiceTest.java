@@ -10,6 +10,8 @@ import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import com.ssafy.secome.project.domain.ProjectRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
+import com.ssafy.secome.support.storage.FileStorage;
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +31,9 @@ class ProjectQueryServiceTest {
 
     @Mock
     private ProjectMemberRepository projectMemberRepository;
+
+    @Mock
+    private FileStorage fileStorage;
 
     @InjectMocks
     private ProjectQueryService projectQueryService;
@@ -92,6 +97,29 @@ class ProjectQueryServiceTest {
         // Project.create()는 createdAt을 안 채운다(@PrePersist가 실제 저장 시점에만 채움).
         // 어떤 값이든 그대로 전달되는지만 보면 되므로 null도 충분히 증명이 된다.
         assertThat(result.createdAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("대표 이미지가 없으면 imageUrl 이 null 이다 — 폴백은 프론트가 정한다")
+    void 상세_조회_이미지_없음() {
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project(1L, "프로젝트")));
+        given(projectMemberRepository.countByProjectId(1L)).willReturn(1L);
+
+        assertThat(projectQueryService.getProjectDetail(1L).imageUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("대표 이미지가 있으면 저장된 키로 만든 공개 주소를 준다")
+    void 상세_조회_이미지_있음() {
+        Project project = project(1L, "프로젝트");
+        project.changeImage("projects/1/image/abc.png");
+        given(projectRepository.findById(1L)).willReturn(Optional.of(project));
+        given(projectMemberRepository.countByProjectId(1L)).willReturn(1L);
+        given(fileStorage.publicUrl("projects/1/image/abc.png"))
+                .willReturn(URI.create("https://secome.io/upload/projects/1/image/abc.png"));
+
+        assertThat(projectQueryService.getProjectDetail(1L).imageUrl())
+                .isEqualTo("https://secome.io/upload/projects/1/image/abc.png");
     }
 
     @Test

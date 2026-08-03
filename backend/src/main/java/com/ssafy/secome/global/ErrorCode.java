@@ -11,6 +11,7 @@ public enum ErrorCode {
     COMMON_003(HttpStatus.FORBIDDEN, "COMMON_003", "접근 권한이 없습니다."),
     COMMON_004(HttpStatus.NOT_FOUND, "COMMON_004", "요청한 리소스를 찾을 수 없습니다."),
     COMMON_005(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_005", "지원하지 않는 HTTP 메서드입니다."),
+    COMMON_006(HttpStatus.PAYLOAD_TOO_LARGE, "COMMON_006", "업로드할 수 있는 크기를 넘었습니다."),
     COMMON_500(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
 
     AUTH_001(HttpStatus.UNAUTHORIZED, "AUTH_001", "Access Token이 유효하지 않거나 만료되었습니다."),
@@ -49,6 +50,8 @@ public enum ErrorCode {
     PROJECT_006(HttpStatus.FORBIDDEN, "PROJECT_006", "해당 프로젝트의 멤버가 아닙니다."),
     PROJECT_007(HttpStatus.NOT_FOUND, "PROJECT_007", "존재하지 않는 프로젝트입니다."),
     PROJECT_008(HttpStatus.NOT_FOUND, "PROJECT_008", "유효하지 않은 초대 코드입니다."),
+    PROJECT_009(HttpStatus.BAD_REQUEST, "PROJECT_009", "png, jpeg, webp 이미지만 올릴 수 있습니다."),
+    PROJECT_010(HttpStatus.PAYLOAD_TOO_LARGE, "PROJECT_010", "대표 이미지는 5MB를 넘을 수 없습니다."),
 
     FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
     FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),
