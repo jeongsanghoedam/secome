@@ -61,4 +61,18 @@ public class AiServerClient {
             throw new AiServerCommunicationException(e);
         }
     }
+
+    // 문서 1건을 회의록 근거로 고쳐 전문으로 돌려받는다(ai/docs/API.md 4.6).
+    public RevisionSuggestResponse revisionSuggest(RevisionSuggestRequest request) {
+        try {
+            return restClient.post()
+                    .uri("/ai/documents/revision-suggest")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(RevisionSuggestResponse.class);
+        } catch (RestClientException e) {
+            throw new AiServerCommunicationException(e);
+        }
+    }
 }
