@@ -117,6 +117,24 @@ public class DocumentService {
     }
 
     /**
+     * 문서 제목만 바꾼다. 사이드바에서 이름을 고칠 때 쓴다 — 수정(update)은 덮어쓰기라 본문을 왕복시켜야
+     * 하고, 그 사이 남이 고친 본문을 덮을 수 있다.
+     *
+     * <p>권한은 수정과 같다. 프로젝트 멤버면 누구나 바꿀 수 있다.
+     */
+    @Transactional
+    public DocumentResult renameDocument(UUID id, Long memberId, DocumentRenameCommand command) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+
+        document.rename(command.title());
+
+        return DocumentResult.from(document);
+    }
+
+    /**
      * 문서를 다른 폴더로 옮긴다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
      * 수정(작성자만)과 달리 프로젝트 멤버면 누구나 옮길 수 있다 — 위치는 내용이 아니라 팀의 정리 방식이다.
      */

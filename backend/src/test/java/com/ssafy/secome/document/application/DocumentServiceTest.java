@@ -366,6 +366,60 @@ class DocumentServiceTest {
         assertThat(result.folderPath()).extracting(FolderPathSegment::name).containsExactly("기획");
     }
 
+    @Test
+    @DisplayName("이름 변경은 제목만 바꾸고 본문·카테고리·위치는 그대로 둔다")
+    void 문서_이름_변경_성공() {
+        Document document = document();
+        document.moveTo(FOLDER_ID);
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, AUTHOR_ID)).willReturn(true);
+
+        DocumentResult renamed = documentService.renameDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentRenameCommand("새 제목"));
+
+        assertThat(renamed.title()).isEqualTo("새 제목");
+        assertThat(renamed.content()).isEqualTo("기존 내용");
+        assertThat(renamed.category()).isEqualTo(DocumentCategory.MEETING_NOTE);
+        assertThat(renamed.folderId()).isEqualTo(FOLDER_ID);
+    }
+
+    @Test
+    @DisplayName("작성자가 아니어도 프로젝트 멤버면 이름을 바꿀 수 있다")
+    void 문서_이름_변경_작성자_아닌_멤버() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(true);
+
+        DocumentResult renamed = documentService.renameDocument(
+                DOCUMENT_ID, 99L, new DocumentRenameCommand("새 제목"));
+
+        assertThat(renamed.title()).isEqualTo("새 제목");
+    }
+
+    @Test
+    @DisplayName("없는 문서는 이름을 바꿀 수 없다")
+    void 문서_이름_변경_문서_없음() {
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> documentService.renameDocument(
+                DOCUMENT_ID, AUTHOR_ID, new DocumentRenameCommand("새 제목")))
+                .isInstanceOf(DocumentNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("문서가 속한 프로젝트의 멤버가 아니면 이름을 바꿀 수 없다")
+    void 문서_이름_변경_멤버_아님() {
+        Document document = document();
+        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
+        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> documentService.renameDocument(
+                DOCUMENT_ID, 99L, new DocumentRenameCommand("새 제목")))
+                .isInstanceOf(NotProjectMemberException.class);
+
+        assertThat(document.getTitle()).isEqualTo("기존 제목");
+    }
+
     private Document document() {
         return Document.builder()
                 .projectId(PROJECT_ID)

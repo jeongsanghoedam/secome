@@ -100,6 +100,16 @@ public class Document {
         this.folderId = folderId;
     }
 
+    /**
+     * setter 아님 — 제목만 바꾼다. 본문·카테고리·위치는 그대로다.
+     *
+     * <p>{@code update} 와 나눠 둔 이유: 사이드바에서 제목만 고칠 때 본문을 왕복시키지 않기 위함이다.
+     * 편집 화면처럼 셋을 함께 저장할 때는 {@code update} 를 쓴다.
+     */
+    public void rename(String title) {
+        this.title = title;
+    }
+
     public boolean isAuthor(Long memberId) {
         return this.authorId.equals(memberId);
     }
