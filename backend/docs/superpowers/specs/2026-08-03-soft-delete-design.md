@@ -130,7 +130,7 @@ CREATE INDEX idx_documents_project_alive ON documents (project_id) WHERE deleted
 모든 조회가 `deleted_at IS NULL` 로 걸리므로 **부분 인덱스**를 쓴다. 휴지통이 쌓여도 조회 속도가
 떨어지지 않는다.
 
-파일명은 `V20260803023544__add_soft_delete.sql` 이다. **머지 직전에 다른 브랜치가 더 늦은
+파일명은 `V20260803054617__add_soft_delete.sql` 이다. **머지 직전에 다른 브랜치가 더 늦은
 타임스탬프를 선점했는지 확인하고, 필요하면 이름을 다시 짓는다**(`AGENTS.md` 스키마 마이그레이션 규칙).
 
 ## 삭제 흐름
