@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verify;
 import com.ssafy.secome.ai.infrastructure.AiServerClient;
 import com.ssafy.secome.ai.infrastructure.RevisionDocumentRequest;
 import com.ssafy.secome.ai.infrastructure.RevisionDocumentResponse;
+import com.ssafy.secome.ai.infrastructure.RevisionSuggestRequest;
+import com.ssafy.secome.ai.infrastructure.RevisionSuggestResponse;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,5 +43,22 @@ class DocumentRevisionAiServiceTest {
         verify(aiServerClient).revisionDocument(captor.capture());
         assertThat(captor.getValue().meetingNote()).isEqualTo("회의록 내용");
         assertThat(captor.getValue().documentTitles()).containsExactly("API 명세서", "기획서");
+    }
+
+    @Test
+    @DisplayName("reviseDocument()는 제목·본문·회의록을 그대로 요청에 싣고 고친 전문만 꺼내 돌려준다")
+    void 문서_갱신() {
+        given(aiServerClient.revisionSuggest(any()))
+                .willReturn(new RevisionSuggestResponse("API 명세서", "고친 전문"));
+
+        String result = documentRevisionAiService.reviseDocument("API 명세서", "원문", "회의록 내용");
+
+        assertThat(result).isEqualTo("고친 전문");
+
+        ArgumentCaptor<RevisionSuggestRequest> captor = ArgumentCaptor.forClass(RevisionSuggestRequest.class);
+        verify(aiServerClient).revisionSuggest(captor.capture());
+        assertThat(captor.getValue().title()).isEqualTo("API 명세서");
+        assertThat(captor.getValue().content()).isEqualTo("원문");
+        assertThat(captor.getValue().meetingNote()).isEqualTo("회의록 내용");
     }
 }
