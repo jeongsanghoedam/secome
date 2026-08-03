@@ -17,9 +17,9 @@ class ProjectInterviewAnswerRepositoryTest {
     @DisplayName("해당 프로젝트의 답변만 삭제하고 다른 프로젝트 답변은 남긴다")
     void 프로젝트_답변_일괄_삭제() {
         projectInterviewAnswerRepository.saveAndFlush(
-                ProjectInterviewAnswer.create(1L, "motivation", "이유", 0));
+                ProjectInterviewAnswer.create(1L, "왜 이 프로젝트를 시작했나요?", "이유", 0));
         projectInterviewAnswerRepository.saveAndFlush(
-                ProjectInterviewAnswer.create(2L, "motivation", "다른 프로젝트", 0)); // 삭제 대상 아님
+                ProjectInterviewAnswer.create(2L, "왜 이 프로젝트를 시작했나요?", "다른 프로젝트", 0)); // 삭제 대상 아님
 
         projectInterviewAnswerRepository.deleteAllByProjectId(1L);
 

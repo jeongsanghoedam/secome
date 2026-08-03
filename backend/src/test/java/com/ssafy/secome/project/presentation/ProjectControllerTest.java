@@ -1,9 +1,12 @@
 package com.ssafy.secome.project.presentation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +19,8 @@ import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
+import com.ssafy.secome.project.application.CreateProjectCommand;
+import com.ssafy.secome.project.application.CreateProjectCommand.InterviewAnswerCommand;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
 import com.ssafy.secome.project.application.InvalidInviteCodeException;
 import com.ssafy.secome.project.application.MyProjectResult;
@@ -39,6 +44,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -76,6 +82,40 @@ class ProjectControllerTest {
 
     @MockitoBean
     private MemberQueryService memberQueryService;
+
+    @Test
+    @DisplayName("POST /projects 는 질문 원문과 답변을 그대로 커맨드에 실어 넘긴다")
+    void 생성_질문원문_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명","interviewAnswers":[
+                                  {"questionText":"이 프로젝트로 해결하려는 문제는 무엇인가요?","answerText":"회의록 정리가 오래 걸린다"}
+                                ]}
+                                """))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<CreateProjectCommand> captor = ArgumentCaptor.forClass(CreateProjectCommand.class);
+        verify(projectCreationService).createProject(captor.capture());
+        assertThat(captor.getValue().interviewAnswers())
+                .extracting(InterviewAnswerCommand::questionText, InterviewAnswerCommand::answerText)
+                .containsExactly(tuple("이 프로젝트로 해결하려는 문제는 무엇인가요?", "회의록 정리가 오래 걸린다"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 questionText 가 비면 400 COMMON_001")
+    void 생성_질문원문_공백_400() throws Exception {
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","interviewAnswers":[{"questionText":" ","answerText":"답변"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
 
     @Test
     @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")

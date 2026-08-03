@@ -25,8 +25,10 @@ public class ProjectInterviewAnswer {
     @Column(name = "project_id", nullable = false)
     private Long projectId;
 
-    @Column(name = "question_key", nullable = false, length = 50)
-    private String questionKey;
+    // 질문 세트는 프론트 상수라 서버가 문구를 모른다. 답변과 함께 원문을 받아 스냅샷으로 남긴다.
+    // 컬럼 추가 전에 저장된 행에는 문구가 없어 nullable.
+    @Column(name = "question_text", columnDefinition = "TEXT")
+    private String questionText;
 
     @Column(name = "answer_text", columnDefinition = "TEXT")
     private String answerText;
@@ -37,15 +39,15 @@ public class ProjectInterviewAnswer {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    private ProjectInterviewAnswer(Long projectId, String questionKey, String answerText, int sortOrder) {
+    private ProjectInterviewAnswer(Long projectId, String questionText, String answerText, int sortOrder) {
         this.projectId = projectId;
-        this.questionKey = questionKey;
+        this.questionText = questionText;
         this.answerText = answerText;
         this.sortOrder = sortOrder;
     }
 
-    public static ProjectInterviewAnswer create(Long projectId, String questionKey, String answerText, int sortOrder) {
-        return new ProjectInterviewAnswer(projectId, questionKey, answerText, sortOrder);
+    public static ProjectInterviewAnswer create(Long projectId, String questionText, String answerText, int sortOrder) {
+        return new ProjectInterviewAnswer(projectId, questionText, answerText, sortOrder);
     }
 
     @PrePersist
