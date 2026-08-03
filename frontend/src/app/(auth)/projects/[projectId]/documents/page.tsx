@@ -1,12 +1,19 @@
 'use client';
 
-import { FileText, Folder, FolderPlus, PenLine } from 'lucide-react';
+import { FileText, Folder, FolderPlus, FolderUp, PenLine } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 import { Button, dialog, Loader } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
-import { TreeNode, findFolder, folderChain, useMoveNode, useProjectTree } from '@/hooks/useDocuments';
+import {
+  MoveNodeInput,
+  TreeNode,
+  findFolder,
+  folderChain,
+  useMoveNode,
+  useProjectTree,
+} from '@/hooks/useDocuments';
 
 import { DeleteNodeDialog } from './components/DeleteNodeDialog';
 import { MoveNodeDialog } from './components/MoveNodeDialog';
@@ -17,6 +24,18 @@ import { RenameNodeDialog } from './components/RenameNodeDialog';
 
 /** DnD 페이로드 식별자. 외부에서 끌어온 파일 등과 섞이지 않게 전용 MIME 을 쓴다 */
 const NODE_MIME = 'application/x-secome-node';
+/** 상위 폴더 drop 타일의 하이라이트 키. 폴더 id(UUID)와 겹치지 않는 값이면 된다 */
+const PARENT_DROP_ID = '..';
+
+/** 드롭된 DnD 페이로드. 우리 MIME 이 아니거나 깨졌으면 null */
+function readPayload(e: React.DragEvent): MoveNodeInput['node'] | null {
+  try {
+    const payload = JSON.parse(e.dataTransfer.getData(NODE_MIME));
+    return payload?.id ? payload : null;
+  } catch {
+    return null;
+  }
+}
 
 function DocumentsExplorer() {
   const router = useRouter();
@@ -35,6 +54,8 @@ function DocumentsExplorer() {
 
   const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  // 드래그 중에만 '상위 폴더로' drop 타일을 보여주기 위한 상태
+  const [dragging, setDragging] = useState(false);
   const { mutate: moveNode } = useMoveNode(projectId);
 
   // 보고 있던 폴더가 사라졌으면(내가 지웠거나 다른 사람이 지웠거나) 최상위로 되돌린다.
@@ -115,6 +136,32 @@ function DocumentsExplorer() {
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] content-start gap-1 overflow-y-auto p-4">
+          {/* 드래그 중일 때만 나타나는 '상위 폴더로' drop 대상 — 화면에 없는 부모로 꺼내는 통로 */}
+          {folderId && dragging && (
+            <div
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(NODE_MIME)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                setDragOverId(PARENT_DROP_ID);
+              }}
+              onDragLeave={() => setDragOverId((prev) => (prev === PARENT_DROP_ID ? null : prev))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOverId(null);
+                const payload = readPayload(e);
+                if (!payload) return;
+                // 부모가 최상위면 null — 이동 API 의 '최상위로' 와 같은 표현이다
+                moveNode({ node: payload, targetId: crumbs.at(-2)?.id ?? null });
+              }}
+              className={`border-border text-text-secondary flex flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed p-3 ${
+                dragOverId === PARENT_DROP_ID ? 'bg-bg-active' : ''
+              }`}
+            >
+              <FolderUp size={40} strokeWidth={1.25} />
+              <span className="text-xs">상위 폴더로</span>
+            </div>
+          )}
           {items.map((node) => (
             <button
               key={node.id}
@@ -133,6 +180,12 @@ function DocumentsExplorer() {
                   JSON.stringify({ type: node.type, id: node.id, title: node.title }),
                 );
                 e.dataTransfer.effectAllowed = 'move';
+                setDragging(true);
+              }}
+              // 드롭 성공·취소 어느 쪽이든 원본 요소에서 마지막에 불린다
+              onDragEnd={() => {
+                setDragging(false);
+                setDragOverId(null);
               }}
               // 폴더만 drop 대상이다. dragover 중에는 보안상 getData 를 못 읽으므로 types 로 거른다.
               onDragOver={
@@ -155,14 +208,9 @@ function DocumentsExplorer() {
                   ? (e) => {
                       e.preventDefault();
                       setDragOverId(null);
-                      let payload: { type: 'FOLDER' | 'DOCUMENT'; id: string; title: string };
-                      try {
-                        payload = JSON.parse(e.dataTransfer.getData(NODE_MIME));
-                      } catch {
-                        return;
-                      }
+                      const payload = readPayload(e);
                       // 자기 자신에게 드롭은 무시. 자기 하위로의 순환은 서버가 409 로 거른다.
-                      if (!payload?.id || payload.id === node.id) return;
+                      if (!payload || payload.id === node.id) return;
                       moveNode({ node: payload, targetId: node.id });
                     }
                   : undefined
