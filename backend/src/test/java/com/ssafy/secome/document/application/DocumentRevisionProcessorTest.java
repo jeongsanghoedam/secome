@@ -10,9 +10,6 @@ import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.ai.application.DocumentRevisionAiService;
 import com.ssafy.secome.ai.infrastructure.AiServerCommunicationException;
-import com.ssafy.secome.document.domain.Document;
-import com.ssafy.secome.document.domain.DocumentCategory;
-import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.document.domain.DocumentRevisionSuggestion;
 import com.ssafy.secome.document.domain.DocumentRevisionSuggestionRepository;
 import com.ssafy.secome.document.domain.RevisionStatus;
@@ -34,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class DocumentRevisionProcessorTest {
 
     private static final Long SUGGESTION_ID = 1L;
+    private static final UUID JOB_ID = UUID.fromString("99999999-9999-9999-9999-999999999999");
     private static final Long PROJECT_ID = 1L;
     private static final Long MEETING_ID = 2L;
     private static final Long REQUESTER_ID = 10L;
@@ -41,9 +39,6 @@ class DocumentRevisionProcessorTest {
 
     @Mock
     private DocumentRevisionSuggestionRepository suggestionRepository;
-
-    @Mock
-    private DocumentRepository documentRepository;
 
     @Mock
     private MeetingMinutesService meetingMinutesService;
@@ -59,7 +54,6 @@ class DocumentRevisionProcessorTest {
     void 처리_성공() {
         DocumentRevisionSuggestion suggestion = suggestion();
         given(suggestionRepository.findById(SUGGESTION_ID)).willReturn(Optional.of(suggestion));
-        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
         given(meetingMinutesService.getMinutes(MEETING_ID, REQUESTER_ID)).willReturn(minutes());
         given(documentRevisionAiService.reviseDocument("제목", "원문", "회의록 내용")).willReturn("고친 전문");
 
@@ -75,7 +69,6 @@ class DocumentRevisionProcessorTest {
     void 처리_AI_실패() {
         DocumentRevisionSuggestion suggestion = suggestion();
         given(suggestionRepository.findById(SUGGESTION_ID)).willReturn(Optional.of(suggestion));
-        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document()));
         given(meetingMinutesService.getMinutes(MEETING_ID, REQUESTER_ID)).willReturn(minutes());
         given(documentRevisionAiService.reviseDocument(any(), any(), any()))
                 .willThrow(new AiServerCommunicationException(new RuntimeException("연결 실패")));
@@ -88,11 +81,12 @@ class DocumentRevisionProcessorTest {
     }
 
     @Test
-    @DisplayName("문서가 그새 삭제됐으면 FAILED로 저장된다 — 예외가 새지 않는다")
-    void 처리_문서_없음() {
+    @DisplayName("회의록 조회가 실패해도 FAILED로 저장된다 — 예외가 새지 않는다")
+    void 처리_회의록_조회_실패() {
         DocumentRevisionSuggestion suggestion = suggestion();
         given(suggestionRepository.findById(SUGGESTION_ID)).willReturn(Optional.of(suggestion));
-        given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.empty());
+        given(meetingMinutesService.getMinutes(MEETING_ID, REQUESTER_ID))
+                .willThrow(new RuntimeException("회의록을 읽을 수 없음"));
 
         documentRevisionProcessor.process(SUGGESTION_ID);
 
@@ -112,17 +106,8 @@ class DocumentRevisionProcessorTest {
     }
 
     private DocumentRevisionSuggestion suggestion() {
-        return DocumentRevisionSuggestion.create(PROJECT_ID, MEETING_ID, DOCUMENT_ID, "원문", REQUESTER_ID);
-    }
-
-    private Document document() {
-        return Document.builder()
-                .projectId(PROJECT_ID)
-                .category(DocumentCategory.SPECIFICATION)
-                .title("제목")
-                .content("원문")
-                .authorId(REQUESTER_ID)
-                .build();
+        return DocumentRevisionSuggestion.create(
+                JOB_ID, PROJECT_ID, MEETING_ID, DOCUMENT_ID, "제목", "원문", REQUESTER_ID);
     }
 
     private MeetingMinutesResult minutes() {
