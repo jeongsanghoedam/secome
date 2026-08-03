@@ -81,3 +81,4 @@
 | [0012](0012-folder-entity-over-document-self-reference.md) | 문서 자기참조 대신 폴더 엔티티로 계층을 표현한다 | Accepted |
 | [0013](0013-outbound-port-for-external-systems.md) | 외부 시스템 연결은 `application` 이 소유한 포트 뒤에 둔다 | Proposed |
 | [0014](0014-thin-project-assistant-integration.md) | 챗봇(프로젝트 어시스턴트) 연동은 얇게 둔다 | Proposed |
+| [0015](0015-ai-call-rate-limit.md) | AI 호출 제한은 회원별 요청 횟수를 고정 윈도로 세고, 메모리에 둔다 | Proposed |
