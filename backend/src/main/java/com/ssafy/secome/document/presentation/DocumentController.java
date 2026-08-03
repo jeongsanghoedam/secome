@@ -20,7 +20,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -98,41 +97,4 @@ public class DocumentController {
         List<DocumentResult> documents = documentService.getDocuments(projectId, memberId, category);
         return ResponseEntity.ok(documents.stream().map(DocumentListResponse::from).toList());
     }
-
-    @Operation(
-            summary = "문서 수정",
-            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 작성자 본인만 수정할 수 있습니다."
-    )
-    @ApiResponses({
-            @ApiResponse(
-                    responseCode = "200",
-                    description = "문서 수정 성공",
-                    content = @Content(schema = @Schema(implementation = DocumentUpdateResponse.class))
-            ),
-            @ApiResponse(
-                    responseCode = "400",
-                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
-            ),
-            @ApiResponse(
-                    responseCode = "403",
-                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음 / DOC_004: 해당 프로젝트의 멤버가 아님"
-            ),
-            @ApiResponse(
-                    responseCode = "404",
-                    description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음 / DOC_001: 해당 문서를 찾을 수 없음"
-            )
-    })
-    @PutMapping("/{projectId}/documents/{id}")
-    public ResponseEntity<DocumentUpdateResponse> updateDocument(
-            @Parameter(description = "프로젝트 ID", required = true)
-            @PathVariable("projectId") Long projectId,
-            @Parameter(description = "문서 ID", required = true)
-            @PathVariable("id") UUID id,
-            @AuthenticationPrincipal Long memberId,
-            @Valid @RequestBody DocumentUpdateRequest request
-    ) {
-        DocumentResult document = documentService.updateDocument(projectId, id, memberId, request.toCommand());
-        return ResponseEntity.ok(DocumentUpdateResponse.from(document));
-    }
 }
-

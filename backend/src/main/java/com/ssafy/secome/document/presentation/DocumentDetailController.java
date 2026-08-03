@@ -18,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -83,5 +84,34 @@ public class DocumentDetailController {
     ) {
         DocumentResult document = documentService.moveDocument(id, memberId, request.toCommand());
         return ResponseEntity.ok(DocumentMoveResponse.from(document));
+    }
+
+    @Operation(
+            summary = "문서 수정",
+            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 프로젝트 멤버면 누구나 수정할 수 있습니다. "
+                    + "부분 수정이 아니라 덮어쓰기라 세 필드를 모두 보내야 합니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "문서 수정 성공",
+                    content = @Content(schema = @Schema(implementation = DocumentUpdateResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
+            ),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음")
+    })
+    @PutMapping("/{id}")
+    public ResponseEntity<DocumentUpdateResponse> updateDocument(
+            @Parameter(description = "수정할 문서 ID", required = true)
+            @PathVariable("id") UUID id,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody DocumentUpdateRequest request
+    ) {
+        DocumentResult document = documentService.updateDocument(id, memberId, request.toCommand());
+        return ResponseEntity.ok(DocumentUpdateResponse.from(document));
     }
 }
