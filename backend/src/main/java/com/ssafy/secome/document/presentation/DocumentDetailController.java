@@ -88,7 +88,7 @@ public class DocumentDetailController {
 
     @Operation(
             summary = "문서 수정",
-            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 작성자 본인만 수정할 수 있습니다. "
+            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 프로젝트 멤버면 누구나 수정할 수 있습니다. "
                     + "부분 수정이 아니라 덮어쓰기라 세 필드를 모두 보내야 합니다."
     )
     @ApiResponses({
@@ -101,10 +101,7 @@ public class DocumentDetailController {
                     responseCode = "400",
                     description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
             ),
-            @ApiResponse(
-                    responseCode = "403",
-                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음 / DOC_004: 해당 프로젝트의 멤버가 아님"
-            ),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
             @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음")
     })
     @PutMapping("/{id}")

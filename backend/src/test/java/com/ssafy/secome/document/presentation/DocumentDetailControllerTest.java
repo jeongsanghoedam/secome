@@ -15,7 +15,6 @@ import com.ssafy.secome.document.application.DocumentDetailResult;
 import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
-import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
@@ -257,19 +256,6 @@ class DocumentDetailControllerTest {
                 .andExpect(jsonPath("$.path").value(PATH));
 
         verify(documentService, never()).updateDocument(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("작성자가 아니면 403 DOC_002")
-    void 수정_권한_없음_403() throws Exception {
-        when(documentService.updateDocument(any(), any(), any()))
-                .thenThrow(new NotDocumentAuthorException(DOCUMENT_ID, 99L));
-
-        mockMvc.perform(put(PATH)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(UPDATE_BODY))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("DOC_002"));
     }
 
     @Test

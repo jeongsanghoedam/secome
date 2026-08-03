@@ -85,16 +85,17 @@ class DocumentServiceTest {
     }
 
     @Test
-    @DisplayName("작성자가 아니면 NotDocumentAuthorException 이고 문서는 그대로다")
-    void 문서_수정_작성자_아님() {
+    @DisplayName("작성자가 아니어도 프로젝트 멤버면 수정할 수 있다 — 팀 문서는 함께 다듬는다")
+    void 문서_수정_작성자_아닌_멤버() {
         Document document = document();
         given(documentRepository.findById(DOCUMENT_ID)).willReturn(Optional.of(document));
         given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(true);
 
-        assertThatThrownBy(() -> documentService.updateDocument(DOCUMENT_ID, 99L, request()))
-                .isInstanceOf(NotDocumentAuthorException.class);
+        DocumentResult updated = documentService.updateDocument(DOCUMENT_ID, 99L, request());
 
-        assertThat(document.getTitle()).isEqualTo("기존 제목");
+        assertThat(updated.title()).isEqualTo("7월 회고");
+        assertThat(document.getTitle()).isEqualTo("7월 회고");
+        assertThat(updated.authorId()).isEqualTo(AUTHOR_ID);
     }
 
     @Test
