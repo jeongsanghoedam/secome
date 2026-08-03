@@ -11,7 +11,7 @@ export interface Member {
 }
 
 // 쿠키에서 accessToken을 읽고 JWT payload를 디코딩하여 sub (memberId)를 추출하는 유틸리티
-function getMemberIdFromToken(): number | null {
+export function getMemberIdFromToken(): number | null {
   if (typeof document === 'undefined') return null;
 
   const tokenRow = document.cookie.split('; ').find((row) => row.startsWith('accessToken='));

@@ -16,7 +16,8 @@ export interface BreadcrumbItem {
 }
 
 const SEGMENT_BASE = 'flex items-center gap-1 truncate rounded px-1.5 py-0.5';
-const SEGMENT_LINK = `${SEGMENT_BASE} text-text-secondary hover:bg-bg-hover hover:text-text-primary`;
+// 흰 표면(00) 위 행 hover 는 02(msg-hover) — 03 은 너무 진하다 (AGENTS.md 상태 규칙)
+const SEGMENT_LINK = `${SEGMENT_BASE} text-text-secondary hover:bg-msg-hover hover:text-text-primary`;
 const SEGMENT_CURRENT = `${SEGMENT_BASE} text-text-primary font-medium`;
 
 function SegmentContent({ item }: { item: BreadcrumbItem }) {
@@ -66,7 +67,7 @@ export function PathBreadcrumb({
   const rootClass = `${SEGMENT_BASE} shrink-0 ${
     root.current
       ? 'text-text-primary font-medium'
-      : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+      : 'text-text-secondary hover:bg-msg-hover hover:text-text-primary'
   }`;
   const rootContent = (
     <>

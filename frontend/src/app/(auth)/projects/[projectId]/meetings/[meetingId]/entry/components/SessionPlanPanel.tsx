@@ -141,7 +141,7 @@ export function SessionPlanPanel({
             <button
               type="button"
               onClick={addSession}
-              className="border-border text-text-secondary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-3 text-sm transition-colors"
+              className="border-border text-text-secondary hover:bg-msg-hover flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-3 text-sm transition-colors"
             >
               <Plus size={14} /> 세션 추가
             </button>
