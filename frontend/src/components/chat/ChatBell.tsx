@@ -8,7 +8,7 @@ import { useProjects } from '@/hooks/useProjects';
 import { useChatStore } from '@/store/useChatStore';
 
 /**
- * 우하단 플로팅 알림 벨. 알림은 "다른 프로젝트 방의 안 읽은 수 > 0" 에서 파생된다 —
+ * 전역 헤더 우측의 알림 벨. 알림은 "다른 프로젝트 방의 안 읽은 수 > 0" 에서 파생된다 —
  * 별도 이벤트 저장이 없어 새로고침해도 유지되고, 그 방을 읽으면 자동으로 사라진다.
  * 클릭하면 해당 방으로 이동하고, 방은 마지막으로 읽은 위치(구분선)에서 열린다.
  */
@@ -58,7 +58,7 @@ export default function ChatBell() {
   return (
     <div ref={containerRef} className="relative">
       {open && (
-        <div className="bg-bg-primary border-border shadow-dropdown absolute right-0 bottom-full mb-2 w-80 rounded-[var(--radius-md)] border py-2">
+        <div className="bg-bg-primary border-border shadow-dropdown absolute top-full right-0 z-50 mt-2 w-80 rounded-[var(--radius-md)] border py-2">
           <p className="text-text-secondary px-4 pb-1 text-xs font-semibold">알림</p>
           {items.length === 0 ? (
             <p className="text-text-muted px-4 py-4 text-center text-xs">새 메시지가 없습니다.</p>
@@ -93,9 +93,9 @@ export default function ChatBell() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-label="알림"
-        className="bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary shadow-card relative flex h-12 w-12 items-center justify-center rounded-full transition-colors"
+        className="text-text-secondary hover:bg-bg-hover hover:text-text-primary relative flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
       >
-        <Bell size={20} />
+        <Bell size={18} />
         {total > 0 && (
           <span className="bg-badge text-badge-text absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">
             {total > 99 ? '99+' : total}
