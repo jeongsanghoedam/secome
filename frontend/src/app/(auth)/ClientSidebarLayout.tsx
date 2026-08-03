@@ -2,6 +2,8 @@
 
 import { usePathname } from 'next/navigation';
 
+import ChatBell from '@/components/chat/ChatBell';
+import ChatRuntime from '@/components/chat/ChatRuntime';
 import Sidebar from '@/components/sidebar/Sidebar';
 import { useSidebarStore } from '@/store/useSidebarStore';
 
@@ -21,6 +23,9 @@ export function ClientSidebarLayout({
 
   return (
     <div className="flex min-h-screen bg-bg-tertiary overflow-hidden">
+      {/* 화면 없는 전역 채팅 배선 — 어느 페이지에 있든 배지·벨이 실시간으로 갱신된다 */}
+      <ChatRuntime />
+
       {/* Sidebar - Fixed to the left */}
       {shouldShow && (
         <div className="fixed inset-y-0 left-0 z-50 w-64 bg-bg-secondary">
@@ -38,6 +43,13 @@ export function ClientSidebarLayout({
           {children}
         </main>
       </div>
+
+      {/* 우하단 플로팅 알림 벨 — 회의방·문서 작성처럼 크롬을 숨기는 화면에서는 함께 숨긴다 */}
+      {shouldShow && (
+        <div className="fixed right-6 bottom-6 z-40">
+          <ChatBell />
+        </div>
+      )}
     </div>
   );
 }
