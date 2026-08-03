@@ -138,4 +138,33 @@ class AiServerClientTest {
                 new RevisionDocumentRequest("회의록", List.of("문서 제목"))))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
+
+    @Test
+    @DisplayName("revisionSuggest()는 문서 갱신 요청을 보내고 고친 전문을 그대로 역직렬화한다")
+    void revisionSuggest_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/documents/revision-suggest"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andRespond(withSuccess("""
+                        {"title": "API 명세서", "content": "# API 명세서\\n고친 본문"}
+                        """, MediaType.APPLICATION_JSON));
+
+        RevisionSuggestResponse response = client.revisionSuggest(
+                new RevisionSuggestRequest("API 명세서", "# API 명세서\n원문", "회의록 내용"));
+
+        server.verify();
+        assertThat(response.title()).isEqualTo("API 명세서");
+        assertThat(response.content()).isEqualTo("# API 명세서\n고친 본문");
+    }
+
+    @Test
+    @DisplayName("revisionSuggest()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void revisionSuggest_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/documents/revision-suggest"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.revisionSuggest(
+                new RevisionSuggestRequest("제목", "본문", "회의록")))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
 }
