@@ -71,8 +71,8 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
     e.preventDefault();
 
     const answers = [];
-    if (goal) answers.push({ questionKey: 'goal', answerText: goal });
-    if (target) answers.push({ questionKey: 'target', answerText: target });
+    if (goal) answers.push({ questionText: '프로젝트의 목표는 무엇인가요?', answerText: goal });
+    if (target) answers.push({ questionText: '프로젝트의 타겟은 누구인가요?', answerText: target });
 
     createProject({
       projectName: name,
