@@ -2,14 +2,21 @@
 
 import { FileText, Folder, FolderPlus, PenLine } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { Button, dialog, Loader } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
-import { findFolder, folderChain, useProjectTree } from '@/hooks/useDocuments';
+import { TreeNode, findFolder, folderChain, useMoveNode, useProjectTree } from '@/hooks/useDocuments';
 
+import { DeleteNodeDialog } from './components/DeleteNodeDialog';
+import { MoveNodeDialog } from './components/MoveNodeDialog';
 import { NewFolderDialog } from './components/NewFolderDialog';
+import { NodeContextMenu } from './components/NodeContextMenu';
 import { PathBreadcrumb } from './components/PathBreadcrumb';
+import { RenameNodeDialog } from './components/RenameNodeDialog';
+
+/** DnD 페이로드 식별자. 외부에서 끌어온 파일 등과 섞이지 않게 전용 MIME 을 쓴다 */
+const NODE_MIME = 'application/x-secome-node';
 
 function DocumentsExplorer() {
   const router = useRouter();
@@ -25,6 +32,10 @@ function DocumentsExplorer() {
   const current = folderId ? findFolder(tree, folderId) : null;
   const crumbs = folderId ? (folderChain(tree, folderId) ?? []) : [];
   const items = current ? current.children : tree;
+
+  const [menu, setMenu] = useState<{ node: TreeNode; x: number; y: number } | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const { mutate: moveNode } = useMoveNode(projectId);
 
   // 보고 있던 폴더가 사라졌으면(내가 지웠거나 다른 사람이 지웠거나) 최상위로 되돌린다.
   useEffect(() => {
@@ -111,7 +122,54 @@ function DocumentsExplorer() {
               onClick={() =>
                 router.push(node.type === 'FOLDER' ? hrefOf(node.id) : `${basePath}/${node.id}`)
               }
-              className="hover:bg-msg-hover flex flex-col items-center gap-1.5 rounded-md p-3"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ node, x: e.clientX, y: e.clientY });
+              }}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(
+                  NODE_MIME,
+                  JSON.stringify({ type: node.type, id: node.id, title: node.title }),
+                );
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              // 폴더만 drop 대상이다. dragover 중에는 보안상 getData 를 못 읽으므로 types 로 거른다.
+              onDragOver={
+                node.type === 'FOLDER'
+                  ? (e) => {
+                      if (!e.dataTransfer.types.includes(NODE_MIME)) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      setDragOverId(node.id);
+                    }
+                  : undefined
+              }
+              onDragLeave={
+                node.type === 'FOLDER'
+                  ? () => setDragOverId((prev) => (prev === node.id ? null : prev))
+                  : undefined
+              }
+              onDrop={
+                node.type === 'FOLDER'
+                  ? (e) => {
+                      e.preventDefault();
+                      setDragOverId(null);
+                      let payload: { type: 'FOLDER' | 'DOCUMENT'; id: string; title: string };
+                      try {
+                        payload = JSON.parse(e.dataTransfer.getData(NODE_MIME));
+                      } catch {
+                        return;
+                      }
+                      // 자기 자신에게 드롭은 무시. 자기 하위로의 순환은 서버가 409 로 거른다.
+                      if (!payload?.id || payload.id === node.id) return;
+                      moveNode({ node: payload, targetId: node.id });
+                    }
+                  : undefined
+              }
+              className={`flex flex-col items-center gap-1.5 rounded-md p-3 ${
+                dragOverId === node.id ? 'bg-bg-active' : 'hover:bg-msg-hover'
+              }`}
               title={node.title}
             >
               {node.type === 'FOLDER' ? (
@@ -125,6 +183,25 @@ function DocumentsExplorer() {
             </button>
           ))}
         </div>
+      )}
+
+      {menu && (
+        <NodeContextMenu
+          position={{ x: menu.x, y: menu.y }}
+          onClose={() => setMenu(null)}
+          onRename={() => {
+            setMenu(null);
+            dialog.open(<RenameNodeDialog projectId={projectId} node={menu.node} />);
+          }}
+          onMove={() => {
+            setMenu(null);
+            dialog.open(<MoveNodeDialog projectId={projectId} node={menu.node} />);
+          }}
+          onDelete={() => {
+            setMenu(null);
+            dialog.open(<DeleteNodeDialog projectId={projectId} node={menu.node} />);
+          }}
+        />
       )}
     </div>
   );
