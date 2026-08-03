@@ -1,6 +1,8 @@
 package com.ssafy.secome.meeting.domain;
 
+import java.time.Instant;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,4 +32,35 @@ public interface SessionUtteranceRepository extends JpaRepository<SessionUtteran
             ORDER BY u.spokenAt
             """)
     List<SessionUtterance> findByMeetingIdOrderBySpokenAt(@Param("meetingId") Long meetingId);
+
+    /**
+     * 대화 로그 한 페이지. {@code sessionId} 를 주면 그 안건 구간만, 커서를 주면 그 뒤부터.
+     *
+     * <p>커서가 <b>(말한 시각, ID) 쌍</b>인 이유: 정렬은 시각순인데 ID 는 저장된 순서다. 변환을
+     * 재시도해 성공하면 그 세션 발화를 지우고 다시 넣으므로 ID 가 새로 발급돼, 나중에 말한 발화가
+     * 더 작은 ID 를 가질 수 있다. ID 만으로 자르면 그 사이 발화가 통째로 건너뛰어진다.
+     *
+     * <p>같은 시각에 두 발화가 있을 수 있어 ID 를 두 번째 기준으로 둔다. 그러지 않으면 순서가
+     * 매번 달라져 페이지 경계에서 하나가 사라지거나 두 번 나온다.
+     */
+    @Query("""
+            SELECT new com.ssafy.secome.meeting.domain.MeetingUtterance(u.id, s.id, u.spokenAt, u.endedAt, u.text)
+            FROM SessionUtterance u, SessionTranscription t, SessionRecording r, Session s
+            WHERE u.transcriptionId = t.id
+              AND t.recordingId = r.id
+              AND r.sessionId = s.id
+              AND s.meetingId = :meetingId
+              AND t.status = com.ssafy.secome.meeting.domain.TranscriptionStatus.COMPLETED
+              AND (:sessionId IS NULL OR s.id = :sessionId)
+              AND (:cursorSpokenAt IS NULL
+                   OR u.spokenAt > :cursorSpokenAt
+                   OR (u.spokenAt = :cursorSpokenAt AND u.id > :cursorId))
+            ORDER BY u.spokenAt, u.id
+            """)
+    List<MeetingUtterance> findPageByMeetingId(
+            @Param("meetingId") Long meetingId,
+            @Param("sessionId") Long sessionId,
+            @Param("cursorSpokenAt") Instant cursorSpokenAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable);
 }
