@@ -1,8 +1,6 @@
 package com.ssafy.secome.document.application;
 
 import com.ssafy.secome.ai.application.DocumentRevisionAiService;
-import com.ssafy.secome.document.domain.Document;
-import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.document.domain.DocumentRevisionSuggestion;
 import com.ssafy.secome.document.domain.DocumentRevisionSuggestionRepository;
 import com.ssafy.secome.minutes.application.MeetingMinutesService;
@@ -18,7 +16,6 @@ import org.springframework.stereotype.Component;
 public class DocumentRevisionProcessor {
 
     private final DocumentRevisionSuggestionRepository suggestionRepository;
-    private final DocumentRepository documentRepository;
     private final MeetingMinutesService meetingMinutesService;
     private final DocumentRevisionAiService documentRevisionAiService;
 
@@ -30,16 +27,16 @@ public class DocumentRevisionProcessor {
         suggestion.markProcessing();
         suggestionRepository.save(suggestion);
 
-        // 워커 스레드의 예외는 호출자에게 전파되지 않는다 — 여기서 못 잡으면 PROCESSING으로 영원히 남는다
+        // 워커 스레드의 예외는 호출자에게 전파되지 않는다 — 여기서 못 잡으면 PROCESSING으로 영원히 남는다.
+        // 제목·원문이 이미 스냅샷돼 있어 documents를 다시 조회할 필요가 없다 — 그 사이 문서가
+        // (소프트) 삭제돼도 이 처리는 영향받지 않는다.
         try {
-            Document document = documentRepository.findById(suggestion.getDocumentId())
-                    .orElseThrow(() -> new DocumentNotFoundException(suggestion.getDocumentId()));
             String meetingNote = meetingMinutesService
                     .getMinutes(suggestion.getMeetingId(), suggestion.getRequesterId())
                     .content();
 
             String revised = documentRevisionAiService.reviseDocument(
-                    document.getTitle(), suggestion.getOriginalContent(), meetingNote);
+                    suggestion.getDocumentTitle(), suggestion.getOriginalContent(), meetingNote);
 
             suggestion.complete(revised);
         } catch (Exception e) {

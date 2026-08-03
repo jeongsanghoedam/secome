@@ -34,8 +34,10 @@ public class DocumentRevisionJobService {
         meetingMinutesService.getMinutes(meetingId, requesterId);
         validateNoActiveJob(meetingId);
 
+        // 이 호출에서 만드는 제안들을 한 잡으로 묶는 키 — 폴링이 "최신 잡"을 가리는 데 쓴다
+        UUID jobId = UUID.randomUUID();
         List<DocumentRevisionSuggestion> suggestions = command.documentIds().stream()
-                .map(documentId -> buildSuggestion(projectId, meetingId, requesterId, documentId))
+                .map(documentId -> buildSuggestion(jobId, projectId, meetingId, requesterId, documentId))
                 .toList();
         List<DocumentRevisionSuggestion> saved = suggestionRepository.saveAll(suggestions);
 
@@ -48,14 +50,14 @@ public class DocumentRevisionJobService {
 
     // 본문이 너무 길면 AI를 부르기 전에 바로 FAILED로 만든다 — 나머지 문서는 정상 진행
     private DocumentRevisionSuggestion buildSuggestion(
-            Long projectId, Long meetingId, Long requesterId, UUID documentId) {
+            UUID jobId, Long projectId, Long meetingId, Long requesterId, UUID documentId) {
         Document document = documentRepository.findById(documentId)
                 .filter(d -> d.getProjectId().equals(projectId))
                 .filter(d -> d.getCategory() != DocumentCategory.MEETING_NOTE)
                 .orElseThrow(() -> new DocumentNotFoundException(documentId));
 
         DocumentRevisionSuggestion suggestion = DocumentRevisionSuggestion.create(
-                projectId, meetingId, documentId, document.getContent(), requesterId);
+                jobId, projectId, meetingId, documentId, document.getTitle(), document.getContent(), requesterId);
 
         String content = document.getContent();
         if (content != null && content.length() > MAX_CONTENT_LENGTH) {
