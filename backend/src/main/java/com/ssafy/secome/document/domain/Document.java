@@ -15,6 +15,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
@@ -24,6 +25,9 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @EntityListeners(AuditingEntityListener.class)
 @Table(name = "documents")
+// 삭제는 행을 지우지 않고 deleted_at 을 찍는다. 이 애노테이션이 모든 조회에 필터를 자동으로 붙여,
+// findById 같은 Spring Data 기본 메서드까지 삭제된 행을 걸러 준다(docs/superpowers/specs 참고).
+@SQLRestriction("deleted_at IS NULL")
 public class Document {
 
     /**
@@ -66,6 +70,10 @@ public class Document {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    // null 이면 살아 있는 문서다. 값이 있으면 휴지통에 있다.
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     @Builder
     public Document(
             Long projectId,
@@ -89,6 +97,10 @@ public class Document {
         this.content = content;
     }
 
+    public boolean isAuthor(Long memberId) {
+        return this.authorId.equals(memberId);
+    }
+
     /**
      * setter 아님 — 소속 폴더만 옮긴다. null 이면 폴더 밖 최상위 문서가 된다.
      *
@@ -110,7 +122,13 @@ public class Document {
         this.title = title;
     }
 
-    public boolean isAuthor(Long memberId) {
-        return this.authorId.equals(memberId);
+    /**
+     * setter 아님 — 휴지통으로 보낸다. 행은 남고 deleted_at 만 찍힌다.
+     * 이미 지워진 문서는 시각을 덮어쓰지 않는다 — 나중에 "이 묶음만 복구" 하려면 최초 시각이 남아야 한다.
+     */
+    public void delete(LocalDateTime deletedAt) {
+        if (this.deletedAt == null) {
+            this.deletedAt = deletedAt;
+        }
     }
 }
