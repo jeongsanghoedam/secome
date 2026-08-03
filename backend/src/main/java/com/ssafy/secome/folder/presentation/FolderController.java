@@ -88,25 +88,6 @@ public class FolderController {
     }
 
     @Operation(
-            summary = "폴더 삭제",
-            description = "폴더를 삭제합니다. 하위 폴더와 그 안의 문서가 모두 함께 삭제되며 되돌릴 수 없습니다."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "폴더 삭제 성공"),
-            @ApiResponse(responseCode = "403", description = "FOLDER_002: 해당 프로젝트의 멤버가 아님"),
-            @ApiResponse(responseCode = "404", description = "FOLDER_001: 폴더를 찾을 수 없음")
-    })
-    @DeleteMapping("/folders/{folderId}")
-    public ResponseEntity<Void> deleteFolder(
-            @Parameter(description = "폴더 ID", required = true)
-            @PathVariable("folderId") UUID folderId,
-            @AuthenticationPrincipal Long memberId
-    ) {
-        folderService.deleteFolder(folderId, memberId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @Operation(
             summary = "폴더 이동",
             description = "폴더를 다른 폴더 아래로 옮깁니다. 하위 폴더와 그 안의 문서는 함께 따라갑니다. "
                     + "parentId 를 null 로 보내면 최상위로 올라갑니다."

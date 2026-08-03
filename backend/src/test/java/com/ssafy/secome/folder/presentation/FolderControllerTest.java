@@ -6,7 +6,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,7 +36,6 @@ import org.springframework.test.web.servlet.MockMvc;
 class FolderControllerTest {
 
     private static final UUID FOLDER_ID = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000000");
-    private static final String DELETE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000";
     private static final String MOVE_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000/move";
     private static final String RENAME_PATH = "/folders/aaaaaaaa-0000-0000-0000-000000000000";
 
@@ -125,35 +123,6 @@ class FolderControllerTest {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_007"));
-    }
-
-    @Test
-    @DisplayName("DELETE 정상이면 204")
-    void 삭제_204() throws Exception {
-        mockMvc.perform(delete(DELETE_PATH))
-                .andExpect(status().isNoContent());
-
-        verify(folderService).deleteFolder(eq(FOLDER_ID), any());
-    }
-
-    @Test
-    @DisplayName("없는 폴더를 지우면 404 FOLDER_001")
-    void 삭제_폴더_없음_404() throws Exception {
-        doThrow(new FolderNotFoundException(FOLDER_ID)).when(folderService).deleteFolder(any(), any());
-
-        mockMvc.perform(delete(DELETE_PATH))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("FOLDER_001"));
-    }
-
-    @Test
-    @DisplayName("멤버가 아니면 삭제도 403 FOLDER_002")
-    void 삭제_멤버_아님_403() throws Exception {
-        doThrow(new NotProjectMemberException(1L, 99L)).when(folderService).deleteFolder(any(), any());
-
-        mockMvc.perform(delete(DELETE_PATH))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FOLDER_002"));
     }
 
     @Test
