@@ -1,5 +1,6 @@
 'use client';
 
+import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
@@ -49,8 +50,14 @@ export default function MeetingRoomPage() {
   } = useLiveKitRoom(meetingId, {
     initialMic,
     initialCam,
-    onDisconnected: () => {
-      // 호스트가 종료하거나 강제 종료 시 Entry 페이지로 이동
+    onDisconnected: (reason) => {
+      // 내가 건 disconnect(퇴장·회의 종료)는 각 핸들러가 목적지를 정한다 — 여기선 서버발 끊김만.
+      if (reason === DisconnectReason.CLIENT_INITIATED) return;
+      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 결과 페이지로
+      if (reason === DisconnectReason.ROOM_DELETED) {
+        router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
+        return;
+      }
       router.replace(`/projects/${projectId}/meetings/${meetingId}/entry`);
     },
   });
@@ -70,7 +77,7 @@ export default function MeetingRoomPage() {
   const handleEndMeeting = async () => {
     try {
       await endMeeting();
-      router.replace(`/projects/${projectId}/dashboard`);
+      router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
     } catch (error) {
       // 실패해도 나가버리면 호스트가 실패를 모르고, 그대로 아무도 재시도하지 않는다.
       // 종료는 멱등하므로(이미 선점된 회의는 곧바로 재시도된다) 방에 남겨 다시 누를 수 있게 한다.
@@ -111,7 +118,14 @@ export default function MeetingRoomPage() {
     <div className="bg-bg-tertiary absolute inset-0 flex overflow-hidden">
       {/* 중앙 섹션 — 헤더 + 회의 컨텐츠. 메시지 패널이 열리면 이 섹션 전체가 밀린다. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
+        <MeetingHeader
+          meetingId={meetingId}
+          title={meetingTitle}
+          isHost={isHost}
+          room={room}
+          connected={connected}
+          onEndMeeting={handleEndMeeting}
+        />
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           {/* 원격 참가자 소리. 화면에 보이는 건 자동재생이 막혔을 때의 버튼뿐이다. */}
