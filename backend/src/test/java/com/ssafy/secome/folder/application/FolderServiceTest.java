@@ -112,41 +112,6 @@ class FolderServiceTest {
     }
 
     @Test
-    @DisplayName("폴더를 삭제한다. 하위 폴더·문서는 DB 의 CASCADE 가 함께 지운다")
-    void 폴더_삭제() {
-        Folder folder = Folder.create(PROJECT_ID, null, "기획");
-        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(folder));
-        given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
-
-        folderService.deleteFolder(FOLDER_ID, MEMBER_ID);
-
-        verify(folderRepository).delete(folder);
-    }
-
-    @Test
-    @DisplayName("없는 폴더를 지우려 하면 FolderNotFoundException")
-    void 삭제_폴더_없음() {
-        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.empty());
-
-        assertThatThrownBy(() -> folderService.deleteFolder(FOLDER_ID, MEMBER_ID))
-                .isInstanceOf(FolderNotFoundException.class);
-
-        verify(folderRepository, never()).delete(any());
-    }
-
-    @Test
-    @DisplayName("폴더가 속한 프로젝트의 멤버가 아니면 삭제할 수 없다")
-    void 삭제_멤버_아님() {
-        given(folderRepository.findById(FOLDER_ID)).willReturn(Optional.of(Folder.create(PROJECT_ID, null, "기획")));
-        given(projectMembershipReader.isMember(PROJECT_ID, 99L)).willReturn(false);
-
-        assertThatThrownBy(() -> folderService.deleteFolder(FOLDER_ID, 99L))
-                .isInstanceOf(NotProjectMemberException.class);
-
-        verify(folderRepository, never()).delete(any());
-    }
-
-    @Test
     @DisplayName("다른 폴더 아래로 옮기면 parentId 가 바뀐다")
     void 이동_성공() {
         Folder folder = Folder.create(PROJECT_ID, null, "기획");

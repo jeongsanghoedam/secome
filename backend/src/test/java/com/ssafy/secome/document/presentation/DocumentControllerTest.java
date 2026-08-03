@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentService;
-import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.domain.DocumentCategory;

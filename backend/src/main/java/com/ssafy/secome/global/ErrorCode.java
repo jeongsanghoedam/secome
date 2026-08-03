@@ -38,10 +38,8 @@ public enum ErrorCode {
     MEETING_016(HttpStatus.UNAUTHORIZED, "MEETING_016", "녹음 웹훅을 신뢰할 수 없습니다."),
 
     DOC_001(HttpStatus.NOT_FOUND, "DOC_001", "문서를 찾을 수 없습니다."),
-    DOC_002(HttpStatus.FORBIDDEN, "DOC_002", "해당 문서를 수정하거나 삭제할 권한이 없습니다."),
     DOC_003(HttpStatus.BAD_REQUEST, "DOC_003", "유효하지 않은 문서 카테고리입니다."),
     DOC_004(HttpStatus.FORBIDDEN, "DOC_004", "해당 프로젝트의 멤버가 아닙니다."),
-    DOC_005(HttpStatus.CONFLICT, "DOC_005", "회의 참고 문서로 등록되어 있어 삭제할 수 없습니다. 회의에서 먼저 제거해주세요."),
 
     PROJECT_001(HttpStatus.FORBIDDEN, "PROJECT_001", "이 프로젝트의 리더가 아닙니다."),
     PROJECT_002(HttpStatus.CONFLICT, "PROJECT_002", "이미 이 프로젝트의 멤버입니다."),

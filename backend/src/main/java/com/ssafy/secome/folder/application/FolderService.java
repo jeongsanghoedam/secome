@@ -102,20 +102,6 @@ public class FolderService {
     }
 
     /**
-     * 폴더를 지우면 하위 폴더와 그 안의 문서가 함께 사라진다(V11 의 ON DELETE CASCADE).
-     * 되돌릴 수 없으므로 호출하는 쪽에서 사용자 확인을 받아야 한다.
-     */
-    @Transactional
-    public void deleteFolder(UUID id, Long memberId) {
-        Folder folder = folderRepository.findById(id)
-                .orElseThrow(() -> new FolderNotFoundException(id));
-
-        validateProjectMember(folder.getProjectId(), memberId);
-
-        folderRepository.delete(folder);
-    }
-
-    /**
      * 이름이 keyword 로 시작하는 폴더를 전체 경로와 함께 찾는다. parentId 를 주면 그 폴더의
      * 모든 하위(깊이 무관)에서만 찾는다. 프로젝트당 폴더 수가 작아 인메모리로 조립한다.
      */

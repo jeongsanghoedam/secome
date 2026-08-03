@@ -12,6 +12,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -21,6 +22,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @EntityListeners(AuditingEntityListener.class)
 @Table(name = "folders")
+// 삭제는 행을 지우지 않고 deleted_at 을 찍는다. Document 와 같은 방식이다.
+@SQLRestriction("deleted_at IS NULL")
 public class Folder {
 
     @Id
@@ -43,6 +46,10 @@ public class Folder {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // null 이면 살아 있는 폴더다. 값이 있으면 휴지통에 있다.
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     private Folder(Long projectId, UUID parentId, String name) {
         this.projectId = projectId;
         this.parentId = parentId;
@@ -51,6 +58,16 @@ public class Folder {
 
     public static Folder create(Long projectId, UUID parentId, String name) {
         return new Folder(projectId, parentId, name);
+    }
+
+    /**
+     * setter 아님 — 휴지통으로 보낸다. 하위 폴더·문서는 FolderService 가 함께 표시한다.
+     * 이미 지워진 폴더는 시각을 덮어쓰지 않는다.
+     */
+    public void delete(LocalDateTime deletedAt) {
+        if (this.deletedAt == null) {
+            this.deletedAt = deletedAt;
+        }
     }
 
     /**
