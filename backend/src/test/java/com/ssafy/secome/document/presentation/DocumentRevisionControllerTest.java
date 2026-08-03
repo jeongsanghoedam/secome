@@ -1,7 +1,9 @@
 package com.ssafy.secome.document.presentation;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,11 +11,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ssafy.secome.document.application.DocumentNotFoundException;
 import com.ssafy.secome.document.application.DocumentRevisionAlreadyInProgressException;
 import com.ssafy.secome.document.application.DocumentRevisionJobService;
+import com.ssafy.secome.document.application.DocumentRevisionPollingService;
 import com.ssafy.secome.document.application.DocumentRevisionRecommendationResult;
 import com.ssafy.secome.document.application.DocumentRevisionRecommendationService;
+import com.ssafy.secome.document.application.DocumentRevisionSuggestionResult;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import com.ssafy.secome.document.domain.DocumentCategory;
+import com.ssafy.secome.document.domain.RevisionStatus;
 import com.ssafy.secome.minutes.application.MeetingMinutesNotFoundException;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -41,6 +47,9 @@ class DocumentRevisionControllerTest {
 
     @MockitoBean
     private DocumentRevisionJobService documentRevisionJobService;
+
+    @MockitoBean
+    private DocumentRevisionPollingService documentRevisionPollingService;
 
     @Test
     @DisplayName("추천 목록 조회는 200 과 추천 문서 목록을 반환한다")
@@ -148,5 +157,58 @@ class DocumentRevisionControllerTest {
                         .content("{\"documentIds\": [\"" + DOCUMENT_ID + "\"]}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("REVISION_001"));
+    }
+
+    @Test
+    @DisplayName("폴링은 200 과 제안 목록을 반환한다")
+    void 폴링_200() throws Exception {
+        when(documentRevisionPollingService.getSuggestions(any(), any(), any()))
+                .thenReturn(List.of(new DocumentRevisionSuggestionResult(
+                        101L, DOCUMENT_ID, "API 명세서", RevisionStatus.COMPLETED,
+                        "원문", "고친 전문", null, LocalDateTime.parse("2026-08-03T10:00:00"))));
+
+        mockMvc.perform(get(JOB_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestions[0].suggestionId").value(101))
+                .andExpect(jsonPath("$.suggestions[0].documentId").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$.suggestions[0].documentTitle").value("API 명세서"))
+                .andExpect(jsonPath("$.suggestions[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$.suggestions[0].originalContent").value("원문"))
+                .andExpect(jsonPath("$.suggestions[0].suggestedContent").value("고친 전문"));
+    }
+
+    @Test
+    @DisplayName("이 회의에 잡이 없으면 200 과 빈 배열을 반환한다")
+    void 폴링_빈결과_200() throws Exception {
+        when(documentRevisionPollingService.getSuggestions(any(), any(), any())).thenReturn(List.of());
+
+        mockMvc.perform(get(JOB_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestions").isEmpty());
+    }
+
+    @Test
+    @DisplayName("PENDING인 제안은 본문 필드가 응답에 없다")
+    void 폴링_진행중_본문_없음() throws Exception {
+        when(documentRevisionPollingService.getSuggestions(any(), any(), any()))
+                .thenReturn(List.of(new DocumentRevisionSuggestionResult(
+                        101L, DOCUMENT_ID, "API 명세서", RevisionStatus.PENDING,
+                        null, null, null, LocalDateTime.parse("2026-08-03T10:00:00"))));
+
+        mockMvc.perform(get(JOB_PATH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestions[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.suggestions[0].originalContent").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("프로젝트 멤버가 아니면 403 DOC_004")
+    void 폴링_멤버_아님_403() throws Exception {
+        when(documentRevisionPollingService.getSuggestions(any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(get(JOB_PATH))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
     }
 }

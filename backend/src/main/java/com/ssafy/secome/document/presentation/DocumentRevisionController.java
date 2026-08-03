@@ -1,8 +1,10 @@
 package com.ssafy.secome.document.presentation;
 
 import com.ssafy.secome.document.application.DocumentRevisionJobService;
+import com.ssafy.secome.document.application.DocumentRevisionPollingService;
 import com.ssafy.secome.document.application.DocumentRevisionRecommendationResult;
 import com.ssafy.secome.document.application.DocumentRevisionRecommendationService;
+import com.ssafy.secome.document.application.DocumentRevisionSuggestionResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +33,7 @@ public class DocumentRevisionController {
 
     private final DocumentRevisionRecommendationService documentRevisionRecommendationService;
     private final DocumentRevisionJobService documentRevisionJobService;
+    private final DocumentRevisionPollingService documentRevisionPollingService;
 
     @Operation(
             summary = "갱신 대상 문서 추천",
@@ -81,5 +85,29 @@ public class DocumentRevisionController {
         List<Long> suggestionIds =
                 documentRevisionJobService.createJob(projectId, meetingId, memberId, request.toCommand());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(DocumentRevisionJobResponse.from(suggestionIds));
+    }
+
+    @Operation(
+            summary = "갱신 잡 상태 폴링",
+            description = "이 회의의 최신 갱신 잡에 속한 제안 목록을 조회합니다. "
+                    + "PENDING/PROCESSING인 제안은 본문 필드가 null입니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "조회 성공 (잡이 없으면 빈 배열)",
+                    content = @Content(schema = @Schema(implementation = DocumentRevisionSuggestionsResponse.class))
+            ),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님")
+    })
+    @GetMapping
+    public ResponseEntity<DocumentRevisionSuggestionsResponse> getSuggestions(
+            @Parameter(description = "프로젝트 ID", required = true) @PathVariable Long projectId,
+            @Parameter(description = "회의 ID", required = true) @PathVariable Long meetingId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        List<DocumentRevisionSuggestionResult> suggestions =
+                documentRevisionPollingService.getSuggestions(projectId, meetingId, memberId);
+        return ResponseEntity.ok(DocumentRevisionSuggestionsResponse.from(suggestions));
     }
 }
