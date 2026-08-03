@@ -1,7 +1,7 @@
 """
 프로젝트 서류 추천 / 생성 / 갱신 제안 (gpt-5).
 
-- template-recommend : 프로젝트 개요만 보고 만들 서류를 고른다 (DB 미접근)
+- template-recommend : 프로젝트 인터뷰 문답만 보고 만들 서류를 고른다 (DB 미접근)
 - generate           : 서류 한 건을 만든다 (DB 미접근)
 - revision-document  : 제목만 보고 고칠 문서를 추린다 (nano, DB 미접근)
 - revision-suggest   : 회의 결정을 반영해 문서 1건을 고쳐 전문으로 돌려준다 (DB 미접근)
@@ -74,8 +74,8 @@ async def generate_document(data: DocumentGenerateRequest) -> dict:
 
 
 async def recommend_templates(data: DocumentTemplateRecommendRequest) -> dict:
-    """프로젝트 개요(이름/설명/유형/팀 규모)만 보고 필요한 문서 템플릿을 추천한다."""
-    print(f"📑 [맞춤형 템플릿 추천(gpt-5) 시작] 프로젝트: {data.projectName}")
+    """프로젝트 이름·설명과 인터뷰 질문·답변을 보고 필요한 문서 템플릿을 추천한다."""
+    print(f"📑 [맞춤형 템플릿 추천(gpt-5) 시작] {data.projectName} (인터뷰 문답 {len(data.questions)}건)")
 
     raw = await call_summary_model(
         template_recommend.DEVELOPER_PROMPT,
