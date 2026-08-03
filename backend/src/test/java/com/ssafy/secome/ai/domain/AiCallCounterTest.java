@@ -3,6 +3,7 @@ package com.ssafy.secome.ai.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -24,9 +25,9 @@ class AiCallCounterTest {
     void 한도_안() {
         AiCallCounter counter = counterAt(정시, new AiCallQuota(3, 10));
 
-        assertThat(counter.tryConsume(회원)).isTrue();
-        assertThat(counter.tryConsume(회원)).isTrue();
-        assertThat(counter.tryConsume(회원)).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
     }
 
     @Test
@@ -35,7 +36,7 @@ class AiCallCounterTest {
         AiCallCounter counter = counterAt(정시, new AiCallQuota(2, 10));
         consume(counter, 2);
 
-        assertThat(counter.tryConsume(회원)).isFalse();
+        assertThat(counter.tryConsume(회원).blocked()).isTrue();
     }
 
     @Test
@@ -47,7 +48,7 @@ class AiCallCounterTest {
 
         clock.moveTo(Instant.parse("2026-08-03T11:01:00Z"));
 
-        assertThat(counter.tryConsume(회원)).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
     }
 
     @Test
@@ -56,13 +57,13 @@ class AiCallCounterTest {
         MutableClock clock = new MutableClock(Instant.parse("2026-08-03T11:00:59Z"));
         AiCallCounter counter = new AiCallCounter(new AiCallQuota(2, 10), clock);
         consume(counter, 2);
-        assertThat(counter.tryConsume(회원)).isFalse();
+        assertThat(counter.tryConsume(회원).blocked()).isTrue();
 
         // 1 초 뒤인데 윈도가 바뀐다. 이 결함을 시간 한도가 덮는다(AiCallQuota 주석).
         clock.moveTo(Instant.parse("2026-08-03T11:01:00Z"));
 
-        assertThat(counter.tryConsume(회원)).isTrue();
-        assertThat(counter.tryConsume(회원)).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
     }
 
     @Test
@@ -73,10 +74,10 @@ class AiCallCounterTest {
         consume(counter, 2);
 
         clock.moveTo(Instant.parse("2026-08-03T11:01:00Z"));
-        assertThat(counter.tryConsume(회원)).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
 
         // 분 한도는 1 회 남았지만 시간 한도(3)를 다 썼다
-        assertThat(counter.tryConsume(회원)).isFalse();
+        assertThat(counter.tryConsume(회원).blocked()).isTrue();
     }
 
     @Test
@@ -88,7 +89,7 @@ class AiCallCounterTest {
 
         clock.moveTo(Instant.parse("2026-08-03T12:00:00Z"));
 
-        assertThat(counter.tryConsume(회원)).isTrue();
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
     }
 
     @Test
@@ -97,12 +98,12 @@ class AiCallCounterTest {
         MutableClock clock = new MutableClock(정시);
         AiCallCounter counter = new AiCallCounter(new AiCallQuota(2, 3), clock);
         consume(counter, 2);
-        assertThat(counter.tryConsume(회원)).isFalse();
+        assertThat(counter.tryConsume(회원).blocked()).isTrue();
 
         clock.moveTo(Instant.parse("2026-08-03T11:01:00Z"));
 
-        // 거부된 요청이 시간 한도를 먹었다면 여기서 false 가 된다 (시간 한도 3 중 2 만 썼어야 한다)
-        assertThat(counter.tryConsume(회원)).isTrue();
+        // 거부된 요청이 시간 한도를 먹었다면 여기서 막힌다 (시간 한도 3 중 2 만 썼어야 한다)
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
     }
 
     @Test
@@ -110,9 +111,53 @@ class AiCallCounterTest {
     void 회원별_분리() {
         AiCallCounter counter = counterAt(정시, new AiCallQuota(2, 10));
         consume(counter, 2);
-        assertThat(counter.tryConsume(회원)).isFalse();
+        assertThat(counter.tryConsume(회원).blocked()).isTrue();
 
-        assertThat(counter.tryConsume(2L)).isTrue();
+        assertThat(counter.tryConsume(2L).allowed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("통과한 결정에는 기다릴 시간이 없다")
+    void 통과에는_대기가_없다() {
+        AiCallCounter counter = counterAt(정시, new AiCallQuota(2, 10));
+
+        assertThat(counter.tryConsume(회원).retryAfter()).isZero();
+    }
+
+    @Test
+    @DisplayName("분 한도에 막히면 다음 분까지 남은 시간을 알려준다")
+    void 대기_시간_분() {
+        AiCallCounter counter = counterAt(
+                Instant.parse("2026-08-03T11:00:30Z"), new AiCallQuota(2, 10));
+        consume(counter, 2);
+
+        assertThat(counter.tryConsume(회원).retryAfter()).isEqualTo(Duration.ofSeconds(30));
+    }
+
+    @Test
+    @DisplayName("시간 한도에 막히면 다음 시까지 남은 시간을 알려준다")
+    void 대기_시간_시간() {
+        MutableClock clock = new MutableClock(정시);
+        AiCallCounter counter = new AiCallCounter(new AiCallQuota(2, 3), clock);
+        consume(counter, 2);
+
+        clock.moveTo(Instant.parse("2026-08-03T11:01:00Z"));
+        assertThat(counter.tryConsume(회원).allowed()).isTrue();
+
+        // 분 한도는 남았고 시간 한도만 찼다 → 12:00 까지 59 분
+        assertThat(counter.tryConsume(회원).retryAfter()).isEqualTo(Duration.ofMinutes(59));
+    }
+
+    @Test
+    @DisplayName("둘 다 찼으면 늦게 열리는 쪽을 알려준다 — 짧은 쪽을 주면 다시 와서 또 막힌다")
+    void 대기_시간_둘_다_찬_경우() {
+        AiCallCounter counter = counterAt(
+                Instant.parse("2026-08-03T11:00:30Z"), new AiCallQuota(2, 2));
+        consume(counter, 2);
+
+        // 분은 30 초 뒤, 시간은 59 분 30 초 뒤에 열린다
+        assertThat(counter.tryConsume(회원).retryAfter())
+                .isEqualTo(Duration.ofMinutes(59).plusSeconds(30));
     }
 
     @Test
@@ -130,7 +175,7 @@ class AiCallCounterTest {
                 pool.submit(() -> {
                     try {
                         출발.await();
-                        if (counter.tryConsume(회원)) {
+                        if (counter.tryConsume(회원).allowed()) {
                             통과.incrementAndGet();
                         }
                     } catch (InterruptedException e) {
@@ -153,7 +198,7 @@ class AiCallCounterTest {
 
     private void consume(AiCallCounter counter, int times) {
         for (int i = 0; i < times; i++) {
-            assertThat(counter.tryConsume(회원)).isTrue();
+            assertThat(counter.tryConsume(회원).allowed()).isTrue();
         }
     }
 

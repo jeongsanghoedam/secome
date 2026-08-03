@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.ssafy.secome.ai.infrastructure.AiServerClient;
 import com.ssafy.secome.ai.infrastructure.RevisionDocumentRequest;
 import com.ssafy.secome.ai.infrastructure.RevisionDocumentResponse;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,7 @@ class DocumentRevisionAiServiceTest {
     @Test
     @DisplayName("한도를 넘으면 AI 서버를 부르지 않는다")
     void 한도_초과() {
-        willThrow(new AiCallRateExceededException(10L))
+        willThrow(new AiCallRateExceededException(10L, Duration.ofSeconds(42)))
                 .given(aiCallLimiter).requireWithinLimit(10L);
 
         assertThatThrownBy(() -> documentRevisionAiService.recommendTitlesToRevise(

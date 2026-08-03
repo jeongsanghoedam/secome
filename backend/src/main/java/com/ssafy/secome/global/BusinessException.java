@@ -1,5 +1,7 @@
 package com.ssafy.secome.global;
 
+import java.time.Duration;
+import java.util.Optional;
 import lombok.Getter;
 
 /**
@@ -28,6 +30,18 @@ public abstract class BusinessException extends RuntimeException {
     protected BusinessException(ErrorCode errorCode, String message) {
         super(message);
         this.errorCode = errorCode;
+    }
+
+    /**
+     * 언제 다시 오면 되는지 아는 예외는 이걸 재정의한다. {@link GlobalExceptionHandler} 가
+     * {@code Retry-After} 헤더로 옮긴다. 기본값은 "모른다" 다.
+     *
+     * <p>HTTP 개념이 예외에 있어도 되는 이유는 이미 {@link ErrorCode} 로 {@code HttpStatus} 를
+     * 들고 다니기 때문이다. 이것만 모르는 척할 이유가 없다. 대신 이렇게 두면 핸들러가 어느 도메인
+     * 예외 타입도 import 하지 않는다 — "타입별 매핑이 여기 있으면 안 된다" 는 규칙이 유지된다.
+     */
+    public Optional<Duration> retryAfter() {
+        return Optional.empty();
     }
 
     /** 경계에서 외부 예외를 변환할 때. 원인의 스택트레이스를 잃지 않는다. */

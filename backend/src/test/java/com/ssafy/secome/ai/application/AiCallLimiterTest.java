@@ -2,13 +2,17 @@ package com.ssafy.secome.ai.application;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.throwable;
 
 import com.ssafy.secome.ai.domain.AiCallCounter;
 import com.ssafy.secome.ai.domain.AiCallQuota;
+import com.ssafy.secome.global.BusinessException;
 import com.ssafy.secome.global.ErrorCode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,5 +52,17 @@ class AiCallLimiterTest {
 
         assertThatThrownBy(() -> limiter.requireWithinLimit(회원))
                 .hasMessageContaining("회원 1");
+    }
+
+    @Test
+    @DisplayName("예외가 언제 풀리는지를 들고 나간다 — 11:00:00 에 막혔으니 다음 분까지 60 초")
+    void 예외에_대기_시간이_담긴다() {
+        limiter.requireWithinLimit(회원);
+        limiter.requireWithinLimit(회원);
+
+        assertThatThrownBy(() -> limiter.requireWithinLimit(회원))
+                .asInstanceOf(throwable(AiCallRateExceededException.class))
+                .extracting(BusinessException::retryAfter)
+                .isEqualTo(Optional.of(Duration.ofSeconds(60)));
     }
 }

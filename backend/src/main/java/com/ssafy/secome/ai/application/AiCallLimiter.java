@@ -1,6 +1,7 @@
 package com.ssafy.secome.ai.application;
 
 import com.ssafy.secome.ai.domain.AiCallCounter;
+import com.ssafy.secome.ai.domain.AiCallDecision;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -24,10 +25,11 @@ public class AiCallLimiter {
 
     private final AiCallCounter aiCallCounter;
 
-    /** 한도가 남았으면 한 번을 깎고 돌아온다. 남지 않았으면 던진다. */
+    /** 한도가 남았으면 한 번을 깎고 돌아온다. 남지 않았으면 언제 풀리는지를 실어 던진다. */
     public void requireWithinLimit(Long memberId) {
-        if (!aiCallCounter.tryConsume(memberId)) {
-            throw new AiCallRateExceededException(memberId);
+        AiCallDecision decision = aiCallCounter.tryConsume(memberId);
+        if (decision.blocked()) {
+            throw new AiCallRateExceededException(memberId, decision.retryAfter());
         }
     }
 }

@@ -14,6 +14,7 @@ import com.ssafy.secome.meeting.application.NotHostException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
+import java.time.Duration;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -21,10 +22,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -46,7 +47,7 @@ class GlobalExceptionHandlerTest {
                 Arguments.of(new MeetingFullException(), HttpStatus.CONFLICT, "MEETING_006"),
                 Arguments.of(new NotHostException(), HttpStatus.FORBIDDEN, "AUTH_005"),
                 Arguments.of(new ParticipantNotFoundException(), HttpStatus.NOT_FOUND, "MEETING_007"),
-                Arguments.of(new AiCallRateExceededException(7L), HttpStatus.TOO_MANY_REQUESTS, "AI_004"),
+                Arguments.of(new AiCallRateExceededException(7L, Duration.ofSeconds(42)), HttpStatus.TOO_MANY_REQUESTS, "AI_004"),
                 Arguments.of(new LiveKitCommunicationException("연결 실패"),
                         HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500"));
     }
@@ -80,6 +81,52 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         Assertions.assertNotNull(response.getBody());
         assertThat(response.getBody().code()).isEqualTo("COMMON_500");
+    }
+
+    @Nested
+    @DisplayName("Retry-After 는 언제 다시 오면 되는지 아는 예외에만 붙는다")
+    class 재시도_시점 {
+
+        @Test
+        @DisplayName("초 단위 정수로 붙는다")
+        void 붙는다() {
+            ResponseEntity<ErrorResponse> response = handler.handleBusiness(
+                    new AiCallRateExceededException(7L, Duration.ofSeconds(42)),
+                    new MockHttpServletRequest("POST", "/api/meetings/1/minutes"));
+
+            assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("42");
+        }
+
+        // 내림하면 클라이언트가 아직 풀리지 않은 시각에 다시 와서 429 를 한 번 더 받는다.
+        @Test
+        @DisplayName("소수점은 올린다")
+        void 올림한다() {
+            ResponseEntity<ErrorResponse> response = handler.handleBusiness(
+                    new AiCallRateExceededException(7L, Duration.ofMillis(30_001)),
+                    new MockHttpServletRequest("POST", "/api/meetings/1/minutes"));
+
+            assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("31");
+        }
+
+        // 0 은 "지금 바로" 로 읽힌다.
+        @Test
+        @DisplayName("1 초 미만이어도 최소 1 초를 준다")
+        void 최소_1초() {
+            ResponseEntity<ErrorResponse> response = handler.handleBusiness(
+                    new AiCallRateExceededException(7L, Duration.ZERO),
+                    new MockHttpServletRequest("POST", "/api/meetings/1/minutes"));
+
+            assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
+        }
+
+        @Test
+        @DisplayName("모르는 예외에는 붙지 않는다 — 재시도해도 소용없는 403 에 대기 시간을 주면 안 된다")
+        void 안_붙는다() {
+            ResponseEntity<ErrorResponse> response = handler.handleBusiness(
+                    new NotHostException(), new MockHttpServletRequest("DELETE", "/api/meetings/1"));
+
+            assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isNull();
+        }
     }
 
     @Nested
@@ -143,7 +190,7 @@ class GlobalExceptionHandlerTest {
         @Test
         @DisplayName("맥락이 있으면 한 줄에 붙는다 — 429 가 몇 번인지 말고 누구인지가 보여야 한다")
         void 맥락_있음() {
-            handler.handleBusiness(new AiCallRateExceededException(7L),
+            handler.handleBusiness(new AiCallRateExceededException(7L, Duration.ofSeconds(42)),
                     new MockHttpServletRequest("POST", "/api/meetings/1/minutes"));
 
             assertThat(경고())

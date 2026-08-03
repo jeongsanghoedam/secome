@@ -1,6 +1,7 @@
 package com.ssafy.secome.ai.domain;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -36,12 +37,13 @@ public class AiCallCounter {
     }
 
     /**
-     * 한도가 남았으면 한 번을 깎고 {@code true}, 남지 않았으면 아무것도 바꾸지 않고 {@code false}.
+     * 한도가 남았으면 한 번을 깎고 허용하고, 남지 않았으면 아무것도 바꾸지 않고 언제 풀리는지를
+     * 함께 알려준다.
      *
      * <p>확인과 깎기를 두 메서드로 나누면 그 사이로 동시 요청이 끼어들어 둘 다 통과한다. 이름에
      * "그리고" 가 들어가지만 쪼갤 수 없다 — 한 덩어리여야 하는 것이 이 메서드의 존재 이유다.
      */
-    public boolean tryConsume(Long memberId) {
+    public AiCallDecision tryConsume(Long memberId) {
         return windowsByMember
                 .computeIfAbsent(memberId, id -> new MemberWindows(quota))
                 .tryConsume(clock.instant());
@@ -64,16 +66,35 @@ public class AiCallCounter {
         }
 
         // 회원마다 자물쇠가 따로라 서로를 기다리지 않는다. 한 회원의 두 윈도만 함께 잠근다.
-        private synchronized boolean tryConsume(Instant now) {
+        private synchronized AiCallDecision tryConsume(Instant now) {
             minute.rollOverIfElapsed(now);
             hour.rollOverIfElapsed(now);
 
             if (minute.isFull() || hour.isFull()) {
-                return false;
+                return AiCallDecision.blockFor(retryAfter(now));
             }
             minute.increase();
             hour.increase();
-            return true;
+            return AiCallDecision.allow();
+        }
+
+        /**
+         * 찬 윈도 중 <b>가장 늦게 열리는</b> 쪽까지. 짧은 쪽을 알려주면 사용자가 그때 다시 와서
+         * 429 를 한 번 더 받는다 — 분이 넘어가도 시간 한도가 차 있으면 여전히 막힌다.
+         */
+        private Duration retryAfter(Instant now) {
+            Duration wait = Duration.ZERO;
+            if (minute.isFull()) {
+                wait = later(wait, minute.timeUntilNextWindow(now));
+            }
+            if (hour.isFull()) {
+                wait = later(wait, hour.timeUntilNextWindow(now));
+            }
+            return wait;
+        }
+
+        private static Duration later(Duration a, Duration b) {
+            return a.compareTo(b) >= 0 ? a : b;
         }
     }
 
@@ -104,6 +125,12 @@ public class AiCallCounter {
 
         private boolean isFull() {
             return count >= limit;
+        }
+
+        // rollOverIfElapsed 를 지난 뒤라 start 는 now 를 담은 윈도의 시작이다. 그래서 이 값은
+        // 항상 0 보다 크다.
+        private Duration timeUntilNextWindow(Instant now) {
+            return Duration.between(now, start.plus(1, unit));
         }
 
         private void increase() {

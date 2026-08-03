@@ -3,6 +3,7 @@ package com.ssafy.secome.global;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.ssafy.secome.document.domain.DocumentCategory;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -27,7 +28,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (e.getErrorCode().getStatus().is5xxServerError()) {
             log.error("서버 오류로 변환된 예외: {} {}", request.getMethod(), request.getRequestURI(), e);
         }
-        return build(e.getErrorCode(), request, contextOf(e));
+        ResponseEntity<ErrorResponse> response = build(e.getErrorCode(), request, contextOf(e));
+        return e.retryAfter()
+                .map(retryAfter -> withRetryAfter(response, retryAfter))
+                .orElse(response);
+    }
+
+    /**
+     * RFC 9110 의 {@code delta-seconds} 는 정수다.
+     *
+     * <p><b>올림한다.</b> 내림하면 클라이언트가 아직 풀리지 않은 시각에 다시 와서 429 를 한 번 더
+     * 받는다. 0 은 "지금 바로" 로 읽히므로 최소 1 초를 준다.
+     */
+    private ResponseEntity<ErrorResponse> withRetryAfter(
+            ResponseEntity<ErrorResponse> response,
+            Duration retryAfter
+    ) {
+        long seconds = Math.max(1, (retryAfter.toMillis() + 999) / 1000);
+        return ResponseEntity.status(response.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+                .body(response.getBody());
     }
 
     // Spring MVC 의 프로토콜 Exception 외의 예상치 못한 예외를 다룸

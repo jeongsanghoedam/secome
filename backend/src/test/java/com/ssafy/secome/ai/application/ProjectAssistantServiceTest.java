@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.ssafy.secome.project.application.ProjectMembershipReader;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -59,7 +60,7 @@ class ProjectAssistantServiceTest {
     @DisplayName("한도를 넘으면 AI 서버까지 가지 않는다")
     void 한도_초과() {
         when(membershipReader.isMember(7L, 42L)).thenReturn(true);
-        doThrow(new AiCallRateExceededException(42L)).when(limiter).requireWithinLimit(42L);
+        doThrow(new AiCallRateExceededException(42L, Duration.ofSeconds(42))).when(limiter).requireWithinLimit(42L);
 
         assertThatThrownBy(() -> service.answer(QUESTION))
                 .isInstanceOf(AiCallRateExceededException.class);
