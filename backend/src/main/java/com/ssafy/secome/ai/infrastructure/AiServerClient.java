@@ -47,4 +47,18 @@ public class AiServerClient {
             throw new AiServerCommunicationException(e);
         }
     }
+
+    // 회의록 + 문서 제목 목록만 보고 고칠 문서 제목을 추린다(ai/docs/API.md 4.5).
+    public RevisionDocumentResponse revisionDocument(RevisionDocumentRequest request) {
+        try {
+            return restClient.post()
+                    .uri("/ai/documents/revision-document")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(RevisionDocumentResponse.class);
+        } catch (RestClientException e) {
+            throw new AiServerCommunicationException(e);
+        }
+    }
 }

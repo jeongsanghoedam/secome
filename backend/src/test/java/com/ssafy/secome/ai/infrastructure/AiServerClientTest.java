@@ -109,4 +109,33 @@ class AiServerClientTest {
                 new FinalSummaryRequest(List.of(new TranscribedUtterance(0.0, 1.0, "안녕하세요.")))))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
+
+    @Test
+    @DisplayName("revisionDocument()는 갱신 대상 선별 요청을 보내고 응답을 그대로 역직렬화한다")
+    void revisionDocument_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/documents/revision-document"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andRespond(withSuccess("""
+                        {"titles": ["API 명세서", "요구사항 명세서"]}
+                        """, MediaType.APPLICATION_JSON));
+
+        RevisionDocumentResponse response = client.revisionDocument(new RevisionDocumentRequest(
+                "# 로그인 방식 확정 회의\n## 결정 사항\n- 구글 로그인 단일화",
+                List.of("API 명세서", "요구사항 명세서", "화면 설계서")));
+
+        server.verify();
+        assertThat(response.titles()).containsExactly("API 명세서", "요구사항 명세서");
+    }
+
+    @Test
+    @DisplayName("revisionDocument()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void revisionDocument_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/documents/revision-document"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.revisionDocument(
+                new RevisionDocumentRequest("회의록", List.of("문서 제목"))))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
 }
