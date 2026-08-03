@@ -87,6 +87,34 @@ public class DocumentDetailController {
     }
 
     @Operation(
+            summary = "문서 이름 변경",
+            description = "문서 제목만 바꿉니다. 본문·카테고리·위치는 건드리지 않습니다. "
+                    + "사이드바 트리에서 문서 우클릭 → '이름 변경' 경로 전용이며, "
+                    + "편집 화면에서 제목을 고치는 것은 문서 수정(PUT)을 씁니다. "
+                    + "프로젝트 멤버면 누구나 바꿀 수 있습니다."
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "이름 변경 성공",
+                    content = @Content(schema = @Schema(implementation = DocumentRenameResponse.class))
+            ),
+            @ApiResponse(responseCode = "400", description = "COMMON_001: title 누락·공백 또는 300자 초과"),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음")
+    })
+    @PatchMapping("/{id}")
+    public ResponseEntity<DocumentRenameResponse> renameDocument(
+            @Parameter(description = "이름을 바꿀 문서 ID", required = true)
+            @PathVariable("id") UUID id,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody DocumentRenameRequest request
+    ) {
+        DocumentResult document = documentService.renameDocument(id, memberId, request.toCommand());
+        return ResponseEntity.ok(DocumentRenameResponse.from(document));
+    }
+
+    @Operation(
             summary = "문서 수정",
             description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 프로젝트 멤버면 누구나 수정할 수 있습니다. "
                     + "부분 수정이 아니라 덮어쓰기라 세 필드를 모두 보내야 합니다."

@@ -284,6 +284,52 @@ class DocumentDetailControllerTest {
                 .andExpect(jsonPath("$.code").value("DOC_001"));
     }
 
+    @Test
+    @DisplayName("PATCH 이름 변경 정상이면 200 과 바뀐 제목을 반환한다")
+    void 이름_변경_200() throws Exception {
+        when(documentService.renameDocument(any(), any(), any())).thenReturn(document());
+
+        mockMvc.perform(patch(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"새 제목"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(DOCUMENT_ID.toString()))
+                .andExpect(jsonPath("$.folderId").value(FOLDER_ID.toString()))
+                .andExpect(jsonPath("$.title").value("새코미 MVP 기획서 초안"))
+                .andExpect(jsonPath("$.content").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("title 이 공백이면 400 COMMON_001 이고 서비스는 호출되지 않는다")
+    void 이름_변경_제목_공백_400() throws Exception {
+        mockMvc.perform(patch(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"  "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(documentService, never()).renameDocument(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("멤버가 아니면 이름 변경도 403 DOC_004")
+    void 이름_변경_멤버_아님_403() throws Exception {
+        when(documentService.renameDocument(any(), any(), any()))
+                .thenThrow(new NotProjectMemberException(1L, 99L));
+
+        mockMvc.perform(patch(PATH)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"새 제목"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("DOC_004"));
+    }
+
     private DocumentResult document() {
         return new DocumentResult(
                 DOCUMENT_ID,
