@@ -16,7 +16,11 @@ public record CreateProjectRequest(
 ) {
 
     // 질문 문구는 프론트 상수라 원소가 있으면 문구도 반드시 온다.
-    public record InterviewAnswerRequest(@NotBlank @Size(max = 500) String questionText, String answerText) {
+    public record InterviewAnswerRequest(
+            @NotBlank @Size(max = 500) String questionText,
+            // AI 전송 절단값(1,000자)과 같은 수 — 저장되는 것과 AI 가 쓰는 것을 한 계약으로 묶는다
+            @Size(max = 1000) String answerText
+    ) {
     }
 
     public CreateProjectCommand toCommand(Long leaderId) {

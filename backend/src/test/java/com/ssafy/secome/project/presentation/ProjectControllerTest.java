@@ -118,6 +118,19 @@ class ProjectControllerTest {
     }
 
     @Test
+    @DisplayName("POST /projects 는 answerText 가 1,000자를 넘으면 400 COMMON_001")
+    void 생성_답변_길이초과_400() throws Exception {
+        String longAnswer = "가".repeat(1001);
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","interviewAnswers":[{"questionText":"질문","answerText":"%s"}]}
+                                """.formatted(longAnswer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
     @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
     void 생성_인터뷰_빈배열_201() throws Exception {
         when(projectCreationService.createProject(any()))
