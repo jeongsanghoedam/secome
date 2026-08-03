@@ -127,107 +127,107 @@ function DocumentsExplorer() {
         </Button>
       </GlobalHeaderPortal>
 
-      {/* 아이콘 그리드 */}
-      {items.length === 0 ? (
+      {/* 아이콘 그리드 — 빈 폴더여도 '..' 타일은 첫 칸에 그대로 둔다 */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] content-start gap-1 overflow-y-auto p-4">
+        {/* 폴더 안에서는 첫 칸에 '..' 타일을 상시로 둔다 — 클릭하면 위로 이동,
+              드래그해 놓으면 부모로 꺼낸다. 드래그 때만 끼워 넣으면 아이템이 밀린다. */}
+        {folderId && (
+          <button
+            type="button"
+            title="상위 폴더"
+            onClick={() => router.push(hrefOf(crumbs.at(-2)?.id))}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(NODE_MIME)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              setDragOverId(PARENT_DROP_ID);
+            }}
+            onDragLeave={() => setDragOverId((prev) => (prev === PARENT_DROP_ID ? null : prev))}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverId(null);
+              const payload = readPayload(e);
+              if (!payload) return;
+              // 부모가 최상위면 null — 이동 API 의 '최상위로' 와 같은 표현이다
+              moveNode({ node: payload, targetId: crumbs.at(-2)?.id ?? null });
+            }}
+            className={`text-text-secondary flex flex-col items-center gap-1.5 rounded-md p-3 ${
+              dragOverId === PARENT_DROP_ID ? 'bg-bg-active' : 'hover:bg-msg-hover'
+            }`}
+          >
+            <FolderUp size={40} strokeWidth={1.25} />
+            <span className="line-clamp-2 w-full text-center text-xs">..</span>
+          </button>
+        )}
+        {items.map((node) => (
+          <button
+            key={node.id}
+            type="button"
+            onClick={() =>
+              router.push(node.type === 'FOLDER' ? hrefOf(node.id) : `${basePath}/${node.id}`)
+            }
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ node, x: e.clientX, y: e.clientY });
+            }}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(
+                NODE_MIME,
+                JSON.stringify({ type: node.type, id: node.id, title: node.title }),
+              );
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            // 드롭 성공·취소 어느 쪽이든 마지막에 불린다 — 남은 하이라이트를 지운다
+            onDragEnd={() => setDragOverId(null)}
+            // 폴더만 drop 대상이다. dragover 중에는 보안상 getData 를 못 읽으므로 types 로 거른다.
+            onDragOver={
+              node.type === 'FOLDER'
+                ? (e) => {
+                    if (!e.dataTransfer.types.includes(NODE_MIME)) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    setDragOverId(node.id);
+                  }
+                : undefined
+            }
+            onDragLeave={
+              node.type === 'FOLDER'
+                ? () => setDragOverId((prev) => (prev === node.id ? null : prev))
+                : undefined
+            }
+            onDrop={
+              node.type === 'FOLDER'
+                ? (e) => {
+                    e.preventDefault();
+                    setDragOverId(null);
+                    const payload = readPayload(e);
+                    // 자기 자신에게 드롭은 무시. 자기 하위로의 순환은 서버가 409 로 거른다.
+                    if (!payload || payload.id === node.id) return;
+                    moveNode({ node: payload, targetId: node.id });
+                  }
+                : undefined
+            }
+            className={`flex flex-col items-center gap-1.5 rounded-md p-3 ${
+              dragOverId === node.id ? 'bg-bg-active' : 'hover:bg-msg-hover'
+            }`}
+            title={node.title}
+          >
+            {node.type === 'FOLDER' ? (
+              <Folder size={40} strokeWidth={1.25} className="text-warning fill-warning/20" />
+            ) : (
+              <FileText size={40} strokeWidth={1.25} className="text-badge" />
+            )}
+            <span className="text-text-primary line-clamp-2 w-full text-center text-xs break-all">
+              {node.title}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {items.length === 0 && (
         <div className="text-text-muted flex flex-1 items-center justify-center text-sm">
           폴더가 비어 있습니다.
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] content-start gap-1 overflow-y-auto p-4">
-          {/* 폴더 안에서는 첫 칸에 '..' 타일을 상시로 둔다 — 클릭하면 위로 이동,
-              드래그해 놓으면 부모로 꺼낸다. 드래그 때만 끼워 넣으면 아이템이 밀린다. */}
-          {folderId && (
-            <button
-              type="button"
-              title="상위 폴더"
-              onClick={() => router.push(hrefOf(crumbs.at(-2)?.id))}
-              onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes(NODE_MIME)) return;
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                setDragOverId(PARENT_DROP_ID);
-              }}
-              onDragLeave={() => setDragOverId((prev) => (prev === PARENT_DROP_ID ? null : prev))}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverId(null);
-                const payload = readPayload(e);
-                if (!payload) return;
-                // 부모가 최상위면 null — 이동 API 의 '최상위로' 와 같은 표현이다
-                moveNode({ node: payload, targetId: crumbs.at(-2)?.id ?? null });
-              }}
-              className={`text-text-secondary flex flex-col items-center gap-1.5 rounded-md p-3 ${
-                dragOverId === PARENT_DROP_ID ? 'bg-bg-active' : 'hover:bg-msg-hover'
-              }`}
-            >
-              <FolderUp size={40} strokeWidth={1.25} />
-              <span className="line-clamp-2 w-full text-center text-xs">..</span>
-            </button>
-          )}
-          {items.map((node) => (
-            <button
-              key={node.id}
-              type="button"
-              onClick={() =>
-                router.push(node.type === 'FOLDER' ? hrefOf(node.id) : `${basePath}/${node.id}`)
-              }
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setMenu({ node, x: e.clientX, y: e.clientY });
-              }}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData(
-                  NODE_MIME,
-                  JSON.stringify({ type: node.type, id: node.id, title: node.title }),
-                );
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              // 드롭 성공·취소 어느 쪽이든 마지막에 불린다 — 남은 하이라이트를 지운다
-              onDragEnd={() => setDragOverId(null)}
-              // 폴더만 drop 대상이다. dragover 중에는 보안상 getData 를 못 읽으므로 types 로 거른다.
-              onDragOver={
-                node.type === 'FOLDER'
-                  ? (e) => {
-                      if (!e.dataTransfer.types.includes(NODE_MIME)) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      setDragOverId(node.id);
-                    }
-                  : undefined
-              }
-              onDragLeave={
-                node.type === 'FOLDER'
-                  ? () => setDragOverId((prev) => (prev === node.id ? null : prev))
-                  : undefined
-              }
-              onDrop={
-                node.type === 'FOLDER'
-                  ? (e) => {
-                      e.preventDefault();
-                      setDragOverId(null);
-                      const payload = readPayload(e);
-                      // 자기 자신에게 드롭은 무시. 자기 하위로의 순환은 서버가 409 로 거른다.
-                      if (!payload || payload.id === node.id) return;
-                      moveNode({ node: payload, targetId: node.id });
-                    }
-                  : undefined
-              }
-              className={`flex flex-col items-center gap-1.5 rounded-md p-3 ${
-                dragOverId === node.id ? 'bg-bg-active' : 'hover:bg-msg-hover'
-              }`}
-              title={node.title}
-            >
-              {node.type === 'FOLDER' ? (
-                <Folder size={40} strokeWidth={1.25} className="text-warning fill-warning/20" />
-              ) : (
-                <FileText size={40} strokeWidth={1.25} className="text-badge" />
-              )}
-              <span className="text-text-primary line-clamp-2 w-full text-center text-xs break-all">
-                {node.title}
-              </span>
-            </button>
-          ))}
         </div>
       )}
 

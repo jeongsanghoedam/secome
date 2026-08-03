@@ -12,20 +12,22 @@ import {
 } from '@/hooks/useDocuments';
 import { ApiError, api } from '@/lib/api';
 
-function countDescendants(node: TreeNode): { folders: number; documents: number } {
+/** 자손 폴더 수와 자손 문서 id 목록. 경고 문구와 삭제 후 캐시 정리가 함께 쓴다 */
+function collectDescendants(node: TreeNode): { folders: number; documentIds: string[] } {
   let folders = 0;
-  let documents = 0;
-  for (const child of node.children) {
-    if (child.type === 'FOLDER') {
-      folders += 1;
-      const sub = countDescendants(child);
-      folders += sub.folders;
-      documents += sub.documents;
-    } else {
-      documents += 1;
+  const documentIds: string[] = [];
+  const walk = (parent: TreeNode) => {
+    for (const child of parent.children) {
+      if (child.type === 'FOLDER') {
+        folders += 1;
+        walk(child);
+      } else {
+        documentIds.push(child.id);
+      }
     }
-  }
-  return { folders, documents };
+  };
+  walk(node);
+  return { folders, documentIds };
 }
 
 /**
@@ -36,7 +38,7 @@ function countDescendants(node: TreeNode): { folders: number; documents: number 
 export function DeleteNodeDialog({ projectId, node }: { projectId: string; node: TreeNode }) {
   const isFolder = node.type === 'FOLDER';
   const queryClient = useQueryClient();
-  const counts = isFolder ? countDescendants(node) : null;
+  const descendants = isFolder ? collectDescendants(node) : null;
 
   const { mutate: remove, isPending } = useMutation({
     mutationFn: () =>
@@ -45,6 +47,11 @@ export function DeleteNodeDialog({ projectId, node }: { projectId: string; node:
       queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
       if (isFolder) {
         queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
+        // 함께 지워진 하위 문서들의 상세 캐시도 걷어낸다 — 남겨두면 뒤로가기로
+        // 삭제된 문서에 들어갔을 때 캐시된 내용이 잠깐 보인다
+        descendants?.documentIds.forEach((id) =>
+          queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(id) }),
+        );
       } else {
         queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(node.id) });
       }
@@ -64,9 +71,10 @@ export function DeleteNodeDialog({ projectId, node }: { projectId: string; node:
         <p className="text-text-primary text-sm">
           &lsquo;{node.title}&rsquo; {isFolder ? '폴더를' : '문서를'} 삭제하시겠습니까?
         </p>
-        {counts && (counts.folders > 0 || counts.documents > 0) && (
+        {descendants && (descendants.folders > 0 || descendants.documentIds.length > 0) && (
           <p className="text-error text-sm">
-            하위 폴더 {counts.folders}개와 문서 {counts.documents}개도 함께 삭제됩니다.
+            하위 폴더 {descendants.folders}개와 문서 {descendants.documentIds.length}개도 함께
+            삭제됩니다.
           </p>
         )}
         <p className="text-text-secondary text-xs">삭제한 항목은 복구할 수 없습니다.</p>

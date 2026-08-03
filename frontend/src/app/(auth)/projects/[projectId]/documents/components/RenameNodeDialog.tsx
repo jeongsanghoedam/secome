@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
 import {
+  ALL_DOCUMENTS_QUERY_KEY,
   DOC_ERROR_MESSAGES,
   DOCUMENT_QUERY_KEY,
   DOCUMENT_TITLE_MAX_LENGTH,
@@ -37,6 +38,8 @@ export function RenameNodeDialog({ projectId, node }: { projectId: string; node:
       queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
       if (isFolder) {
         queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
+        // 폴더 이름은 하위 모든 문서 상세의 folderPath(브레드크럼)에 들어간다
+        queryClient.invalidateQueries({ queryKey: ALL_DOCUMENTS_QUERY_KEY });
       } else {
         queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(node.id) });
       }

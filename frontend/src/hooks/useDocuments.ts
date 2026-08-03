@@ -194,6 +194,12 @@ export function folderChain(
 
 export const TREE_QUERY_KEY = (projectId: string | number) => ['project', projectId, 'tree'];
 export const DOCUMENT_QUERY_KEY = (documentId: string) => ['document', documentId];
+/**
+ * 모든 문서 상세 캐시의 공통 접두사. 폴더를 옮기거나 이름을 바꾸면 그 아래 모든 문서의
+ * folderPath(브레드크럼)가 한꺼번에 낡는데, 어느 문서가 영향받는지 세는 것보다 통째로
+ * 무효화하는 편이 싸다.
+ */
+export const ALL_DOCUMENTS_QUERY_KEY = ['document'];
 /** 폴더 검색 캐시의 공통 접두사. 폴더가 바뀌면 이 아래를 통째로 무효화한다. */
 export const FOLDER_SEARCH_QUERY_KEY = (projectId: string | number) => [
   'project',
@@ -238,6 +244,9 @@ export const useMoveNode = (projectId: string) => {
       if (node.type === 'DOCUMENT') {
         // 문서 상세의 브레드크럼(folderPath)이 낡는다
         queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(node.id) });
+      } else {
+        // 폴더가 움직이면 하위 모든 문서 상세의 folderPath 가 낡는다
+        queryClient.invalidateQueries({ queryKey: ALL_DOCUMENTS_QUERY_KEY });
       }
       toast.success(`'${node.title}' 을(를) 이동했습니다.`);
     },
