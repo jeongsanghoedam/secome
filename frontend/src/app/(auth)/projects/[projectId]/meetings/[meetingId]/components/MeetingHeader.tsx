@@ -119,34 +119,43 @@ export function MeetingHeader({
       <div className="flex min-w-0 flex-1 justify-center">
         {progressLoading ? (
           <div className="bg-bg-active h-4 w-48 animate-pulse rounded" />
-        ) : !progress || progress.total === 0 ? null : (
+        ) : !progress || progress.total === 0 ? (
+          <span className="text-text-secondary text-xs">진행할 세션이 없습니다</span>
+        ) : (
           <button
             type="button"
             onClick={openSessionList}
-            className="hover:bg-bg-hover flex min-w-0 items-center gap-3 rounded-md px-3 py-1.5 transition-colors"
+            className="hover:bg-bg-hover flex min-w-0 flex-col items-center rounded-md px-3 py-1 transition-colors"
           >
             {current ? (
               <>
-                <span className="text-text-secondary shrink-0 text-xs">
-                  세션 {progress.currentOrder}/{progress.total}
-                </span>
-                <span className="text-text-primary truncate text-sm font-medium">
-                  {current.topic}
-                </span>
-                {current.startedAt && (
-                  <SessionTimer
-                    startedAt={current.startedAt}
-                    durationMinutes={current.durationMinutes}
-                    serverOffsetMs={progress.serverOffsetMs}
-                  />
+                <div className="flex min-w-0 max-w-full items-center gap-3">
+                  <span className="text-text-secondary shrink-0 text-xs">
+                    세션 {progress.currentOrder}/{progress.total}
+                  </span>
+                  <span className="text-text-primary truncate text-sm font-medium">
+                    {current.topic}
+                  </span>
+                  {current.startedAt && (
+                    <SessionTimer
+                      startedAt={current.startedAt}
+                      durationMinutes={current.durationMinutes}
+                      serverOffsetMs={progress.serverOffsetMs}
+                    />
+                  )}
+                </div>
+                {current.goals.length > 0 && (
+                  <span className="text-text-secondary max-w-full truncate text-xs">
+                    {current.goals.join(' · ')}
+                  </span>
                 )}
               </>
             ) : next ? (
-              <>
+              <div className="flex min-w-0 max-w-full items-center gap-3">
                 <span className="text-text-secondary shrink-0 text-xs">브레이크 타임</span>
                 <BreakTimer />
                 <span className="text-text-muted truncate text-xs">다음: {next.topic}</span>
-              </>
+              </div>
             ) : (
               <span className="text-text-secondary text-xs">모든 세션 종료</span>
             )}
@@ -154,37 +163,38 @@ export function MeetingHeader({
         )}
       </div>
 
-      {/* 오른쪽: 세션 시작/종료(호스트) + 회의 종료(호스트) */}
+      {/* 오른쪽(호스트 전용): 진행 상태에 따라 하나의 버튼이 역할을 바꾼다 —
+          세션 진행 중엔 종료, 브레이크엔 다음 세션 시작, 남은 세션이 없으면 회의 종료 */}
       <div className="flex shrink-0 items-center gap-3">
-        {isHost && current && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => confirmEndSession(current)}
-            isLoading={isMutating}
-            className="gap-1.5"
-          >
-            <Square size={14} />
-            세션 종료
-          </Button>
-        )}
-        {isHost && !current && next && (
-          <Button
-            size="sm"
-            onClick={() => confirmStartSession(next)}
-            isLoading={isMutating}
-            className="gap-1.5"
-          >
-            <Play size={14} />
-            세션 시작
-          </Button>
-        )}
-        {isHost && (
-          <Button variant="danger" size="sm" onClick={confirmEndMeeting} className="gap-1.5">
-            <PhoneForwarded size={14} />
-            회의 종료
-          </Button>
-        )}
+        {isHost &&
+          !progressLoading &&
+          (current ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => confirmEndSession(current)}
+              isLoading={isMutating}
+              className="gap-1.5"
+            >
+              <Square size={14} />
+              세션 종료
+            </Button>
+          ) : next ? (
+            <Button
+              size="sm"
+              onClick={() => confirmStartSession(next)}
+              isLoading={isMutating}
+              className="gap-1.5"
+            >
+              <Play size={14} />
+              세션 시작
+            </Button>
+          ) : (
+            <Button variant="danger" size="sm" onClick={confirmEndMeeting} className="gap-1.5">
+              <PhoneForwarded size={14} />
+              회의 종료
+            </Button>
+          ))}
       </div>
     </div>
   );
