@@ -260,6 +260,26 @@ async def fetch_stale_documents(conn, project_id: int):
     return await conn.fetch(query, project_id)
 
 
+async def delete_orphan_chunks(conn, project_id: int) -> int:
+    """
+    원본 문서가 삭제된 조각을 지운다. 반환값은 지운 조각 수.
+
+    document_chunks 는 documents 로 FK 를 걸지 않아(백엔드 스키마 의존 회피)
+    문서를 지워도 조각이 남는다. 검색은 documents 조인이라 결과엔 안 나오지만,
+    남겨두면 테이블만 계속 커지므로 동기화 때마다 여기서 청소한다.
+    """
+    result = await conn.execute(
+        """
+        DELETE FROM document_chunks c
+        WHERE c.project_id = $1
+          AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = c.document_id)
+        """,
+        project_id,
+    )
+    # asyncpg 는 "DELETE <n>" 문자열을 돌려준다.
+    return int(result.split()[-1])
+
+
 async def replace_document_chunks(conn, document_id, project_id: int, source_updated_at, chunks: list[dict]):
     """
     한 문서의 조각을 통째로 교체한다. chunks 원소는 {"heading", "content", "vector_literal"}.
