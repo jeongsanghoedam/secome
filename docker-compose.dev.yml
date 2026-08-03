@@ -140,7 +140,9 @@ services:
       timeout: 5s
       retries: 20
 
-  # 버킷 생성 + 익명 접근 차단. 공개 노출되는 저장소라 기본값에 기대면 안 된다.
+  # 버킷 둘 생성 + 각자의 익명 접근 정책. 녹음은 서명된 주소로만 열리므로 익명 접근을 끊고,
+  # 사용자 업로드 파일은 만료 없는 주소로 브라우저가 직접 읽으므로 익명 읽기를 연다.
+  # 공개 노출되는 저장소라 기본값에 기대지 않고 양쪽 다 적어 둔다.
   minio-init:
     image: minio/mc:latest
     container_name: secome-minio-init-dev
@@ -153,12 +155,15 @@ services:
       MINIO_ROOT_USER: ${RECORDING_S3_ACCESS_KEY:?RECORDING_S3_ACCESS_KEY 가 필요하다}
       MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
       BUCKET: ${RECORDING_S3_BUCKET:?RECORDING_S3_BUCKET 이 필요하다}
+      FILE_BUCKET: ${FILE_S3_BUCKET:?FILE_S3_BUCKET 이 필요하다}
     entrypoint: >
       /bin/sh -c "
       until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
       do echo 'MinIO 를 기다린다'; sleep 2; done &&
       mc mb --ignore-existing local/$$BUCKET &&
-      mc anonymous set none local/$$BUCKET
+      mc anonymous set none local/$$BUCKET &&
+      mc mb --ignore-existing local/$$FILE_BUCKET &&
+      mc anonymous set download local/$$FILE_BUCKET
       "
     restart: "no"
 

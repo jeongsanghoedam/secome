@@ -79,6 +79,21 @@ recording:
     access-key: ${RECORDING_S3_ACCESS_KEY:secome}
     secret-key: ${RECORDING_S3_SECRET_KEY:secome-secret}
 
+file:
+  # 사용자가 올린 파일을 담는 곳. 녹음과 같은 MinIO 를 쓰지만 버킷과 정책이 다르다 —
+  # 이 버킷은 익명 읽기가 열려 있고, 열람 주소를 서명하지 않는다.
+  #
+  # endpoint 는 브라우저가 그대로 열 주소다. 버킷 이름이 곧 URL 경로 prefix 이므로
+  # (http://localhost:9000/upload/<키>) 이름을 바꾸면 과거 파일의 주소도 같이 바뀐다.
+  #
+  # 이름이 내용이 아니라 출처("사용자가 올린 것")를 말한다. 허용 타입을 나중에 늘리거나
+  # 줄여도 이름이 계속 맞고, 프론트엔드의 public/ 폴더와 부딪히지 않는다.
+  storage:
+    endpoint: ${FILE_S3_ENDPOINT:http://localhost:9000}
+    bucket: ${FILE_S3_BUCKET:upload}
+    access-key: ${FILE_S3_ACCESS_KEY:secome}
+    secret-key: ${FILE_S3_SECRET_KEY:secome-secret}
+
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL:http://localhost:5173/oauth/callback}
   failure-url: ${FRONTEND_FAILURE_URL:http://localhost:5173/login?error=oauth}
