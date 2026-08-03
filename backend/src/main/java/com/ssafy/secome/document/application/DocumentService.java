@@ -81,19 +81,16 @@ public class DocumentService {
         );
     }
 
-    // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
+    /**
+     * 문서를 수정한다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     * 작성자 본인만 수정할 수 있다 — 삭제(작성자 또는 리더)·이동(멤버 누구나)보다 좁다.
+     */
     @Transactional
-    public DocumentResult updateDocument(
-            Long projectId,
-            UUID id,
-            Long memberId,
-            DocumentUpdateCommand command
-    ) {
-        validateProjectExists(projectId);
-        validateProjectMember(projectId, memberId);
-
-        Document document = documentRepository.findByIdAndProjectId(id, projectId)
+    public DocumentResult updateDocument(UUID id, Long memberId, DocumentUpdateCommand command) {
+        Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
 
         if (!document.isAuthor(memberId)) {
             throw new NotDocumentAuthorException(id, memberId);
