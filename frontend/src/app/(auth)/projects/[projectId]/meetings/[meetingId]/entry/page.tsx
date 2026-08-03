@@ -12,6 +12,7 @@ import { useMeetingSessions } from '@/hooks/useMeetingSessions';
 
 import { EntryActionBar } from './components/EntryActionBar';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
+import { ReferenceDocumentsPanel } from './components/ReferenceDocumentsPanel';
 import { SessionPlanPanel } from './components/SessionPlanPanel';
 
 export default function MeetingEntryPage() {
@@ -27,6 +28,9 @@ export default function MeetingEntryPage() {
   const { data: sessionsData } = useMeetingSessions(meetingId);
   const startAt = meeting?.startAt ?? sessionsData?.startAt;
   const { canJoin, minutesLeft } = useCanJoin(startAt);
+  // 시작 시각이 지난(진행 중인) 회의는 세션을 고치지 못한다 — 저장하면 세션이
+  // 전부 재생성되어 진행 이력이 초기화되기 때문. useCanJoin 이 10초마다 갱신한다.
+  const hasStarted = !!startAt && minutesLeft <= 0;
 
   const [activeTab, setActiveTab] = useState<'SESSION' | 'REFERENCES'>('SESSION');
 
@@ -124,11 +128,9 @@ export default function MeetingEntryPage() {
 
             <div className="flex flex-1 flex-col overflow-y-auto p-6">
               {activeTab === 'SESSION' ? (
-                <SessionPlanPanel meetingId={meetingId} />
+                <SessionPlanPanel meetingId={meetingId} readOnly={hasStarted} />
               ) : (
-                <div className="text-text-muted border-border flex flex-1 items-center justify-center rounded-lg border-2 border-dashed text-sm">
-                  참고 문서 기능은 준비 중입니다.
-                </div>
+                <ReferenceDocumentsPanel meetingId={meetingId} />
               )}
             </div>
           </div>
