@@ -6,9 +6,9 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
-import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +22,6 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final FolderReader folderReader;
-    private final MeetingReferenceReader meetingReferenceReader;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipReader projectMembershipReader;
 
@@ -101,8 +100,12 @@ public class DocumentService {
     }
 
     /**
-     * 문서를 영구 삭제한다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
-     * 작성자 본인 또는 그 프로젝트의 리더만 지울 수 있다 — 수정(작성자만)보다 넓다.
+     * 문서를 휴지통으로 보낸다. 행은 남고 deleted_at 만 찍히므로 되살릴 수 있다.
+     * 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     *
+     * <p>프로젝트 멤버면 누구나 지울 수 있다. 작성자·리더로 좁혀 두었던 근거는 "되돌릴 수 없다" 였는데
+     * soft delete 가 그 전제를 없앴다. 폴더 삭제가 이미 멤버 전체였으므로, 폴더로 감싸 지우면 문서
+     * 제한이 우회되던 모순도 함께 사라진다.
      */
     @Transactional
     public void deleteDocument(UUID id, Long memberId) {
@@ -110,10 +113,8 @@ public class DocumentService {
                 .orElseThrow(() -> new DocumentNotFoundException(id));
 
         validateProjectMember(document.getProjectId(), memberId);
-        validateAuthorOrLeader(document, memberId);
-        validateNotReferencedByMeeting(id);
 
-        documentRepository.delete(document);
+        document.delete(LocalDateTime.now());
     }
 
     /**
@@ -149,28 +150,6 @@ public class DocumentService {
         document.moveTo(command.folderId());
 
         return DocumentResult.from(document);
-    }
-
-    /**
-     * meeting_reference_document 가 documents(id) 를 ON DELETE 옵션 없이 참조하므로, 참조된 문서를
-     * 그냥 지우면 FK 위반이 500 으로 새어 나간다. 삭제를 막고 어떤 상황인지 알려주는 편이 낫다.
-     *
-     * <p>회의가 "이 문서를 참고했다"는 기록은 사용자 모르게 사라지면 되돌릴 수 없다. 휴지통(soft delete)이
-     * 들어오면 행을 지우지 않게 되어 이 방어는 필요 없어진다.
-     */
-    private void validateNotReferencedByMeeting(UUID id) {
-        if (meetingReferenceReader.isReferencedByMeeting(id)) {
-            throw new DocumentReferencedByMeetingException(id);
-        }
-    }
-
-    private void validateAuthorOrLeader(Document document, Long memberId) {
-        if (document.isAuthor(memberId)) {
-            return;
-        }
-        if (!projectMembershipReader.isLeader(document.getProjectId(), memberId)) {
-            throw new NotDocumentAuthorException(document.getId(), memberId);
-        }
     }
 
     private void validateProjectExists(Long projectId) {

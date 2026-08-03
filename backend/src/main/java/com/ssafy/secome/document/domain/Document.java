@@ -97,10 +97,6 @@ public class Document {
         this.content = content;
     }
 
-    public boolean isAuthor(Long memberId) {
-        return this.authorId.equals(memberId);
-    }
-
     /**
      * setter 아님 — 소속 폴더만 옮긴다. null 이면 폴더 밖 최상위 문서가 된다.
      *

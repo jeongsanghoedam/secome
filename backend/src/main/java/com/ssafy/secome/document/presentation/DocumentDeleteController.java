@@ -25,13 +25,13 @@ public class DocumentDeleteController {
 
     @Operation(
             summary = "문서 삭제",
-            description = "문서를 영구적으로 삭제합니다. 작성자 본인 또는 해당 프로젝트의 리더만 삭제할 수 있습니다."
+            description = "문서를 휴지통으로 보냅니다. 프로젝트 멤버면 누구나 삭제할 수 있습니다. "
+                    + "행은 남아 있어 되살릴 수 있지만, 복구 화면은 아직 없습니다."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "문서 삭제 성공"),
-            @ApiResponse(responseCode = "403", description = "DOC_002: 작성자도 리더도 아님 / DOC_004: 해당 프로젝트의 멤버가 아님"),
-            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음"),
-            @ApiResponse(responseCode = "409", description = "DOC_005: 회의 참고 문서로 등록되어 있어 삭제할 수 없음")
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "DOC_001: 해당 문서를 찾을 수 없음")
     })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocument(
