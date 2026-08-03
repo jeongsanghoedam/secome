@@ -13,7 +13,6 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderPathSegment;
 import com.ssafy.secome.folder.application.FolderReader;
-import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
