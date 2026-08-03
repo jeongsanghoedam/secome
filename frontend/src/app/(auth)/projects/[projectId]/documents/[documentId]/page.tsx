@@ -5,6 +5,7 @@ import { FileX, Pencil, Trash2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Loader, Tooltip } from '@/components/common';
+import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { DOCUMENT_CATEGORY_LABELS, useDocument } from '@/hooks/useDocuments';
 import { useMember } from '@/hooks/useMember';
 
@@ -32,7 +33,7 @@ export default function DocumentDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="bg-bg-tertiary flex h-screen items-center justify-center">
+      <div className="bg-bg-tertiary flex h-full items-center justify-center">
         <Loader className="h-6 w-6" />
       </div>
     );
@@ -40,7 +41,7 @@ export default function DocumentDetailPage() {
 
   if (isError || !doc) {
     return (
-      <div className="bg-bg-tertiary flex h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+      <div className="bg-bg-tertiary flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <FileX size={40} className="text-text-muted" />
         <p className="text-text-secondary text-sm">
           문서를 찾을 수 없습니다. 삭제되었을 수 있습니다.
@@ -56,9 +57,9 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <div className="bg-bg-tertiary flex h-screen flex-col">
-      {/* 탐색기와 동일한 헤더 바(높이 고정): 폴더 조각 클릭 시 탐색기가 그 폴더를 연 상태로 이동 */}
-      <div className="border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
+    <div className="bg-bg-tertiary flex h-full flex-col">
+      {/* 브레드크럼은 전역 헤더 슬롯으로: 폴더 조각 클릭 시 탐색기가 그 폴더를 연 상태로 이동 */}
+      <GlobalHeaderPortal slot="left">
         <PathBreadcrumb
           root={{ href: `/projects/${projectId}/documents` }}
           items={[
@@ -71,7 +72,7 @@ export default function DocumentDetailPage() {
             { id: doc.id, name: doc.title, type: 'DOCUMENT' as const, current: true },
           ]}
         />
-      </div>
+      </GlobalHeaderPortal>
 
       <div className="relative flex-1 overflow-x-hidden overflow-y-auto p-6">
         {/* 작성 페이지와 같은 A4 용지 */}

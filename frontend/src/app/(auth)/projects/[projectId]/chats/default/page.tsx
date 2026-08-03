@@ -3,8 +3,8 @@
 import { useParams } from 'next/navigation';
 
 import { Loader } from '@/components/common';
+import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { useChatRooms } from '@/hooks/useChatRooms';
-import { useProjects } from '@/hooks/useProjects';
 
 import { ChatRoomView } from './components/ChatRoomView';
 
@@ -12,28 +12,33 @@ import { ChatRoomView } from './components/ChatRoomView';
 export default function DefaultChatRoomPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const { data: rooms, isLoading } = useChatRooms();
-  const { data: projects = [] } = useProjects();
 
   const room = rooms?.find((r) => String(r.projectId) === projectId);
-  // 방 이름은 서버가 내려주지 않는다 — 프로젝트 목록에서 이름을 찾는 것이 계약이다.
-  const projectName = projects.find((p) => String(p.projectId) === projectId)?.projectName;
 
+  let content: React.ReactNode;
   if (isLoading) {
-    return (
+    content = (
       <div className="flex h-full items-center justify-center">
         <Loader label="채팅방을 여는 중..." />
       </div>
     );
-  }
-
-  if (!room) {
-    return (
+  } else if (!room) {
+    content = (
       <div className="flex h-full items-center justify-center">
         <p className="text-text-secondary text-sm">이 프로젝트의 채팅방을 찾을 수 없습니다.</p>
       </div>
     );
+  } else {
+    // key: 다른 프로젝트의 채팅방으로 이동하면 스냅샷·버퍼를 통째로 리셋한다.
+    content = <ChatRoomView key={room.chatRoomId} room={room} />;
   }
 
-  // key: 다른 프로젝트의 채팅방으로 이동하면 스냅샷·버퍼를 통째로 리셋한다.
-  return <ChatRoomView key={room.chatRoomId} room={room} projectName={projectName} />;
+  return (
+    <>
+      <GlobalHeaderPortal slot="left">
+        <h1 className="text-h3 truncate font-semibold">전체 채팅</h1>
+      </GlobalHeaderPortal>
+      {content}
+    </>
+  );
 }

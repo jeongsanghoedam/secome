@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 
 import { Button, dialog, Loader } from '@/components/common';
+import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { findFolder, folderChain, useProjectTree } from '@/hooks/useDocuments';
 
 import { NewFolderDialog } from './components/NewFolderDialog';
@@ -68,8 +69,8 @@ function DocumentsExplorer() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* 탐색기 헤더: 브레드크럼 + 폴더·문서 만들기. 높이는 상세 페이지 헤더와 동일하게 고정 */}
-      <div className="border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
+      {/* 브레드크럼·액션은 전역 헤더 슬롯으로 올린다 — 페이지 자체 헤더 줄을 만들지 않는다 */}
+      <GlobalHeaderPortal slot="left">
         <PathBreadcrumb
           root={{ href: hrefOf(), current: !folderId }}
           items={crumbs.map((crumb, i) => ({
@@ -80,20 +81,21 @@ function DocumentsExplorer() {
             current: i === crumbs.length - 1,
           }))}
         />
-        <div className="flex shrink-0 gap-2">
-          <Button size="sm" variant="secondary" className="flex gap-1.5" onClick={openNewFolder}>
-            <FolderPlus size={14} /> 새 폴더
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="flex gap-1.5"
-            onClick={() => router.push(`${basePath}/write`)}
-          >
-            <PenLine size={14} /> 새 문서
-          </Button>
-        </div>
-      </div>
+      </GlobalHeaderPortal>
+      <GlobalHeaderPortal slot="actions">
+        {/* 헤더 안 버튼은 알림 벨과 같은 배경 없는(ghost) 스타일로 통일한다 */}
+        <Button size="sm" variant="ghost" className="flex gap-1.5" onClick={openNewFolder}>
+          <FolderPlus size={14} /> 새 폴더
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="flex gap-1.5"
+          onClick={() => router.push(`${basePath}/write`)}
+        >
+          <PenLine size={14} /> 새 문서
+        </Button>
+      </GlobalHeaderPortal>
 
       {/* 아이콘 그리드 */}
       {items.length === 0 ? (

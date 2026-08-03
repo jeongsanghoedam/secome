@@ -1,6 +1,5 @@
 'use client';
 
-import { MessageCircle } from 'lucide-react';
 import { Fragment, useLayoutEffect, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -18,13 +17,7 @@ const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '
 /** 같은 사람이 5분 안에 이어 보낸 메시지는 이름·시각을 다시 쓰지 않는다. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
-export function ChatRoomView({
-  room,
-  projectName,
-}: {
-  room: ChatRoomSummary;
-  projectName?: string;
-}) {
+export function ChatRoomView({ room }: { room: ChatRoomSummary }) {
   const {
     messages,
     connection,
@@ -111,20 +104,12 @@ export function ChatRoomView({
 
   return (
     <div className="bg-bg-primary flex h-full flex-col">
-      {/* 문서 탐색기와 동일한 h-14 헤더 바 */}
-      <div className="border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
-        <div className="flex items-center gap-2">
-          <MessageCircle size={18} className="text-text-secondary" />
-          <h1 className="text-h3 font-semibold">
-            {projectName ? `${projectName} 채팅` : '채팅'}
-          </h1>
+      {/* 제목은 전역 헤더(ClientSidebarLayout)가 맡는다 — 헤더 두 줄 방지 */}
+      {connection !== 'connected' && (
+        <div className="bg-bg-secondary text-text-secondary flex shrink-0 items-center justify-center gap-1.5 py-1 text-xs">
+          <Loader size={12} /> 다시 연결하는 중...
         </div>
-        {connection !== 'connected' && (
-          <span className="text-text-secondary flex items-center gap-1.5 text-xs">
-            <Loader size={12} /> 다시 연결하는 중...
-          </span>
-        )}
-      </div>
+      )}
 
       {!initialLoaded ? (
         <div className="flex flex-1 items-center justify-center">
