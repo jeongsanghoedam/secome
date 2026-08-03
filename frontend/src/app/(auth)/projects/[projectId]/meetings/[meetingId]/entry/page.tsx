@@ -12,6 +12,7 @@ import { useMeetingSessions } from '@/hooks/useMeetingSessions';
 
 import { EntryActionBar } from './components/EntryActionBar';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
+import { ReferenceDocumentsPanel } from './components/ReferenceDocumentsPanel';
 import { SessionPlanPanel } from './components/SessionPlanPanel';
 
 export default function MeetingEntryPage() {
@@ -126,9 +127,7 @@ export default function MeetingEntryPage() {
               {activeTab === 'SESSION' ? (
                 <SessionPlanPanel meetingId={meetingId} />
               ) : (
-                <div className="text-text-muted border-border flex flex-1 items-center justify-center rounded-lg border-2 border-dashed text-sm">
-                  참고 문서 기능은 준비 중입니다.
-                </div>
+                <ReferenceDocumentsPanel meetingId={meetingId} />
               )}
             </div>
           </div>
