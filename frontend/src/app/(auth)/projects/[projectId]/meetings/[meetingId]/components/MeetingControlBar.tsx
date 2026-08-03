@@ -3,6 +3,8 @@
 import { Mic, MicOff, Monitor, MonitorOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
 
+import { Tooltip } from '@/components/common';
+
 // 컨트롤 버튼의 시각 상태
 // - active: 기능 켜짐 (마이크 on, 카메라 on)
 // - idle: 켜고 끄는 게 상태 이상을 뜻하지 않는 기능이 꺼진 상태 (화면 공유)
@@ -32,13 +34,15 @@ function ControlButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${toneClass[tone]}`}
-    >
-      {children}
-    </button>
+    <Tooltip content={title}>
+      <button
+        onClick={onClick}
+        aria-label={title}
+        className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${toneClass[tone]}`}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
