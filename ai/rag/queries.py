@@ -40,7 +40,7 @@ async def get_project_details(project_id: int, requester_id: int):
         if not project_row:
             return None
 
-        answers_query = "SELECT question_key, answer_text, sort_order FROM project_interview_answer WHERE project_id = $1 ORDER BY sort_order"
+        answers_query = "SELECT question_text, answer_text, sort_order FROM project_interview_answer WHERE project_id = $1 ORDER BY sort_order"
         answers = await conn.fetch(answers_query, project_id)
 
         members_query = "SELECT member_id, role, joined_at FROM project_member WHERE project_id = $1"

@@ -32,7 +32,7 @@ public class ProjectCreationService {
         for (int i = 0; i < answers.size(); i++) {
             InterviewAnswerCommand answer = answers.get(i);
             projectInterviewAnswerRepository.save(
-                    ProjectInterviewAnswer.create(project.getId(), answer.questionKey(), answer.answerText(), i));
+                    ProjectInterviewAnswer.create(project.getId(), answer.questionText(), answer.answerText(), i));
         }
         chatRoomProvisioningService.createFor(project.getId(), command.leaderId());
         return project;
