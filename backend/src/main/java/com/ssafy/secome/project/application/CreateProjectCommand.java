@@ -9,6 +9,6 @@ public record CreateProjectCommand(
         List<InterviewAnswerCommand> interviewAnswers
 ) {
 
-    public record InterviewAnswerCommand(String questionKey, String answerText) {
+    public record InterviewAnswerCommand(String questionText, String answerText) {
     }
 }
