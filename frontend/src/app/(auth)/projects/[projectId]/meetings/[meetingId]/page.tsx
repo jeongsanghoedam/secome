@@ -24,6 +24,9 @@ export default function MeetingRoomPage() {
   const router = useRouter();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
 
+  // 회의가 끝나면 회의록 페이지로 — 대화 로그 확인과 AI 회의록 생성이 거기서 이어진다.
+  const minutesPath = `/projects/${projectId}/minutes/${meetingId}`;
+
   const { isMicOn: initialMic, isCamOn: initialCam } = useMeetingSettingsStore();
 
   // 회의 제목은 회의 목록 캐시에서 가져온다 (사이드바·entry 페이지와 동일 쿼리)
@@ -53,9 +56,9 @@ export default function MeetingRoomPage() {
     onDisconnected: (reason) => {
       // 내가 건 disconnect(퇴장·회의 종료)는 각 핸들러가 목적지를 정한다 — 여기선 서버발 끊김만.
       if (reason === DisconnectReason.CLIENT_INITIATED) return;
-      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 결과 페이지로
+      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 회의록 페이지로
       if (reason === DisconnectReason.ROOM_DELETED) {
-        router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
+        router.replace(minutesPath);
         return;
       }
       router.replace(`/projects/${projectId}/meetings/${meetingId}/entry`);
@@ -77,7 +80,7 @@ export default function MeetingRoomPage() {
   const handleEndMeeting = async () => {
     try {
       await endMeeting();
-      router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
+      router.replace(minutesPath);
     } catch (error) {
       // 실패해도 나가버리면 호스트가 실패를 모르고, 그대로 아무도 재시도하지 않는다.
       // 종료는 멱등하므로(이미 선점된 회의는 곧바로 재시도된다) 방에 남겨 다시 누를 수 있게 한다.

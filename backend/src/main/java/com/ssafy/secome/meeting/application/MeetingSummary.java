@@ -13,6 +13,8 @@ public record MeetingSummary(
         Long id,
         String title,
         Instant startAt,
+        /** 종료 완료 시각. 진행 중·예정 회의 목록에서는 null 이다. */
+        Instant endedAt,
         int totalDurationMinutes,
         String hostName,
         int participantCount,
@@ -33,6 +35,7 @@ public record MeetingSummary(
                 meeting.getId(),
                 meeting.getTitle(),
                 meeting.getStartAt(),
+                meeting.getEndedAt(),
                 ordered.stream().mapToInt(Session::getDurationMinutes).sum(),
                 hostName(participants, hostNames),
                 participants.size(),
