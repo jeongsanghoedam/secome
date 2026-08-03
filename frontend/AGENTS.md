@@ -10,9 +10,9 @@
 
 | 단  | Token                  | Value     | 쓰임새                                       |
 | --- | ---------------------- | --------- | -------------------------------------------- |
-| 00  | `--color-bg-primary`   | `#FFFFFF` | 콘텐츠 표면 — 카드·문서·다이얼로그           |
-| 01  | `--color-bg-secondary` | `#F8F7F4` | 사이드바·패널                                |
-| 02  | `--color-bg-tertiary`  | `#F2F1ED` | 앱 캔버스 (콘텐츠 뒤 바닥)                   |
+| 00  | `--color-bg-primary`   | `#FFFFFF` | 메인 섹션 전체(헤더+바디)·다이얼로그 — 노션처럼 한 장의 흰 표면 |
+| 01  | `--color-bg-secondary` | `#F8F7F4` | 사이드바·패널 (크롬 전용 — 콘텐츠 안 fill 로 쓰면 흰 바탕에서 안 보인다) |
+| 02  | `--color-bg-tertiary`  | `#F2F1ED` | 콘텐츠 내부 fill — 코드블록·콜아웃·칩·행 hover(msg-hover). 캔버스로 깔지 않는다 |
 | 03  | `--color-bg-hover`     | `#ECEAE4` | hover 전용 — rest 색과 겸용 금지             |
 | 04  | `--color-bg-active`    | `#E4E1D9` | active·선택 — hover 보다 반드시 한 단 진하다 |
 | —   | `--color-border`       | `#E7E4DD` | 표면이 만나는 곳의 구분선 (02½)              |
@@ -72,8 +72,8 @@
 | `--shadow-modal`    | 부유(차단) | 다이얼로그. `--color-scrim` 과 함께                                            |
 
 정지 표면에 테두리와 그림자를 동시에 얹지 않는다 — 구분 수단은 한 번에 하나면 충분하다.
-`shadow-[0_12px_48px...]` 같은 임의 그림자 금지. 예외는 문서 에디터의 A4 지면 하나
-(40px 제목과 함께 "인쇄물" 연출이라 UI 스케일 밖).
+`shadow-[0_12px_48px...]` 같은 임의 그림자 금지. (예전의 A4 지면 예외는 A4 컨셉과 함께
+폐기됐다 — 문서도 노션처럼 흰 페이지 위 플랫 컬럼이다.)
 
 ## 다크 표면 예외
 
@@ -113,7 +113,7 @@
   그룹 제목·이메일·메타는 Caption(`text-xs`). 보조 영역이라고 한 단계 줄이지 않는다 —
   위계는 크기 대신 색(`text-secondary`/`muted`)·대문자·자간으로 만든다.
 - Caption 을 더 줄이고 싶다는 충동은 대개 밀도 문제다. 크기가 아니라 여백(spacing)으로 푼다.
-- 예외는 문서 에디터의 A4 지면 제목(40px) 하나뿐이다 — 인쇄물 조판이라 UI 스케일 밖이다.
+- 예외는 문서 페이지 제목(40px) 하나뿐이다 — 노션식 문서 제목으로, 본문 UI 스케일 밖이다.
 - Font: `Pretendard Variable` — `--font-sans`. 한글·영문을 한 벌로 커버하는 게 선정 이유다.
   `pretendard` npm 패키지를 self-host 하며, dynamic subset(92 청크)이라 필요한 unicode-range만 내려받는다.
   코드 블록만 `--font-mono` 예외이고, 그 밖의 모든 텍스트는 `--font-sans` 를 쓴다.

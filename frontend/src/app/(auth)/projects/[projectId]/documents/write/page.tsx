@@ -83,7 +83,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
   return (
     <div
       ref={scrollRef}
-      className="bg-bg-tertiary relative h-screen overflow-x-hidden overflow-y-auto p-6"
+      className="bg-bg-primary relative h-screen overflow-x-hidden overflow-y-auto p-6"
     >
       <div className="relative mx-auto max-w-4xl">
         <div className="fixed top-6 left-6 z-50">
@@ -91,7 +91,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
             <button
               type="button"
               onClick={handleBack}
-              className="bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors"
+              className="bg-bg-primary text-text-secondary border-border hover:bg-msg-hover hover:text-text-primary flex h-10 w-10 items-center justify-center rounded-full border transition-colors"
               aria-label="문서 목록으로"
             >
               <ArrowLeft size={20} />
@@ -100,15 +100,15 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
         </div>
 
         <div className="fixed right-6 bottom-6 z-50">
-          <Button className="flex gap-1.5 shadow-md" onClick={handleComplete}>
+          <Button className="flex gap-1.5" onClick={handleComplete}>
             <Check size={16} /> {isEdit ? '수정 완료' : '작성 완료'}
           </Button>
         </div>
 
         <div className="relative mt-4 flex items-start gap-6">
-          {/* A4 용지 스타일 에디터 컨텐츠 */}
+          {/* 노션식 플랫 에디터 — A4 용지 대신 흰 페이지 위 고정폭 컬럼 */}
           <div
-            className="bg-bg-primary border-border relative z-10 mx-auto flex min-h-[1123px] w-[794px] shrink-0 cursor-text flex-col rounded-none border px-16 py-20 shadow-[0_12px_48px_rgba(0,0,0,0.12)]"
+            className="mx-auto flex min-h-full w-full max-w-(--content-max-width) shrink-0 cursor-text flex-col px-6 py-12"
             onClick={() => {
               if (editor && !editor.isFocused) {
                 editor.commands.focus('end');
@@ -124,7 +124,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
                 setTitle(e.target.value);
                 setDirty(true);
               }}
-              className="text-text-primary placeholder:text-text-muted mb-8 w-full cursor-text bg-transparent text-center text-[40px] leading-tight font-bold outline-none"
+              className="text-text-primary placeholder:text-text-muted mb-8 w-full cursor-text bg-transparent text-[40px] leading-tight font-bold outline-none"
               onClick={(e) => e.stopPropagation()}
             />
             <EditorContent editor={editor} className="flex-1" />

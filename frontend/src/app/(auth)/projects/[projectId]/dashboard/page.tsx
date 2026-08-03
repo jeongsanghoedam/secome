@@ -5,6 +5,7 @@ import { Key, Plus, User, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Tooltip } from '@/components/common';
+import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { api } from '@/lib/api';
 
@@ -42,10 +43,13 @@ export default function DashboardPage() {
   };
 
   return (
-    <main className="bg-bg-tertiary flex min-h-screen items-center justify-center p-4">
-      <div className="bg-bg-primary shadow-card w-full max-w-md rounded-md p-8 text-center">
-        <h1 className="text-text-primary mb-8 text-2xl font-bold">대시보드</h1>
+    // 플랫: 카드 없이 흰 바디 중앙 컬럼. min-h-screen 이 아니라 h-full — 헤더 높이만큼의 유령 스크롤 방지.
+    <div className="flex h-full items-center justify-center p-6">
+      <GlobalHeaderPortal slot="left">
+        <h1 className="text-h3 truncate font-semibold">대시보드</h1>
+      </GlobalHeaderPortal>
 
+      <div className="w-full max-w-md text-center">
         {/* 도착 전에는 자리 표시 아바타로 "불러오는 중"을 보여준다 — 뒤늦게 나타나면 화면이 덜컹인다 */}
         {membersLoading && (
           <div className="mb-8 flex justify-center -space-x-3">
@@ -67,7 +71,7 @@ export default function DashboardPage() {
 
               return (
                 <Tooltip key={member.memberId} content={tooltipContent} position="top">
-                  <div className="border-bg-primary bg-bg-secondary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold shadow-sm transition-transform hover:z-10 hover:scale-110">
+                  <div className="border-bg-primary bg-bg-tertiary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold transition-transform hover:z-10 hover:scale-110">
                     {member.profileImageUrl ? (
                       <img
                         src={member.profileImageUrl}
@@ -132,6 +136,6 @@ export default function DashboardPage() {
           로그아웃
         </Button>
       </div>
-    </main>
+    </div>
   );
 }

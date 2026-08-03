@@ -36,7 +36,7 @@ export class ApiError extends Error {
  */
 let inflightReissue: Promise<boolean> | null = null;
 
-const requestReissue = (): Promise<boolean> => {
+export const requestReissue = (): Promise<boolean> => {
   if (inflightReissue) return inflightReissue;
 
   inflightReissue = (async () => {

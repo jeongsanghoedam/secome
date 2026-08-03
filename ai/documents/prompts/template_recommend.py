@@ -3,7 +3,7 @@
 
 사용처 : POST /ai/documents/template-recommend  →  documents/service.py 의 recommend_templates()
 모델   : gpt-5, json_mode=True (응답을 JSON 객체로 강제)
-입력   : DocumentTemplateRecommendRequest (프로젝트 이름/설명/유형/팀 규모)
+입력   : DocumentTemplateRecommendRequest (프로젝트 이름/설명 + 인터뷰 질문·답변 목록)
 출력   : {"recommendedTemplates": [{title, description}], "additionalTemplates": [...]}
 
 동작 요약
@@ -25,14 +25,18 @@ def build(data: DocumentTemplateRecommendRequest) -> str:
     prompt += f"- 프로젝트 이름: {data.projectName}\n"
     if data.projectDescription:
         prompt += f"- 프로젝트 설명: {data.projectDescription}\n"
-    if data.projectType:
-        prompt += f"- 프로젝트 유형: {data.projectType}\n"
-    if data.teamSize is not None:
-        prompt += f"- 팀 규모: {data.teamSize}명\n"
+
+    answered = [qa for qa in data.questions if qa.answer.strip()]
+    if answered:
+        prompt += "\n팀이 사전 인터뷰에 이렇게 답했다.\n\n"
+        for qa in answered:
+            prompt += f"Q. {qa.question.strip()}\nA. {qa.answer.strip()}\n\n"
+    else:
+        prompt += "\n"
 
     catalog = "\n".join(f"- {name}" for name in DOCUMENT_TEMPLATE_CATALOG)
     prompt += (
-        f"\n고를 수 있는 문서는 아래 목록뿐이다.\n{catalog}\n\n"
+        f"고를 수 있는 문서는 아래 목록뿐이다.\n{catalog}\n\n"
         "이 중에서 두 그룹으로 나눠 고를 것.\n"
         "1) recommendedTemplates: 이 프로젝트라면 반드시 만들어야 하는 핵심 문서 3~5개.\n"
         "2) additionalTemplates: 필수는 아니지만 추가하면 좋은 문서 3~5개.\n\n"
@@ -41,9 +45,9 @@ def build(data: DocumentTemplateRecommendRequest) -> str:
         "목록에 없는 문서는 절대 만들어내지 말 것.\n"
         "- 같은 문서를 두 그룹에 중복해서 넣지 말 것.\n"
         "- description은 '이 프로젝트에서 이 문서에 무엇을 적어야 하는지'를 "
-        "프로젝트 설명·유형·팀 규모에 맞춰 구체적으로 쓰되, "
+        "프로젝트 정보와 인터뷰 답변에 맞춰 구체적으로 쓰되, "
         "반드시 한 문장, 공백 포함 60자 이내로 끊을 것. 일반론을 쓰지 말 것.\n"
-        "- 어떤 문서를 고를지는 프로젝트에 맞게 판단할 것. "
+        "- 어떤 문서를 고를지는 프로젝트 정보와 인터뷰 답변에서 드러난 성격에 맞게 판단할 것. "
         "(팀이 작으면 문서를 줄이고, 크거나 복잡하면 협업용 문서를 더할 것)\n\n"
         "아래 JSON 형식으로만 답할 것:\n"
         '{"recommendedTemplates": [{"title": "...", "description": "..."}], '

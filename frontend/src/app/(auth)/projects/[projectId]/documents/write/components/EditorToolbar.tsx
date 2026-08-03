@@ -46,7 +46,7 @@ function ToolbarButton({ onClick, isActive, label, children }: ToolbarButtonProp
         className={`inline-flex h-8 w-8 items-center justify-center rounded-sm transition-colors ${
           isActive
             ? 'bg-bg-active text-text-primary'
-            : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+            : 'text-text-secondary hover:bg-msg-hover hover:text-text-primary'
         }`}
       >
         {children}
@@ -131,7 +131,8 @@ export function EditorToolbar({ editor, scrollContainerRef }: EditorToolbarProps
   return (
     <div
       ref={barRef}
-      className="bg-bg-primary border-border shadow-card flex flex-row items-center gap-0.5 rounded-md border p-2 transition-transform duration-300 ease-out lg:sticky lg:top-6 lg:flex-col"
+      // 콘텐츠 위에 뜨는 부유 요소 — 그림자(dropdown)만 쓰고 테두리는 겹치지 않는다
+      className="bg-bg-primary shadow-dropdown flex flex-row items-center gap-0.5 rounded-md p-2 transition-transform duration-300 ease-out lg:sticky lg:top-6 lg:flex-col"
     >
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}

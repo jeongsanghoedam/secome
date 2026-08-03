@@ -36,7 +36,7 @@
   --color-bg-secondary: #f8f7f4;
   /* 01 — 사이드바·패널 */
   --color-bg-tertiary: #f2f1ed;
-  /* 02 — 앱 캔버스 */
+  /* 02 — 콘텐츠 내부 fill (코드블록·콜아웃·칩·행 hover). 캔버스로 깔지 않는다 */
   --color-bg-hover: #eceae4;
   /* 03 — hover 전용. rest 색과 겸용 금지 */
   --color-bg-active: #e4e1d9;
@@ -372,4 +372,89 @@ pre {
   color: var(--color-tag-blue);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ────────────────────────────────────────────────
+   CHAT MARKDOWN — 작성기(tiptap)·수신 메시지(react-markdown) 공용, 채팅 스케일
+   작성기 루트에는 .tiptap 도 붙으므로, 문서 스케일을 이기도록 .tiptap 블록보다 뒤에 둔다.
+   ──────────────────────────────────────────────── */
+
+.chat-markdown h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown p {
+  margin: 0;
+  /* 마크다운 soft break(\n 한 번)는 공백으로 접힌다 — 채팅에서는 줄바꿈으로 보여야 한다 */
+  white-space: pre-wrap;
+}
+.chat-markdown li {
+  white-space: pre-wrap;
+}
+.chat-markdown p + p {
+  margin-top: var(--spacing-1);
+}
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: var(--spacing-5);
+  margin: var(--spacing-1) 0;
+}
+.chat-markdown ul {
+  list-style: disc;
+}
+.chat-markdown ol {
+  list-style: decimal;
+}
+.chat-markdown code {
+  background-color: var(--color-bg-code);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.chat-markdown pre {
+  background-color: var(--color-bg-code);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-2) var(--spacing-3);
+  margin: var(--spacing-1) 0;
+  overflow-x: auto;
+}
+.chat-markdown pre code {
+  background-color: transparent;
+  padding: 0;
+}
+.chat-markdown a {
+  color: var(--color-tag-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.chat-markdown blockquote {
+  border-left: 3px solid var(--color-border);
+  padding-left: var(--spacing-3);
+  margin: var(--spacing-1) 0;
+  color: var(--color-text-secondary);
+}
+.chat-markdown hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: var(--spacing-2) 0;
+}
+/* GFM 표 — 개발자 대상 채팅이라 표가 자주 나온다 */
+.chat-markdown table {
+  border-collapse: collapse;
+  margin: var(--spacing-2) 0;
+}
+.chat-markdown th,
+.chat-markdown td {
+  border: 1px solid var(--color-border);
+  padding: var(--spacing-1) var(--spacing-2);
 }

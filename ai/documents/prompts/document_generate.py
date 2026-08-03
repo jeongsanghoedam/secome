@@ -3,7 +3,7 @@
 
 사용처 : POST /ai/documents/generate  →  documents/service.py 의 generate_document()
 모델   : gpt-5 (llm/client.py 의 call_summary_model)
-입력   : DocumentGenerateRequest (프로젝트 정보 4개 + title/description/siblingTitles)
+입력   : DocumentGenerateRequest (프로젝트 이름/설명/인터뷰 문답 + title/description/siblingTitles)
 출력   : 마크다운 서류 본문. '# {제목}' 으로 시작한다.
 
 동작 요약
@@ -29,10 +29,12 @@ def build(data: DocumentGenerateRequest, title: str) -> str:
     prompt += f"- 이름: {data.projectName}\n"
     if data.projectDescription:
         prompt += f"- 설명: {data.projectDescription}\n"
-    if data.projectType:
-        prompt += f"- 유형: {data.projectType}\n"
-    if data.teamSize is not None:
-        prompt += f"- 팀 규모: {data.teamSize}명\n"
+
+    answered = [qa for qa in data.questions if qa.answer.strip()]
+    if answered:
+        prompt += "\n[팀의 사전 인터뷰 답변]\n"
+        for qa in answered:
+            prompt += f"Q. {qa.question.strip()}\nA. {qa.answer.strip()}\n"
 
     # 사전 회의록은 '문서'가 아니라 '회의 준비 가이드'라서 도입 문구를 달리 준다.
     if title == PRE_MEETING_MINUTES_TITLE:

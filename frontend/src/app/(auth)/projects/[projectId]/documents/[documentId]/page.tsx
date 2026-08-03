@@ -4,7 +4,8 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { FileX, Pencil, Trash2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
-import { Button, dialog, Loader, Tooltip } from '@/components/common';
+import { Button, dialog, Loader } from '@/components/common';
+import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { DOCUMENT_CATEGORY_LABELS, useDocument } from '@/hooks/useDocuments';
 import { useMember } from '@/hooks/useMember';
 
@@ -32,7 +33,7 @@ export default function DocumentDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="bg-bg-tertiary flex h-screen items-center justify-center">
+      <div className="flex h-full items-center justify-center">
         <Loader className="h-6 w-6" />
       </div>
     );
@@ -40,7 +41,7 @@ export default function DocumentDetailPage() {
 
   if (isError || !doc) {
     return (
-      <div className="bg-bg-tertiary flex h-screen flex-col items-center justify-center gap-4 p-8 text-center">
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
         <FileX size={40} className="text-text-muted" />
         <p className="text-text-secondary text-sm">
           문서를 찾을 수 없습니다. 삭제되었을 수 있습니다.
@@ -56,9 +57,9 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <div className="bg-bg-tertiary flex h-screen flex-col">
-      {/* 탐색기와 동일한 헤더 바(높이 고정): 폴더 조각 클릭 시 탐색기가 그 폴더를 연 상태로 이동 */}
-      <div className="border-border flex h-14 shrink-0 items-center justify-between gap-4 border-b px-6">
+    <div className="flex h-full flex-col">
+      {/* 브레드크럼은 전역 헤더 슬롯으로: 폴더 조각 클릭 시 탐색기가 그 폴더를 연 상태로 이동 */}
+      <GlobalHeaderPortal slot="left">
         <PathBreadcrumb
           root={{ href: `/projects/${projectId}/documents` }}
           items={[
@@ -71,18 +72,38 @@ export default function DocumentDetailPage() {
             { id: doc.id, name: doc.title, type: 'DOCUMENT' as const, current: true },
           ]}
         />
-      </div>
+      </GlobalHeaderPortal>
 
-      <div className="relative flex-1 overflow-x-hidden overflow-y-auto p-6">
-        {/* 작성 페이지와 같은 A4 용지 */}
-        <article className="bg-bg-primary border-border relative z-10 mx-auto flex min-h-[1123px] w-[794px] flex-col rounded-none border px-16 py-20 shadow-[0_12px_48px_rgba(0,0,0,0.12)]">
-          <h1 className="text-text-primary mb-4 text-center text-[40px] leading-tight font-bold break-all">
+      {/* 문서 액션 — 흰 바탕에서 안 보이던 플로팅 버튼 대신 탐색기와 같은 헤더 ghost 버튼 */}
+      <GlobalHeaderPortal slot="actions">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="flex gap-1.5"
+          onClick={() => router.push(`/projects/${projectId}/documents/write?documentId=${doc.id}`)}
+        >
+          <Pencil size={14} /> 수정
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-error hover:bg-error/10 flex gap-1.5"
+          onClick={() => dialog.open(<DeleteDocumentDialog doc={doc} />)}
+        >
+          <Trash2 size={14} /> 삭제
+        </Button>
+      </GlobalHeaderPortal>
+
+      <div className="relative flex-1 overflow-x-hidden overflow-y-auto">
+        {/* 노션식 본문 컬럼 — A4 용지 대신 흰 페이지 위 고정폭 텍스트 컬럼 */}
+        <article className="mx-auto flex w-full max-w-(--content-max-width) flex-col px-6 py-12">
+          <h1 className="text-text-primary mb-4 text-[40px] leading-tight font-bold break-all">
             {doc.title}
           </h1>
 
           {/* 문서 정보: 카테고리 · 작성자 · 작성/수정 일시 */}
-          <div className="text-text-secondary mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs">
-            <span className="bg-bg-secondary text-text-primary rounded-full px-2.5 py-0.5">
+          <div className="text-text-secondary mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="bg-bg-tertiary text-text-primary rounded-full px-2.5 py-0.5">
               {DOCUMENT_CATEGORY_LABELS[doc.category] ?? doc.category}
             </span>
             <span>{author?.name || `작성자 #${doc.authorId}`}</span>
@@ -96,32 +117,6 @@ export default function DocumentDetailPage() {
 
           <DocumentViewer content={doc.content} />
         </article>
-      </div>
-
-      {/* 우측 하단 플로팅 액션 (세로 정렬) */}
-      <div className="fixed right-6 bottom-6 z-50 flex flex-col gap-3">
-        <Tooltip content="문서 수정" position="left">
-          <button
-            type="button"
-            onClick={() =>
-              router.push(`/projects/${projectId}/documents/write?documentId=${doc.id}`)
-            }
-            aria-label="문서 수정"
-            className="bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-12 w-12 items-center justify-center rounded-full shadow-md transition-colors"
-          >
-            <Pencil size={18} />
-          </button>
-        </Tooltip>
-        <Tooltip content="문서 삭제" position="left">
-          <button
-            type="button"
-            onClick={() => dialog.open(<DeleteDocumentDialog doc={doc} />)}
-            aria-label="문서 삭제"
-            className="bg-bg-primary text-error hover:bg-error/10 flex h-12 w-12 items-center justify-center rounded-full shadow-md transition-colors"
-          >
-            <Trash2 size={18} />
-          </button>
-        </Tooltip>
       </div>
     </div>
   );

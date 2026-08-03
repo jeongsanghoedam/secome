@@ -10,11 +10,24 @@ import { ApiError } from '@/lib/api';
 
 import { SessionEditorItem, SessionItem } from './SessionEditorItem';
 
-export function SessionPlanPanel({ meetingId }: { meetingId: string }) {
+export function SessionPlanPanel({
+  meetingId,
+  readOnly = false,
+}: {
+  meetingId: string;
+  /** 진행 중인 회의 등 세션을 고치면 안 되는 상태. 편집 버튼을 숨긴다 */
+  readOnly?: boolean;
+}) {
   const { data: sessionsData, saveSessions, isSaving } = useMeetingSessions(meetingId);
 
   const [editingSessions, setEditingSessions] = useState<SessionItem[]>([]);
   const [isEditing, setIsEditing] = useState(false);
+
+  // 편집 도중 회의가 시작되면 편집을 닫는다 — isEditing 이 풀리면서
+  // 아래 useEffect 가 작성 중이던 내용을 서버 데이터로 되돌린다.
+  useEffect(() => {
+    if (readOnly) setIsEditing(false);
+  }, [readOnly]);
 
   useEffect(() => {
     // 편집 중에는 refetch(예: 다른 사람이 저장)가 작성 중인 내용을 덮어쓰지 않게 한다.
@@ -77,23 +90,25 @@ export function SessionPlanPanel({ meetingId }: { meetingId: string }) {
               총 {sessionsData.sessions.reduce((s, t) => s + t.durationMinutes, 0)}분
             </span>
           )}
-          <div className="flex gap-2">
-            {isEditing ? (
-              <>
-                {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
-                <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
-                  취소
+          {!readOnly && (
+            <div className="flex gap-2">
+              {isEditing ? (
+                <>
+                  {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
+                  <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
+                    취소
+                  </Button>
+                  <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
+                    저장
+                  </Button>
+                </>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
+                  편집
                 </Button>
-                <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
-                  저장
-                </Button>
-              </>
-            ) : (
-              <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
-                편집
-              </Button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>,
         portalTarget
       )}
@@ -126,7 +141,7 @@ export function SessionPlanPanel({ meetingId }: { meetingId: string }) {
             <button
               type="button"
               onClick={addSession}
-              className="border-border text-text-secondary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-3 text-sm transition-colors"
+              className="border-border text-text-secondary hover:bg-msg-hover flex w-full items-center justify-center gap-2 rounded-lg border border-dashed py-3 text-sm transition-colors"
             >
               <Plus size={14} /> 세션 추가
             </button>

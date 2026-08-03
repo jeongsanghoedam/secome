@@ -6,13 +6,21 @@ from pydantic import BaseModel, Field
 # ---------------------------------------------------------
 # 맞춤형 템플릿 추천
 #   프로젝트 생성 시점에 호출되므로 아직 projectId도 문서도 없다. → RAG 미사용
+#   프로젝트 이름·설명에 더해 인터뷰 질문·답변 전체를 근거로 추천한다.
 # ---------------------------------------------------------
 
+class InterviewQA(BaseModel):
+    # 항목이 있다면 질문은 비어 있으면 안 된다 (빈 문자열 422).
+    question: str = Field(min_length=1)
+    # 답을 건너뛴 질문도 올 수 있다. 빈 답변은 프롬프트에서 뺀다.
+    answer: str = ""
+
+
 class DocumentTemplateRecommendRequest(BaseModel):
-    projectName: str
+    projectName: str = Field(min_length=1)
     projectDescription: Optional[str] = ""
-    projectType: Optional[str] = ""
-    teamSize: Optional[int] = None
+    # 인터뷰 문답. 없어도 이름·설명만으로 추천한다.
+    questions: List[InterviewQA] = []
 
 
 class TemplateSuggestion(BaseModel):
@@ -36,10 +44,10 @@ class DocumentTemplateRecommendResponse(BaseModel):
 
 class DocumentGenerateRequest(BaseModel):
     # 프로젝트 정보
-    projectName: str
+    projectName: str = Field(min_length=1)
     projectDescription: Optional[str] = ""
-    projectType: Optional[str] = ""
-    teamSize: Optional[int] = None
+    # 인터뷰 문답. template-recommend 와 같은 형식. 없어도 이름·설명만으로 생성한다.
+    questions: List[InterviewQA] = []
     # 만들 서류
     title: str
     description: Optional[str] = ""
