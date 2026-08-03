@@ -106,7 +106,7 @@ export function ChatRoomView({ room }: { room: ChatRoomSummary }) {
     <div className="bg-bg-primary flex h-full flex-col">
       {/* 제목은 전역 헤더(ClientSidebarLayout)가 맡는다 — 헤더 두 줄 방지 */}
       {connection !== 'connected' && (
-        <div className="bg-bg-secondary text-text-secondary flex shrink-0 items-center justify-center gap-1.5 py-1 text-xs">
+        <div className="bg-bg-tertiary text-text-secondary flex shrink-0 items-center justify-center gap-1.5 py-1 text-xs">
           <Loader size={12} /> 다시 연결하는 중...
         </div>
       )}

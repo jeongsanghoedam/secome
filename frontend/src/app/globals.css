@@ -36,7 +36,7 @@
   --color-bg-secondary: #f8f7f4;
   /* 01 — 사이드바·패널 */
   --color-bg-tertiary: #f2f1ed;
-  /* 02 — 앱 캔버스 */
+  /* 02 — 콘텐츠 내부 fill (코드블록·콜아웃·칩·행 hover). 캔버스로 깔지 않는다 */
   --color-bg-hover: #eceae4;
   /* 03 — hover 전용. rest 색과 겸용 금지 */
   --color-bg-active: #e4e1d9;

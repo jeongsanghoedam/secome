@@ -7,7 +7,7 @@ import { Loader } from '@/components/common';
  */
 export default function ProjectLoading() {
   return (
-    <div className="bg-bg-tertiary flex h-full min-h-screen flex-1 items-center justify-center">
+    <div className="flex h-full flex-1 items-center justify-center">
       <Loader label="불러오는 중" />
     </div>
   );

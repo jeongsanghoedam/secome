@@ -8,7 +8,7 @@ import { Loader } from '@/components/common';
  */
 export default function AuthLoading() {
   return (
-    <div className="bg-bg-tertiary flex min-h-screen items-center justify-center">
+    <div className="flex h-full min-h-0 flex-1 items-center justify-center">
       <Loader label="불러오는 중" />
     </div>
   );

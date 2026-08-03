@@ -26,7 +26,8 @@ export function ClientSidebarLayout({
   return (
     // h-screen(min-h 아님): 뷰포트에 고정된 앱쉘. 스크롤은 main 안에서만 일어나
     // 헤더·사이드바가 항상 제자리에 남는다.
-    <div className="flex h-screen bg-bg-tertiary overflow-hidden">
+    // 메인 섹션은 노션처럼 헤더·바디가 한 장의 흰 표면(00)이다 — 캔버스(02)를 깔지 않는다.
+    <div className="flex h-screen bg-bg-primary overflow-hidden">
       {/* 화면 없는 전역 채팅 배선 — 어느 페이지에 있든 배지·벨이 실시간으로 갱신된다 */}
       <ChatRuntime />
 

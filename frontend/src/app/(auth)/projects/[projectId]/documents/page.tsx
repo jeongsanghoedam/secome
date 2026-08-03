@@ -111,7 +111,7 @@ function DocumentsExplorer() {
               onClick={() =>
                 router.push(node.type === 'FOLDER' ? hrefOf(node.id) : `${basePath}/${node.id}`)
               }
-              className="hover:bg-bg-hover flex flex-col items-center gap-1.5 rounded-md p-3"
+              className="hover:bg-msg-hover flex flex-col items-center gap-1.5 rounded-md p-3"
               title={node.title}
             >
               {node.type === 'FOLDER' ? (

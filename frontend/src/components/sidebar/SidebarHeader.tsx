@@ -37,7 +37,8 @@ export default function SidebarHeader() {
   const currentProject = projects.find((p) => p.projectId === Number(projectId));
 
   return (
-    <div className="border-border relative flex h-16 items-center border-b px-2" ref={dropdownRef}>
+    // h-12 = 전역 헤더와 같은 높이 — 색차가 없는 흰 바디에서 상단 라인이 한 줄로 이어진다.
+    <div className="border-border relative flex h-12 items-center border-b px-2" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="hover:bg-bg-hover flex w-full items-center justify-between rounded-md px-2 py-1 transition-colors"
