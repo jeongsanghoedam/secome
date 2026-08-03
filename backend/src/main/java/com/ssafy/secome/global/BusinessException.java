@@ -18,7 +18,13 @@ public abstract class BusinessException extends RuntimeException {
         this(errorCode, errorCode.getMessage());
     }
 
-    /** 로그에 남길 맥락(어떤 ID였는지)이 있을 때. 응답 메시지는 항상 {@code errorCode} 쪽을 쓴다. */
+    /**
+     * 로그에 남길 맥락(어떤 ID였는지)이 있을 때. 응답 메시지는 항상 {@code errorCode} 쪽을 쓴다.
+     *
+     * <p><b>이 문자열은 실제로 로그에 나간다</b> ({@link GlobalExceptionHandler} 가 4xx 한 줄에
+     * 붙인다). 비밀이 될 수 있는 값 — 토큰, 서명, 유효한 초대 코드 — 을 넣지 않는다. 사용자가
+     * 보낸 자유 텍스트도 넣지 않는다. 길이에 상한이 없어 로그 한 줄이 통째로 커진다.
+     */
     protected BusinessException(ErrorCode errorCode, String message) {
         super(message);
         this.errorCode = errorCode;
