@@ -170,6 +170,7 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder="예: 사내 협업 팀"
+              maxLength={1000}
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
@@ -188,6 +189,7 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
               placeholder="예: AI 기반 회의 자동 문서화"
+              maxLength={1000}
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
