@@ -8,6 +8,8 @@ from documents.schemas import (
     DocumentRevisionSuggestResponse,
     DocumentTemplateRecommendRequest,
     DocumentTemplateRecommendResponse,
+    QuestionRecommendRequest,
+    QuestionRecommendResponse,
     RevisionDocumentRequest,
     RevisionDocumentResponse,
 )
@@ -19,6 +21,12 @@ router = APIRouter(prefix="/ai/documents", tags=["Documents"])
 async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRequest):
     """프로젝트 생성 시: 이름·설명과 인터뷰 질문·답변 전체를 근거로 맞춤형 문서 템플릿 추천 (gpt-5)"""
     return await service.recommend_templates(req)
+
+
+@router.post("/question-recommend", response_model=QuestionRecommendResponse)
+async def recommend_questions_endpoint(req: QuestionRecommendRequest):
+    """프로젝트 생성 시: 기존 인터뷰 문답을 보고 새 인터뷰 질문을 최대 5개 추천 (gpt-4.1-nano)"""
+    return await service.recommend_questions(req)
 
 
 @router.post("/generate", response_model=DocumentGenerateResponse)

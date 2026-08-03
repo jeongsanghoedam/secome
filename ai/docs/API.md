@@ -92,6 +92,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `/ai/chat/completions` | gpt-4.1-nano | **의미(벡터) + 키워드** | **필수** | 실시간 챗봇 Q&A. 답변에 **문서 링크**를 박아 준다 |
 | `/ai/meetings/final-summary` | gpt-5 | 없음 | **불필요** | 최종 회의록 생성 (**`utterances` 하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 없음 | 불필요 | 맞춤형 문서 템플릿 추천 |
+| `/ai/documents/question-recommend` | gpt-4.1-nano | 없음 | 불필요 | 기존 인터뷰 문답을 보고 새 인터뷰 질문을 최대 5개 추천 |
 | `/ai/documents/generate` | gpt-5 | 없음 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `/ai/documents/revision-document` | gpt-4.1-nano | 없음 | 불필요 | 회의록 + 문서 **제목 목록**만 보고 고칠 문서를 추린다 (아래 revision-suggest 앞단) |
 | `/ai/documents/revision-suggest` | gpt-5 | 없음 | 불필요 | 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 |
@@ -376,6 +377,55 @@ POST /ai/documents/template-recommend
 | `502` | 응답이 JSON 으로 읽히지 않음 | `AI 템플릿 추천 결과를 해석하지 못했습니다.` |
 
 **소요 시간** — `gpt-5` 로 실측 36~62초. `gpt-5-nano` 로 바꾸면 26~42초.
+
+---
+
+### 4.3.1 사전 인터뷰 질문 추천
+
+```
+POST /ai/documents/question-recommend
+```
+
+프로젝트 이름·설명과 **지금까지의 인터뷰 문답**을 보고, 프로젝트를 구체화할 새 인터뷰 질문을 최대 5개 만들어 준다. 인터뷰 진행 중에 부르는 API 라 가벼운 모델(gpt-4.1-nano)을 쓴다. DB 미접근.
+
+**요청** — [4.3 문서 템플릿 추천](#43-맞춤형-문서-템플릿-추천) 과 **완전히 같은 형식**이다 (같은 DTO 재사용 가능).
+
+```json
+{
+  "projectName": "세컴 회의 비서",
+  "projectDescription": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
+  "questions": [
+    { "question": "프로젝트 목표는 무엇인가요?", "answer": "회의 기록 부담을 없애는 것" }
+  ]
+}
+```
+
+답하지 않은 질문(`answer: ""`)도 함께 보내는 것이 좋다 — 이미 있는 질문과 겹치지 않게 새 질문을 만드는 근거가 된다.
+
+**응답 `200`**
+
+```json
+{
+  "questions": [
+    { "recommendQuestion": "타깃 사용자 그룹과 그들의 요구 사항은 무엇인가요?" },
+    { "recommendQuestion": "핵심 기능들의 우선순위는 어떻게 되나요?" }
+  ]
+}
+```
+
+| 필드 | 타입 | 비고 |
+| --- | --- | --- |
+| `questions` | object[] | 최대 5개. 추천할 것이 없으면 `[]` |
+| `questions[].recommendQuestion` | string | 새 질문. 요청에 있던 질문과 겹치지 않게 서버가 걸러낸다 |
+
+**오류**
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `projectName` 누락·빈 문자열, `question` 이 빈 문자열 | Pydantic 기본 형식 |
+| `502` | GMS 호출 실패 / 응답이 JSON 으로 안 읽힘 | `AI 질문 추천 결과를 해석하지 못했습니다.` 등 |
+
+**소요 시간** — nano 라 실측 1~2초. 인터뷰 화면에서 동기 대기해도 된다.
 
 ---
 
