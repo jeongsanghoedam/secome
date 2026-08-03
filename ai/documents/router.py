@@ -17,7 +17,7 @@ router = APIRouter(prefix="/ai/documents", tags=["Documents"])
 
 @router.post("/template-recommend", response_model=DocumentTemplateRecommendResponse)
 async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRequest):
-    """프로젝트 생성 시: 이름/설명/유형/팀 규모 기반 맞춤형 문서 템플릿 추천 (gpt-5)"""
+    """프로젝트 생성 시: 이름·설명과 인터뷰 질문·답변 전체를 근거로 맞춤형 문서 템플릿 추천 (gpt-5)"""
     return await service.recommend_templates(req)
 
 

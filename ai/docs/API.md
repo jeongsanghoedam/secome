@@ -314,7 +314,7 @@ POST /ai/meetings/final-summary
 POST /ai/documents/template-recommend
 ```
 
-프로젝트 개요만 보고 어떤 서류를 만들면 좋을지 추천한다. **프로젝트 생성 시점 기능이라 DB 를 보지 않는다** — 아직 참조할 기존 문서가 없기 때문에 `memberId` / `projectId` 도 받지 않는다.
+프로젝트 이름·설명과 인터뷰의 **질문·답변 전체**를 근거로 어떤 서류를 만들면 좋을지 추천한다. **프로젝트 생성 시점 기능이라 DB 를 보지 않는다** — 아직 참조할 기존 문서가 없기 때문에 `memberId` / `projectId` 도 받지 않는다.
 
 **요청**
 
@@ -322,17 +322,20 @@ POST /ai/documents/template-recommend
 {
   "projectName": "세컴 회의 비서",
   "projectDescription": "회의 음성을 STT로 받아 회의록을 자동 생성하는 협업 툴",
-  "projectType": "웹 서비스",
-  "teamSize": 6
+  "questions": [
+    { "question": "팀 규모는 어떻게 되나요?", "answer": "6명" },
+    { "question": "가장 걱정되는 부분은?", "answer": "" }
+  ]
 }
 ```
 
 | 필드 | 타입 | 필수 | 기본값 | 비고 |
 | --- | --- | --- | --- | --- |
-| `projectName` | string | O | — | |
-| `projectDescription` | string | X | `""` | |
-| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
-| `teamSize` | integer | X | `null` | |
+| `projectName` | string | O (비면 422) | — | 사용자가 입력한 프로젝트 이름 |
+| `projectDescription` | string | X | `""` | 사용자가 입력한 프로젝트 설명 |
+| `questions` | object[] | X | `[]` | 인터뷰 문답 전체를 순서대로. 빈 배열 가능 |
+| `questions[].question` | string | O (비면 422) | — | 항목이 있다면 질문은 필수 |
+| `questions[].answer` | string | X | `""` | 빈 답변은 추천 근거에서 제외된다 |
 
 **응답 `200`**
 
@@ -368,7 +371,7 @@ POST /ai/documents/template-recommend
 
 | 상태 | 상황 | `detail` |
 | --- | --- | --- |
-| `422` | `projectName` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `422` | `projectName` 누락·빈 문자열, `question` 이 빈 문자열 | Pydantic 기본 형식 |
 | `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
 | `502` | 응답이 JSON 으로 읽히지 않음 | `AI 템플릿 추천 결과를 해석하지 못했습니다.` |
 
@@ -393,8 +396,9 @@ POST /ai/documents/generate
 {
   "projectName": "세컴 회의 비서",
   "projectDescription": "회의 음성을 STT로 받아 세션별 요약과 최종 회의록을 자동 생성하는 협업 툴",
-  "projectType": "웹 서비스",
-  "teamSize": 6,
+  "questions": [
+    { "question": "팀 규모는 어떻게 되나요?", "answer": "6명" }
+  ],
   "title": "요구사항 명세서",
   "description": "STT·요약·RAG 기능/비기능 요구사항",
   "siblingTitles": ["사전 회의록", "프로젝트 기획서", "API 명세서"]
@@ -403,15 +407,16 @@ POST /ai/documents/generate
 
 | 필드 | 타입 | 필수 | 기본값 | 설명 |
 | --- | --- | --- | --- | --- |
-| `projectName` | string | O | — | |
-| `projectDescription` | string | X | `""` | 프로젝트 설명 |
-| `projectType` | string | X | `""` | 자유 문자열. enum 아님 |
-| `teamSize` | integer | X | `null` | |
+| `projectName` | string | O (비면 422) | — | 사용자가 입력한 프로젝트 이름 |
+| `projectDescription` | string | X | `""` | 사용자가 입력한 프로젝트 설명 |
+| `questions` | object[] | X | `[]` | 인터뷰 문답. 빈 배열 가능 |
+| `questions[].question` | string | O (비면 422) | — | 항목이 있다면 질문은 필수 |
+| `questions[].answer` | string | X | `""` | 빈 답변은 생성 근거에서 제외된다 |
 | `title` | string | O | — | 만들 서류 이름. **자유 문자열** |
 | `description` | string | X | `""` | 이 서류에 담을 내용 한 줄 |
 | `siblingTitles` | string[] | X | `[]` | 이번에 함께 만드는 다른 서류 제목 |
 
-프로젝트 정보 네 개는 [4.3 문서 템플릿 추천](#43-맞춤형-문서-템플릿-추천) 과 필드 이름이 같다. 같은 DTO 를 재사용하면 된다.
+프로젝트 정보(`projectName`/`projectDescription`/`questions`)는 [4.3 문서 템플릿 추천](#43-맞춤형-문서-템플릿-추천) 과 필드 이름·형식이 같다. 같은 DTO 를 재사용하면 된다.
 
 #### `siblingTitles` 를 꼭 채울 것
 
@@ -458,7 +463,7 @@ POST /ai/documents/generate
 | 상태 | 상황 | `detail` |
 | --- | --- | --- |
 | `422` | `title` 이 비었거나 공백뿐 | `서류 제목이 비어 있습니다.` |
-| `422` | `projectName`/`title` 누락, `teamSize` 에 숫자 아닌 값 | Pydantic 기본 형식 |
+| `422` | `projectName`/`title` 누락, `question` 이 빈 문자열 | Pydantic 기본 형식 |
 | `502` | GMS 호출 실패 | `AI 요약 생성 중 오류가 발생했습니다.` |
 | `502` | 생성 결과가 비어 있음 | `AI 가 서류 내용을 생성하지 못했습니다.` |
 
@@ -731,7 +736,7 @@ AI 요청 필드를 어디서 가져오는지.
 | `memberId` | `@AuthenticationPrincipal Long memberId` |
 | `projectId` | 경로 변수 / 회의의 `Meeting.projectId` |
 | `projectName` / `projectDescription` | `Project.projectName` / `Project.description` |
-| `projectType` / `teamSize` | **`Project` 에 없는 값이다.** 사용자 입력을 프론트가 그대로 넘긴다 |
+| `questions[]` | `project_interview_answer` 의 문답 (프로젝트 생성 인터뷰에서 저장한 것) |
 | `utterances[]` | **소스 없음 ([8.1](#81-stt-대화-기록-저장소가-없다--가장-큰-공백) 참고)** |
 | `meetingNote` | `documents` 의 최신 `category=MEETING_NOTE` 본문 (3단계에서 저장한 것) |
 | `documentTitles` | `GET /projects/{projectId}/documents` 의 `title` 들. 회의록(`MEETING_NOTE`)은 빼고 보낼 것 |
