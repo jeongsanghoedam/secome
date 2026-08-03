@@ -45,7 +45,8 @@ async def _ensure_vector_schema(pool: asyncpg.Pool):
 
     - 백엔드(JPA)가 관리하는 documents 테이블은 건드리지 않고, AI가 소유하는 별도 테이블만 만든다.
       documents 로 향하는 FK 도 걸지 않는다 — 백엔드 스키마에 의존성을 만들지 않기 위함이다.
-      문서가 삭제되면 고아 행이 남지만, 검색이 documents 와 조인하므로 결과에는 나오지 않는다.
+      문서가 삭제되면 고아 행이 잠시 남지만, 검색이 documents 와 조인하므로 결과에는 나오지 않고,
+      다음 챗봇 호출의 임베딩 동기화(sync_project_embeddings)가 지운다.
     - CREATE EXTENSION은 권한이 필요할 수 있어, 실패해도 서버는 뜨고 키워드 검색으로 폴백한다.
 
     document_embeddings(문서 1건 = 1행) 는 document_chunks(문서 1건 = N행) 로 대체됐다.

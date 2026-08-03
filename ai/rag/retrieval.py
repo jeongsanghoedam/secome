@@ -44,6 +44,11 @@ async def sync_project_embeddings(conn, project_id: int) -> int:
     if not database.VECTOR_READY:
         return 0
 
+    # 문서 삭제는 어떤 문서도 stale 로 만들지 않으므로, 조기 반환보다 먼저 청소한다.
+    deleted = await queries.delete_orphan_chunks(conn, project_id)
+    if deleted:
+        logger.info("프로젝트 %s 고아 조각 %d개 삭제", project_id, deleted)
+
     stale = await queries.fetch_stale_documents(conn, project_id)
     if not stale:
         return 0
