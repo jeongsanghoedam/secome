@@ -43,8 +43,7 @@ export function ChatComposer({
   };
 
   return (
-    // pr-16: 우하단 챗봇 플로팅 버튼과 전송 버튼이 겹치지 않게 자리를 비워 둔다
-    <div className="border-border shrink-0 border-t p-3 pr-16">
+    <div className="border-border shrink-0 border-t p-3">
       <div className="flex items-end gap-2">
         <textarea
           value={draft}
