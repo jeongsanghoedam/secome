@@ -52,7 +52,7 @@ class DocumentDraftServiceTest {
 
     private void 프로젝트가_있고_멤버다(String description) {
         given(projectQueryService.getProjectDetail(PROJECT_ID)).willReturn(
-                new ProjectDetailResult(PROJECT_ID, "세컴 회의 비서", description, 3L, MEMBER_ID, Instant.now()));
+                new ProjectDetailResult(PROJECT_ID, "세컴 회의 비서", description, null, 3L, MEMBER_ID, Instant.now()));
         given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(true);
     }
 
@@ -161,7 +161,7 @@ class DocumentDraftServiceTest {
     @DisplayName("멤버가 아니면 AI 를 부르지 않고 403 으로 끝낸다")
     void 멤버_아님() {
         given(projectQueryService.getProjectDetail(PROJECT_ID)).willReturn(
-                new ProjectDetailResult(PROJECT_ID, "세컴 회의 비서", "설명", 3L, 99L, Instant.now()));
+                new ProjectDetailResult(PROJECT_ID, "세컴 회의 비서", "설명", null, 3L, 99L, Instant.now()));
         given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(false);
 
         assertThatThrownBy(() -> documentDraftService.recommendTemplates(PROJECT_ID, MEMBER_ID))

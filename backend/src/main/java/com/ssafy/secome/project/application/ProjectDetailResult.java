@@ -7,6 +7,7 @@ public record ProjectDetailResult(
         Long projectId,
         String projectName,
         String description,
+        String imageUrl,
         long memberCount,
         Long createdBy,
         Instant createdAt

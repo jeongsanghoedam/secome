@@ -73,6 +73,14 @@ recording:
     access-key: test-access-key
     secret-key: test-secret-key
 
+# 실제로 MinIO 에 올리진 않지만, FileStorageProperties 가 빈 값을 거부하므로 값이 있어야 한다.
+file:
+  storage:
+    endpoint: http://localhost:9000
+    bucket: test-upload
+    access-key: test-access-key
+    secret-key: test-secret-key
+
 cors:
   allowed-origins: http://localhost:3000
 

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -19,6 +20,7 @@ import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
+import com.ssafy.secome.project.application.ChangeProjectImageCommand;
 import com.ssafy.secome.project.application.CreateProjectCommand;
 import com.ssafy.secome.project.application.CreateProjectCommand.InterviewAnswerCommand;
 import com.ssafy.secome.project.application.DuplicateProjectMemberException;
@@ -28,6 +30,7 @@ import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectImageService;
 import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
@@ -38,8 +41,11 @@ import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectImageTooLargeException;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
+import com.ssafy.secome.project.domain.UnsupportedProjectImageTypeException;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +54,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -79,6 +87,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectInviteCodeService projectInviteCodeService;
+
+    @MockitoBean
+    private ProjectImageService projectImageService;
 
     @MockitoBean
     private MemberQueryService memberQueryService;
@@ -188,14 +199,16 @@ class ProjectControllerTest {
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
     void 목록_조회_200() throws Exception {
         when(projectQueryService.findMyProjects(any())).thenReturn(List.of(
-                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER)
+                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER,
+                        "https://secome.io/upload/projects/1/image/abc.png")
         ));
 
         mockMvc.perform(get("/projects/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].projectId").value(1))
                 .andExpect(jsonPath("$[0].projectName").value("정상회담 MVP"))
-                .andExpect(jsonPath("$[0].role").value("LEADER"));
+                .andExpect(jsonPath("$[0].role").value("LEADER"))
+                .andExpect(jsonPath("$[0].imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"));
     }
 
     @Test
@@ -212,15 +225,92 @@ class ProjectControllerTest {
     @DisplayName("GET /{projectId} 는 200 과 프로젝트 상세 정보를 반환한다")
     void 상세_조회_200() throws Exception {
         when(projectQueryService.getProjectDetail(1L)).thenReturn(
-                new ProjectDetailResult(1L, "정상회담 MVP", "설명", 4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
+                new ProjectDetailResult(1L, "정상회담 MVP", "설명",
+                        "https://secome.io/upload/projects/1/image/abc.png",
+                        4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
         );
 
         mockMvc.perform(get("/projects/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectId").value(1))
                 .andExpect(jsonPath("$.projectName").value("정상회담 MVP"))
+                .andExpect(jsonPath("$.imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"))
                 .andExpect(jsonPath("$.memberCount").value(4))
                 .andExpect(jsonPath("$.createdBy").value(7));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 200 과 만료 없는 이미지 주소를 반환한다")
+    void 대표_이미지_교체_200() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenReturn(URI.create("https://secome.io/upload/projects/1/image/abc.png"));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {1, 2, 3})))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 요청 바이트를 그대로 커맨드에 실어 넘긴다")
+    void 대표_이미지_커맨드_전달() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenReturn(URI.create("https://secome.io/upload/k"));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {9, 8})))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ChangeProjectImageCommand> captor =
+                ArgumentCaptor.forClass(ChangeProjectImageCommand.class);
+        verify(projectImageService).changeImage(captor.capture());
+        assertThat(captor.getValue().projectId()).isEqualTo(1L);
+        assertThat(captor.getValue().bytes()).containsExactly(9, 8);
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 image 파트가 없으면 400 COMMON_001")
+    void 대표_이미지_파트_누락_400() throws Exception {
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("wrongName", "logo.png", "image/png", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 멤버가 아니면 403 PROJECT_006")
+    void 대표_이미지_비멤버_403() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new com.ssafy.secome.project.application.NotProjectMemberException(10L));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {1})))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 이미지가 아니면 400 PROJECT_009")
+    void 대표_이미지_형식_400() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new UnsupportedProjectImageTypeException());
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "x.png", "image/png", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PROJECT_009"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 5MB 를 넘으면 413 PROJECT_010")
+    void 대표_이미지_용량_413() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new ProjectImageTooLargeException(6_000_000));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "big.png", "image/png", new byte[] {1})))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("PROJECT_010"));
     }
 
     @Test
