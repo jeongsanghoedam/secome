@@ -8,7 +8,11 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.ssafy.secome.ai.application.InterviewQa;
+import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TemplateRecommendation;
+import com.ssafy.secome.ai.application.TemplateSuggestion;
 import com.ssafy.secome.ai.application.TranscribedUtterance;
 import com.ssafy.secome.ai.application.TranscriptInput;
 import java.util.List;
@@ -165,6 +169,87 @@ class AiServerClientTest {
 
         assertThatThrownBy(() -> client.revisionSuggest(
                 new RevisionSuggestRequest("제목", "본문", "회의록")))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("recommendTemplates()는 인터뷰 문답을 questions 로 실어 보내고 두 목록으로 돌려준다")
+    void recommendTemplates_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
+                .andExpect(method(HttpMethod.POST))
+                // 본문 형태를 못 박는다. interviewAnswers 같은 옛 이름으로 나가면 AI 서버가 문답을 통째로 무시한다.
+                .andExpect(content().json("""
+                        {"projectName": "세컴 회의 비서",
+                         "projectDescription": "회의 음성을 STT로 받아 회의록을 만드는 협업 툴",
+                         "questions": [{"question": "팀 규모는 어떻게 되나요?", "answer": "6명"}]}
+                        """, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("""
+                        {"recommendedTemplates": [{"title": "요구사항 명세서", "description": "STT 요구정의."}],
+                         "additionalTemplates": [{"title": "API 명세서", "description": "인증·업로드 API."}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        TemplateRecommendation recommendation = client.recommendTemplates(new ProjectBrief(
+                "세컴 회의 비서",
+                "회의 음성을 STT로 받아 회의록을 만드는 협업 툴",
+                List.of(new InterviewQa("팀 규모는 어떻게 되나요?", "6명"))));
+
+        server.verify();
+        assertThat(recommendation.recommended())
+                .containsExactly(new TemplateSuggestion("요구사항 명세서", "STT 요구정의."));
+        assertThat(recommendation.additional())
+                .containsExactly(new TemplateSuggestion("API 명세서", "인증·업로드 API."));
+    }
+
+    @Test
+    @DisplayName("recommendTemplates()는 두 목록이 모두 비어도 정상 응답으로 다룬다")
+    void recommendTemplates_빈_추천() {
+        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
+                .andRespond(withSuccess("""
+                        {"recommendedTemplates": [], "additionalTemplates": []}
+                        """, MediaType.APPLICATION_JSON));
+
+        TemplateRecommendation recommendation = client.recommendTemplates(
+                new ProjectBrief("세컴 회의 비서", "", List.of()));
+
+        assertThat(recommendation.recommended()).isEmpty();
+        assertThat(recommendation.additional()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("recommendTemplates()는 description 을 300자로 자른다")
+    void recommendTemplates_설명_절단() {
+        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
+                .andRespond(withSuccess("""
+                        {"recommendedTemplates": [{"title": "요구사항 명세서", "description": "%s"}],
+                         "additionalTemplates": []}
+                        """.formatted("설".repeat(301)), MediaType.APPLICATION_JSON));
+
+        TemplateRecommendation recommendation = client.recommendTemplates(
+                new ProjectBrief("세컴 회의 비서", "설명", List.of()));
+
+        // 초안 생성 요청의 @Size(max = 300) 과 계약을 맞춘다 — 그대로 되실어도 400 이 나지 않게
+        assertThat(recommendation.recommended().getFirst().description()).hasSize(300);
+    }
+
+    @Test
+    @DisplayName("recommendTemplates()는 응답 본문이 비면 AiServerCommunicationException으로 변환한다")
+    void recommendTemplates_빈_본문() {
+        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
+                .andRespond(withSuccess());
+
+        assertThatThrownBy(() -> client.recommendTemplates(
+                new ProjectBrief("세컴 회의 비서", "설명", List.of())))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("recommendTemplates()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void recommendTemplates_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.recommendTemplates(
+                new ProjectBrief("세컴 회의 비서", "설명", List.of())))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
 }

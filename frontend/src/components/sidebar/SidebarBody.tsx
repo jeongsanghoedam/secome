@@ -1,6 +1,6 @@
 'use client';
 
-import { ChartPie, FileText, Megaphone, MessageCircle, Video } from 'lucide-react';
+import { ChartPie, FileText, MessageCircle, ScrollText, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 import { useChatRooms } from '@/hooks/useChatRooms';
@@ -31,18 +31,23 @@ export default function SidebarBody() {
   return (
     <div className="custom-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-3">
       <div className="flex flex-col gap-1">
-        <SidebarItem icon={Megaphone} label="공지사항" iconColor="text-error" />
         <SidebarItem
           icon={ChartPie}
           label="대시보드"
-          iconColor="text-[var(--color-badge)]"
+          iconColor="text-error"
           href={projectId ? `/projects/${projectId}/dashboard` : '/'}
         />
         <SidebarItem
           icon={FileText}
           label="문서"
-          iconColor="text-warning"
+          iconColor="text-[var(--color-badge)]"
           href={projectId ? `/projects/${projectId}/documents` : undefined}
+        />
+        <SidebarItem
+          icon={ScrollText}
+          label="회의록"
+          iconColor="text-warning"
+          href={projectId ? `/projects/${projectId}/minutes` : undefined}
         />
       </div>
 

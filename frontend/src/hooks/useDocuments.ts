@@ -1,7 +1,8 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { toast } from '@/components/common';
+import { ApiError, api } from '@/lib/api';
 
 export type DocumentCategory =
   | 'PLANNING'
@@ -57,6 +58,7 @@ export const DOC_ERROR_MESSAGES: Record<string, string> = {
   DOC_005: '회의 참고 문서로 등록되어 있어 삭제할 수 없습니다. 회의에서 먼저 제거해주세요.',
   FOLDER_001: '상위 폴더를 찾을 수 없습니다.',
   FOLDER_002: '프로젝트 멤버가 아닙니다.',
+  FOLDER_003: '자기 자신이나 하위 폴더로는 옮길 수 없습니다.',
   COMMON_001: '입력값이 올바르지 않습니다.',
 };
 
@@ -192,6 +194,12 @@ export function folderChain(
 
 export const TREE_QUERY_KEY = (projectId: string | number) => ['project', projectId, 'tree'];
 export const DOCUMENT_QUERY_KEY = (documentId: string) => ['document', documentId];
+/**
+ * 모든 문서 상세 캐시의 공통 접두사. 폴더를 옮기거나 이름을 바꾸면 그 아래 모든 문서의
+ * folderPath(브레드크럼)가 한꺼번에 낡는데, 어느 문서가 영향받는지 세는 것보다 통째로
+ * 무효화하는 편이 싸다.
+ */
+export const ALL_DOCUMENTS_QUERY_KEY = ['document'];
 /** 폴더 검색 캐시의 공통 접두사. 폴더가 바뀌면 이 아래를 통째로 무효화한다. */
 export const FOLDER_SEARCH_QUERY_KEY = (projectId: string | number) => [
   'project',
@@ -207,6 +215,45 @@ export const useProjectTree = (projectId: string | undefined) => {
       return Array.isArray(data) ? data : [];
     },
     enabled: !!projectId,
+  });
+};
+
+/** 이동 대상을 가리키는 최소 정보. 탐색기 타일·DnD 페이로드가 공유한다. */
+export interface MoveNodeInput {
+  node: { type: 'FOLDER' | 'DOCUMENT'; id: string; title: string };
+  /** 옮겨 넣을 폴더 ID. null 이면 최상위 */
+  targetId: string | null;
+}
+
+/**
+ * 폴더/문서 이동. 이동 다이얼로그와 드래그 앤 드롭이 함께 쓴다.
+ * 폴더를 자기 하위로 옮기는 순환은 서버가 409(FOLDER_003)로 거른다 — 클라이언트 검사 없음.
+ */
+export const useMoveNode = (projectId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ node, targetId }: MoveNodeInput) =>
+      node.type === 'FOLDER'
+        ? api.patch(`/api/folders/${node.id}/move`, { parentId: targetId })
+        : api.patch(`/api/documents/${node.id}/move`, { folderId: targetId }),
+    onSuccess: (_, { node }) => {
+      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      // 폴더 검색 결과의 path 도 함께 낡는다
+      queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
+      if (node.type === 'DOCUMENT') {
+        // 문서 상세의 브레드크럼(folderPath)이 낡는다
+        queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(node.id) });
+      } else {
+        // 폴더가 움직이면 하위 모든 문서 상세의 folderPath 가 낡는다
+        queryClient.invalidateQueries({ queryKey: ALL_DOCUMENTS_QUERY_KEY });
+      }
+      toast.success(`'${node.title}' 을(를) 이동했습니다.`);
+    },
+    onError: (error) => {
+      const code = error instanceof ApiError ? (error.code ?? '') : '';
+      toast.error(DOC_ERROR_MESSAGES[code] ?? '이동에 실패했습니다.');
+    },
   });
 };
 

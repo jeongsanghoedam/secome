@@ -30,6 +30,10 @@ public class DocumentRevisionSuggestion {
     @Column(name = "id")
     private Long id;
 
+    // 한 번의 잡 생성 호출에서 만든 제안들을 묶는 키. 폴링이 "최신 잡"을 가리는 데 쓴다
+    @Column(name = "job_id", nullable = false)
+    private UUID jobId;
+
     @Column(name = "project_id", nullable = false)
     private Long projectId;
 
@@ -40,6 +44,10 @@ public class DocumentRevisionSuggestion {
     // 고칠 문서. ID 참조만 — 연관관계 매핑 금지 컨벤션
     @Column(name = "document_id", nullable = false)
     private UUID documentId;
+
+    // 요청 시점 문서 제목 스냅샷 — 문서가 그 사이 삭제돼도 폴링 응답에 제목을 보여줄 수 있다
+    @Column(name = "document_title", nullable = false)
+    private String documentTitle;
 
     // 요청 시점 문서 본문 스냅샷 — diff 기준이자 덮어쓰기 감지 기준
     @Column(name = "original_content", columnDefinition = "TEXT", nullable = false)
@@ -68,19 +76,24 @@ public class DocumentRevisionSuggestion {
     private LocalDateTime updatedAt;
 
     private DocumentRevisionSuggestion(
-            Long projectId, Long meetingId, UUID documentId, String originalContent, Long requesterId) {
+            UUID jobId, Long projectId, Long meetingId, UUID documentId, String documentTitle,
+            String originalContent, Long requesterId) {
+        this.jobId = jobId;
         this.projectId = projectId;
         this.meetingId = meetingId;
         this.documentId = documentId;
+        this.documentTitle = documentTitle;
         this.originalContent = originalContent;
         this.requesterId = requesterId;
         this.status = RevisionStatus.PENDING;
     }
 
-    // 생성 직후는 항상 PENDING
+    // 생성 직후는 항상 PENDING. jobId는 같은 잡 생성 호출 안에서 호출부가 동일한 값을 넘긴다
     public static DocumentRevisionSuggestion create(
-            Long projectId, Long meetingId, UUID documentId, String originalContent, Long requesterId) {
-        return new DocumentRevisionSuggestion(projectId, meetingId, documentId, originalContent, requesterId);
+            UUID jobId, Long projectId, Long meetingId, UUID documentId, String documentTitle,
+            String originalContent, Long requesterId) {
+        return new DocumentRevisionSuggestion(
+                jobId, projectId, meetingId, documentId, documentTitle, originalContent, requesterId);
     }
 
     // AI 처리 시작 표시
