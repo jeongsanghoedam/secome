@@ -81,3 +81,5 @@
 | [0012](0012-folder-entity-over-document-self-reference.md) | 문서 자기참조 대신 폴더 엔티티로 계층을 표현한다 | Accepted |
 | [0013](0013-outbound-port-for-external-systems.md) | 외부 시스템 연결은 `application` 이 소유한 포트 뒤에 둔다 | Proposed |
 | [0014](0014-thin-project-assistant-integration.md) | 챗봇(프로젝트 어시스턴트) 연동은 얇게 둔다 | Proposed |
+| [0015](0015-support-package-for-shared-technical-ports.md) | 도메인 둘 이상이 쓰는 기술 기능은 `support` 에 둔다 | Proposed |
+| [0016](0016-public-upload-bucket-without-access-control.md) | 업로드 파일은 익명 읽기 + 만료 없는 주소로 연다 | Proposed |
