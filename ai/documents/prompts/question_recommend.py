@@ -2,7 +2,7 @@
 사전 인터뷰 질문 추천 프롬프트.
 
 사용처 : POST /ai/documents/question-recommend  →  documents/service.py 의 recommend_questions()
-모델   : gpt-4.1-nano, json_mode=True — 질문 5개 생성은 가벼운 일이고,
+모델   : gpt-4.1-mini, json_mode=True — 질문 5개 생성은 가벼운 일이고,
          인터뷰 진행 중에 부르는 API 라 gpt-5 의 수십 초 지연을 감당할 수 없다.
 입력   : QuestionRecommendRequest (프로젝트 이름/설명 + 기존 인터뷰 질문·답변)
 출력   : {"questions": ["질문", ...]}  — recommendQuestion 객체로 감싸는 건 service 가 한다.
