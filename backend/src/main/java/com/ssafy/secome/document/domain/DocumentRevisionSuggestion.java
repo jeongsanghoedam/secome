@@ -117,4 +117,9 @@ public class DocumentRevisionSuggestion {
     public void apply() {
         this.status = RevisionStatus.APPLIED;
     }
+
+    // 사용자가 거절했다는 표시 — 문서는 건드리지 않는다
+    public void reject() {
+        this.status = RevisionStatus.REJECTED;
+    }
 }
