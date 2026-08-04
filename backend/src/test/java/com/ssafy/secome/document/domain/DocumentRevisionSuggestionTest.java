@@ -71,6 +71,17 @@ class DocumentRevisionSuggestionTest {
         assertThat(suggestion.getStatus()).isEqualTo(RevisionStatus.APPLIED);
     }
 
+    @Test
+    @DisplayName("reject()는 상태를 REJECTED로 바꾼다")
+    void 거절_처리() {
+        DocumentRevisionSuggestion suggestion = suggestion();
+        suggestion.complete("고친 전문");
+
+        suggestion.reject();
+
+        assertThat(suggestion.getStatus()).isEqualTo(RevisionStatus.REJECTED);
+    }
+
     private DocumentRevisionSuggestion suggestion() {
         return DocumentRevisionSuggestion.create(
                 JOB_ID, PROJECT_ID, MEETING_ID, DOCUMENT_ID, "API 명세서", "원문", REQUESTER_ID);

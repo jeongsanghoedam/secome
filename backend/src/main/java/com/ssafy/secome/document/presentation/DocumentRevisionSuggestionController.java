@@ -1,6 +1,7 @@
 package com.ssafy.secome.document.presentation;
 
 import com.ssafy.secome.document.application.DocumentRevisionApplyService;
+import com.ssafy.secome.document.application.DocumentRevisionRejectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DocumentRevisionSuggestionController {
 
     private final DocumentRevisionApplyService documentRevisionApplyService;
+    private final DocumentRevisionRejectService documentRevisionRejectService;
 
     @Operation(
             summary = "제안 적용",
@@ -45,6 +47,26 @@ public class DocumentRevisionSuggestionController {
             @AuthenticationPrincipal Long memberId
     ) {
         documentRevisionApplyService.apply(projectId, suggestionId, memberId);
+        return ResponseEntity.ok().build();
+    }
+
+    @Operation(
+            summary = "제안 거절",
+            description = "완료된 갱신 제안을 거절합니다. 문서는 손대지 않습니다."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "거절 성공"),
+            @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(responseCode = "404", description = "REVISION_004: 제안을 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "REVISION_002: 완료되지 않았거나 이미 처리됨")
+    })
+    @PostMapping("/reject")
+    public ResponseEntity<Void> reject(
+            @Parameter(description = "프로젝트 ID", required = true) @PathVariable Long projectId,
+            @Parameter(description = "제안 ID", required = true) @PathVariable Long suggestionId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        documentRevisionRejectService.reject(projectId, suggestionId, memberId);
         return ResponseEntity.ok().build();
     }
 }
