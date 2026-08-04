@@ -52,9 +52,13 @@ class MeetingServiceTest {
     }
 
     private Meeting ended(Long meetingId, String title) {
+        return endedAt(meetingId, title, START_AT);
+    }
+
+    private Meeting endedAt(Long meetingId, String title, Instant endedAt) {
         Meeting meeting = meeting(meetingId, title);
         meeting.beginEnding(START_AT);
-        meeting.end(START_AT);
+        meeting.end(endedAt);
         return meeting;
     }
 
@@ -99,5 +103,35 @@ class MeetingServiceTest {
                 .willReturn(List.of(ended(1L, "종료된 회의"), canceled(2L, "취소된 회의")));
 
         assertThat(meetingService.list(1L, 1L)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("종료 목록은 종료된 회의만 최근에 끝난 순서로 준다")
+    void 종료_목록_정렬() {
+        given(projectMembershipReader.isMember(1L, 1L)).willReturn(true);
+        given(meetingRepository.findByProjectId(1L)).willReturn(List.of(
+                meeting(1L, "예정된 회의"),
+                endedAt(2L, "먼저 끝난 회의", START_AT.plusSeconds(60)),
+                endedAt(3L, "나중에 끝난 회의", START_AT.plusSeconds(120)),
+                canceled(4L, "취소된 회의")));
+        // 정렬(최근 종료 우선)이 조립 전에 끝나야 한다 — id 순서가 그 증거다.
+        given(meetingParticipantRepository.findByMeetingIdIn(List.of(3L, 2L))).willReturn(List.of());
+        given(sessionRepository.findByMeetingIdIn(List.of(3L, 2L))).willReturn(List.of());
+        given(memberReader.namesOf(Set.of())).willReturn(Map.of());
+
+        List<MeetingSummary> result = meetingService.listEnded(1L, 1L);
+
+        assertThat(result).extracting(MeetingSummary::title)
+                .containsExactly("나중에 끝난 회의", "먼저 끝난 회의");
+        assertThat(result.getFirst().endedAt()).isEqualTo(START_AT.plusSeconds(120));
+    }
+
+    @Test
+    @DisplayName("요청자가 프로젝트 멤버가 아니면 종료 목록도 조회할 수 없다")
+    void 종료_목록_비멤버_불가() {
+        given(projectMembershipReader.isMember(1L, 99L)).willReturn(false);
+
+        assertThatThrownBy(() -> meetingService.listEnded(1L, 99L))
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }
