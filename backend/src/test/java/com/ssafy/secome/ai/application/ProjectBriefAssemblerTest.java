@@ -34,19 +34,32 @@ class ProjectBriefAssemblerTest {
     }
 
     @Test
-    @DisplayName("답을 건너뛴 문항과 질문 문구가 없는 옛 행은 뺀다")
+    @DisplayName("질문 문구가 없는 옛 행만 뺀다")
     void 필터링() {
         ProjectBrief brief = ProjectBriefAssembler.assemble("세컴 회의 비서", "설명",
                 List.of(new InterviewQa("답한 질문", "답변"),
                         new InterviewQa("답을 건너뛴 질문", null),
-                        new InterviewQa("공백만 답한 질문", "   "),
                         // 컬럼 추가 전 개발 데이터. 빈 question 은 AI 스키마 위반이라
                         // 그대로 보내면 요청 전체가 422 로 거절된다
                         new InterviewQa(null, "질문 문구가 없는 행")));
 
         assertThat(brief.interviewAnswers())
                 .extracting(InterviewQa::question)
-                .containsExactly("답한 질문");
+                .containsExactly("답한 질문", "답을 건너뛴 질문");
+    }
+
+    @Test
+    @DisplayName("건너뛴 문항도 빈 답변으로 싣는다 - 빼면 AI 가 같은 질문을 다시 추천한다")
+    void 건너뛴_문항_포함() {
+        ProjectBrief brief = ProjectBriefAssembler.assemble("세컴 회의 비서", "설명",
+                List.of(new InterviewQa("null 로 건너뜀", null),
+                        new InterviewQa("공백으로 건너뜀", "   ")));
+
+        assertThat(brief.interviewAnswers())
+                .extracting(InterviewQa::question, InterviewQa::answer)
+                // null 은 ""  로 정규화한다 — AI 스키마가 answer: str 라 null 을 422 로 거절한다.
+                // 공백은 그대로 둬도 프롬프트가 strip() 으로 같게 읽는다.
+                .containsExactly(tuple("null 로 건너뜀", ""), tuple("공백으로 건너뜀", "   "));
     }
 
     @Test

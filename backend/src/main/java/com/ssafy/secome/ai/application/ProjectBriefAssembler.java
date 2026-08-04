@@ -26,9 +26,18 @@ public final class ProjectBriefAssembler {
     }
 
     /**
-     * 빼는 것 둘 — 답을 건너뛴 문항은 근거가 되지 못하고, 질문 문구가 없는 옛 행(컬럼 추가 전
-     * 개발 데이터)은 무엇을 물었는지 알 수 없다. 문구가 빈 문항을 그대로 보내면 AI 서버가 422 로
-     * 요청 전체를 거절하므로(빈 question 은 스키마 위반), 답변만 남은 행 하나가 호출을 통째로 막는다.
+     * 빼는 것은 하나뿐 — 질문 문구가 없는 옛 행(컬럼 추가 전 개발 데이터)이다. 무엇을 물었는지
+     * 알 수 없고, 빈 {@code question} 은 AI 스키마 위반이라 그대로 보내면 422 로 요청 전체가
+     * 거절돼 행 하나가 호출을 통째로 막는다.
+     *
+     * <p><b>답을 건너뛴 문항은 뺴지 않고 빈 답변으로 싣는다.</b> 그래야 AI 가 "이미 물어본
+     * 질문"임을 알고 같은 질문을 다시 추천하지 않는다. 빼면 라운드마다 같은 질문이 되돌아온다.
+     * AI 프롬프트도 이걸 전제로 만들어져 있다 — 질문 추천은 빈 답변을 "(아직 답하지 않음)"
+     * 으로 읽고({@code question_recommend.py}), 템플릿 추천·초안 생성은
+     * {@code qa.answer.strip()} 으로 자체 필터링하므로 그쪽 동작은 바뀌지 않는다.
+     *
+     * <p>null 답변이 {@code ""} 가 되는 것은 절단이 겸한다 — AI 스키마가 {@code answer: str} 라
+     * null 을 422 로 거절한다.
      *
      * <p>순서는 부르는 쪽이 맞춰 놓은 그대로 둔다 — 인터뷰 진행 순서가 문답의 맥락이다.
      */
@@ -38,7 +47,7 @@ public final class ProjectBriefAssembler {
                 projectName,
                 truncate(projectDescription, MAX_PROJECT_DESCRIPTION_LENGTH),
                 interviewAnswers.stream()
-                        .filter(qa -> isPresent(qa.question()) && isPresent(qa.answer()))
+                        .filter(qa -> isPresent(qa.question()))
                         .map(qa -> new InterviewQa(
                                 qa.question(),
                                 truncate(qa.answer(), ProjectInterviewPolicy.ANSWER_TEXT_MAX_LENGTH)))
