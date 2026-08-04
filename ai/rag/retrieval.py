@@ -138,6 +138,8 @@ async def retrieve_context(
                 rows = apply_relative_window(rows)
                 if not rows:
                     logger.info("관련도 컷라인을 넘는 조각이 없음 (project=%s)", project_id)
+                doc_ids = list({r["source_id"] for r in rows if r["source"] == "document"})
+                paths = await queries.fetch_document_paths(conn, doc_ids)
                 return [
                     {
                         "source": r["source"],
@@ -146,6 +148,7 @@ async def retrieve_context(
                         "category": r["category"],
                         "heading": r["heading"],
                         "content": r["content"],
+                        "path": paths.get(r["source_id"], ""),
                     }
                     for r in rows
                 ]
@@ -162,12 +165,14 @@ async def retrieve_context(
             SELECT id, category, title, content
             FROM documents
             WHERE project_id = $1
+              AND deleted_at IS NULL
               AND (title ILIKE $2 ESCAPE '\' OR content ILIKE $2 ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT $3
             """,
             project_id, pattern, top_k,
         )
+        paths = await queries.fetch_document_paths(conn, [str(r["id"]) for r in rows])
         found = [
             {
                 "source": "document",
@@ -176,6 +181,7 @@ async def retrieve_context(
                 "category": r["category"],
                 "heading": "",
                 "content": r["content"],
+                "path": paths.get(str(r["id"]), ""),
             }
             for r in rows
         ]
@@ -199,6 +205,7 @@ async def retrieve_context(
                 "category": "회의록",
                 "heading": "",
                 "content": r["content"],
+                "path": "",
             }
             for r in minute_rows
         ]
@@ -224,6 +231,15 @@ def format_context(chunks: list[dict], max_chars_each: int = 2000, start_index: 
     for i, c in enumerate(chunks, start_index):
         heading = c.get("heading")
         source = f"{c.get('title')} > {heading}" if heading else str(c.get("title"))
+        location = _location_label(c)
         body = (c.get("content") or "")[:max_chars_each]
-        parts.append(f"[{i}] ({c.get('category')}) {source}\n{body}")
+        parts.append(f"[{i}] ({c.get('category')}) {source} (위치: {location})\n{body}")
     return "\n\n".join(parts)
+
+
+def _location_label(chunk: dict) -> str:
+    """조각이 어디 있는지 사람이 말하듯 쓴 라벨. '이 문서 어디 있어?' 답변의 재료다."""
+    if chunk.get("source") == "minutes":
+        return "회의록"
+    path = chunk.get("path")
+    return f"문서함의 {path} 폴더" if path else "문서함 최상위"

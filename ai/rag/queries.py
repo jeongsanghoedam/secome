@@ -162,6 +162,7 @@ async def search_documents(project_id: int, keyword: str, requester_id: int):
             SELECT id, category, title
             FROM documents
             WHERE project_id = $1
+              AND deleted_at IS NULL
               AND (title ILIKE $2 ESCAPE '\' OR content ILIKE $2 ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT 20
@@ -178,7 +179,7 @@ async def get_document_content(document_id: str, requester_id: int):
     """
     async with get_db_connection() as conn:
         try:
-            query = "SELECT id, project_id, category, title, content, author_id, created_at FROM documents WHERE id = $1::uuid"
+            query = "SELECT id, project_id, category, title, content, author_id, created_at FROM documents WHERE id = $1::uuid AND deleted_at IS NULL"
             row = await conn.fetchrow(query, document_id)
         except Exception as e:
             # 잘못된 UUID 형식 등
@@ -211,7 +212,7 @@ async def fetch_latest_meeting_note(conn, project_id: int):
     query = """
         SELECT id, title, content, created_at
         FROM documents
-        WHERE project_id = $1 AND category = $2
+        WHERE project_id = $1 AND category = $2 AND deleted_at IS NULL
         ORDER BY created_at DESC
         LIMIT 1
     """
@@ -228,7 +229,7 @@ async def fetch_revisable_documents(conn, project_id: int):
     query = """
         SELECT id, category, title, content, author_id, updated_at
         FROM documents
-        WHERE project_id = $1 AND category <> $2
+        WHERE project_id = $1 AND category <> $2 AND deleted_at IS NULL
         ORDER BY created_at
     """
     return await conn.fetch(query, project_id, MEETING_NOTE_CATEGORY)
@@ -251,6 +252,7 @@ async def fetch_stale_documents(conn, project_id: int):
         SELECT d.id, d.category, d.title, d.content, d.updated_at
         FROM documents d
         WHERE d.project_id = $1
+          AND d.deleted_at IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM document_chunks c
               WHERE c.document_id = d.id
@@ -267,12 +269,18 @@ async def delete_orphan_chunks(conn, project_id: int) -> int:
     document_chunks 는 documents 로 FK 를 걸지 않아(백엔드 스키마 의존 회피)
     문서를 지워도 조각이 남는다. 검색은 documents 조인이라 결과엔 안 나오지만,
     남겨두면 테이블만 계속 커지므로 동기화 때마다 여기서 청소한다.
+
+    soft delete(deleted_at)된 문서의 조각도 지운다 — 복구되면 다음 동기화 때
+    stale 로 잡혀 다시 임베딩된다.
     """
     result = await conn.execute(
         """
         DELETE FROM document_chunks c
         WHERE c.project_id = $1
-          AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = c.document_id)
+          AND NOT EXISTS (
+              SELECT 1 FROM documents d
+              WHERE d.id = c.document_id AND d.deleted_at IS NULL
+          )
         """,
         project_id,
     )
@@ -328,7 +336,7 @@ async def vector_search_chunks(
                c.heading, c.content, d.title, d.category,
                (c.embedding <=> $2::vector) AS distance
         FROM document_chunks c
-        JOIN documents d ON d.id = c.document_id
+        JOIN documents d ON d.id = c.document_id AND d.deleted_at IS NULL
         WHERE c.project_id = $1
           AND (c.embedding <=> $2::vector) <= $4
         UNION ALL
@@ -344,6 +352,33 @@ async def vector_search_chunks(
     """
     rows = await conn.fetch(query, project_id, query_vector_literal, top_k, max_distance)
     return [dict(r) for r in rows]
+
+
+async def fetch_document_paths(conn, document_ids: list[str]) -> dict[str, str]:
+    """
+    문서들의 폴더 경로를 한 번에 계산한다. 반환: {문서ID: "상위폴더 > 하위폴더"}.
+    폴더에 속하지 않은 최상위 문서는 결과에 없다 — 호출자가 빈 값으로 취급하면 된다.
+
+    "이 문서 어디 있어?" 에 답하려면 경로가 프롬프트에 있어야 한다. 조각 전체가 아니라
+    검색에 뽑힌 문서들만 대상이라, 재귀 CTE 로 부모를 거슬러 올라가도 비용이 미미하다.
+    """
+    if not document_ids:
+        return {}
+    query = """
+        WITH RECURSIVE up AS (
+            SELECT d.id AS document_id, f.parent_id, f.name::text AS path
+            FROM documents d
+            JOIN folders f ON f.id = d.folder_id
+            WHERE d.id = ANY($1::uuid[])
+            UNION ALL
+            SELECT u.document_id, f.parent_id, f.name || ' > ' || u.path
+            FROM folders f
+            JOIN up u ON f.id = u.parent_id
+        )
+        SELECT document_id, path FROM up WHERE parent_id IS NULL
+    """
+    rows = await conn.fetch(query, document_ids)
+    return {str(r["document_id"]): r["path"] for r in rows}
 
 
 # =========================================================
