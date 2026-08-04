@@ -112,4 +112,9 @@ public class DocumentRevisionSuggestion {
         this.failureReason = reason;
         this.status = RevisionStatus.FAILED;
     }
+
+    // 사용자가 승인해 문서에 반영했다는 표시
+    public void apply() {
+        this.status = RevisionStatus.APPLIED;
+    }
 }
