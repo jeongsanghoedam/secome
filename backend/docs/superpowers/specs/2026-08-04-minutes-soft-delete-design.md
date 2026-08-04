@@ -144,10 +144,15 @@ global/ErrorCode.java                           MINUTES_005 추가
 ## 커밋 순서
 
 ```
-1. feat  deleted_at 컬럼 + @SQLRestriction + 삭제 API
-2. feat  복구 API
-3. feat  생성 전 검사를 지워진 것 포함으로 (MINUTES_005)
+1. feat  회의록 삭제·복구 API (deleted_at + @SQLRestriction 포함)
+2. feat  재생성 차단 + 복구 안내 (MINUTES_005)
 ```
+
+처음엔 삭제와 복구를 따로 두려 했으나, 둘을 나누면 1번 커밋만 머지된 상태가 "지우면 되돌릴
+길이 없다"가 되어 이 설계의 전제(삭제는 되돌릴 수 있다)를 깨뜨린다. 한 단위로 묶었다.
+
+2번은 기존 엔드포인트(POST)의 동작을 바꾸므로 따로 뒀다 — 리뷰어가 1번은 받고 2번만
+되돌리는 판단이 성립하는 경계다.
 
 ## API 명세 (구현 후 노션 반영)
 
