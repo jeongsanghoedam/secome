@@ -141,4 +141,56 @@ public class DocumentController {
         return ResponseEntity.ok(
                 TemplateRecommendationsResponse.from(documentDraftService.recommendTemplates(projectId, memberId)));
     }
+
+    @Operation(
+            summary = "AI 문서 초안 생성",
+            description = """
+                    서류 한 건의 초안을 AI 가 쓰고, 변환해 문서로 저장합니다. **여러 건을 만들 땐 이 API 를
+                    서류마다 한 번씩 호출**하세요 — 한 요청에 여러 서류를 담으면 뒤쪽이 껍데기가 됩니다.
+
+                    **동시 호출은 5건까지**로 제한해 주세요. 한 건이 실패해도 나머지와 독립이라 실패한
+                    건만 다시 부르면 됩니다. 응답까지 수십 초 걸리니 로딩 UI 가 필요합니다.
+
+                    `siblingTitles` 에는 이번에 만드는 전체 제목을 모든 호출에 똑같이 넣습니다
+                    (자기 자신이 들어 있어도 됩니다). 내용이 겹치지 않게 하는 데 쓰입니다.
+
+                    **응답의 `title` 은 요청과 다를 수 있습니다** — 아는 서류면 AI 가 표준 표기로
+                    고칩니다("프로젝트기획서" → "프로젝트 기획서"). 화면 표시는 응답 값을 쓰세요.
+                    초안은 폴더를 지정하지 않아 루트에 만들어집니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "초안 생성·저장 성공",
+                    content = @Content(schema = @Schema(implementation = AiDraftResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "COMMON_001: title 누락·300자 초과, description 300자 초과, "
+                            + "siblingTitles 30건 초과 또는 원소가 비어 있음·300자 초과"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "PROJECT_007: 해당 projectId의 프로젝트를 찾을 수 없음"
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "COMMON_500: AI 서버 호출 실패, 또는 AI 가 제목만 돌려줘 저장할 본문이 없음"
+            )
+    })
+    @PostMapping("/{projectId}/documents/ai-drafts")
+    public ResponseEntity<AiDraftResponse> createAiDraft(
+            @Parameter(description = "프로젝트 ID", required = true)
+            @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody AiDraftRequest request
+    ) {
+        DocumentResult document = documentDraftService.createDraft(projectId, memberId, request.toSpec());
+        return ResponseEntity.status(HttpStatus.CREATED).body(AiDraftResponse.from(document));
+    }
 }

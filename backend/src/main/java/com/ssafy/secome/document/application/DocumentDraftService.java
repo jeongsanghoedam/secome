@@ -1,9 +1,12 @@
 package com.ssafy.secome.document.application;
 
 import com.ssafy.secome.ai.application.DocumentDrafter;
+import com.ssafy.secome.ai.application.DraftSpec;
+import com.ssafy.secome.ai.application.GeneratedDraft;
 import com.ssafy.secome.ai.application.InterviewQa;
 import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.TemplateRecommendation;
+import com.ssafy.secome.document.domain.DraftCategoryMapper;
 import com.ssafy.secome.project.application.InterviewAnswerResult;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectInterviewQueryService;
@@ -33,6 +36,8 @@ public class DocumentDraftService {
     private final ProjectInterviewQueryService projectInterviewQueryService;
     private final ProjectMembershipReader projectMembershipReader;
     private final DocumentDrafter documentDrafter;
+    private final DocumentContentRenderer documentContentRenderer;
+    private final DocumentService documentService;
 
     /**
      * 만들면 좋을 서류를 추천받는다. 저장하는 것이 없어 실패해도 되돌릴 것이 없다.
@@ -41,6 +46,33 @@ public class DocumentDraftService {
      */
     public TemplateRecommendation recommendTemplates(Long projectId, Long memberId) {
         return documentDrafter.recommendTemplates(buildBrief(projectId, memberId));
+    }
+
+    /**
+     * 서류 한 건의 초안을 만들어 문서로 저장한다.
+     *
+     * <p>저장은 AI 가 성공한 뒤에만 일어나므로 되돌릴 시나리오가 없다. 트랜잭션은
+     * {@code documentService.createDocument} 안쪽에만 걸린다 — 수십 초짜리 AI 호출을 트랜잭션에
+     * 넣으면 그 시간만큼 커넥션을 물고 있게 된다.
+     *
+     * <p>저장하는 제목은 <b>AI 응답의 것</b>이다. 요청 제목이 아니다 — 아는 서류면 AI 가 표준
+     * 표기로 고쳐 주고, 카테고리도 그 표기를 키로 찾는다.
+     */
+    public DocumentResult createDraft(Long projectId, Long memberId, DraftSpec spec) {
+        GeneratedDraft draft = documentDrafter.generateDraft(buildBrief(projectId, memberId), spec);
+
+        // 응답의 content 는 비어 있지 않아도(호출 경계가 검증한다) 변환 결과는 빌 수 있다.
+        // AI 가 '# 제목' 한 줄만 준 경우인데, 그 제목은 문서 title 로 따로 저장돼 본문에서 지워진다.
+        String content = documentContentRenderer.toHtml(draft.content());
+        if (content.isBlank()) {
+            throw new EmptyDraftContentException(draft.title());
+        }
+
+        return documentService.createDocument(projectId, memberId, new DocumentCreateCommand(
+                DraftCategoryMapper.from(draft.title()),
+                draft.title(),
+                content,
+                null));   // 초안은 폴더를 지정하지 않는다 - 루트에 만들어진다
     }
 
     /**

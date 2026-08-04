@@ -20,4 +20,16 @@ public interface DocumentDrafter {
      * <p>돌려주는 목록이 비어 있어도 실패가 아니다.
      */
     TemplateRecommendation recommendTemplates(ProjectBrief brief);
+
+    /**
+     * 서류 <b>한 건</b>의 초안을 받아온다. 여러 건은 부르는 쪽이 요청을 나눠 보낸다 — 한 요청에
+     * 여러 서류를 담으면 응답이 길어져 뒤쪽이 껍데기가 되고 요청 하나가 수 분씩 걸린다.
+     *
+     * <p>추천과 마찬가지로 <b>수십 초가 걸린다</b>. 트랜잭션 안에서 부르지 않는다.
+     *
+     * <p>돌려주는 값은 저장해도 되는 상태임이 보장된다 — 제목이 비었거나 지나치게 길거나 본문이
+     * 빈 응답은 구현이 통신 실패로 처리한다. 다만 {@link GeneratedDraft#content()} 는 마크다운이라
+     * 문서 본문 형식으로 옮기는 일은 부르는 쪽 몫이다.
+     */
+    GeneratedDraft generateDraft(ProjectBrief brief, DraftSpec spec);
 }
