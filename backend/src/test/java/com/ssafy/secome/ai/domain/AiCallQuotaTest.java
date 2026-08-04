@@ -6,14 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+// 운영 수치(10/30)는 application.yml 에 있어서 여기서 고정하지 않는다. 이 클래스가 지키는 것은
+// "어떤 수가 오더라도 말이 되는 조합인가" 다 — 환경 변수 오타를 부팅 시점에 잡는 근거다.
 class AiCallQuotaTest {
-
-    @Test
-    @DisplayName("DEFAULT 는 분당 10 회, 시간당 30 회다")
-    void 기본값() {
-        assertThat(AiCallQuota.DEFAULT.perMinute()).isEqualTo(10);
-        assertThat(AiCallQuota.DEFAULT.perHour()).isEqualTo(30);
-    }
 
     @Test
     @DisplayName("한도가 0 이하면 IllegalArgumentException")
