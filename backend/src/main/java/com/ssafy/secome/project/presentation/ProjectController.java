@@ -8,6 +8,7 @@ import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectImageService;
+import com.ssafy.secome.project.application.ProjectInterviewAppendService;
 import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
@@ -18,6 +19,11 @@ import com.ssafy.secome.project.application.RemoveProjectMemberCommand;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -54,6 +60,7 @@ public class ProjectController {
     private final ProjectDeletionService projectDeletionService;
     private final ProjectUpdateService projectUpdateService;
     private final ProjectInviteCodeService projectInviteCodeService;
+    private final ProjectInterviewAppendService projectInterviewAppendService;
     private final ProjectImageService projectImageService;
     private final MemberQueryService memberQueryService;
 
@@ -193,5 +200,40 @@ public class ProjectController {
     ) {
         projectDeletionService.deleteProject(projectId, requesterId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 추가 조사 라운드의 문답을 이어 붙인다 (리더만 가능).
+     *
+     * <p>이번 라운드에 <b>노출된 질문 전부</b>를 보낸다 — 답을 건너뛴 질문도 함께다. 그래야 AI 가
+     * 이미 물어본 질문임을 알고 다시 추천하지 않는다. 빈 {@code answerText} 는 오류가 아니라
+     * "건너뜀" 표시다.
+     *
+     * <p>같은 배치를 두 번 보내도 결과가 같다(멱등). <b>409 를 받으면 같은 배치를 자동 재전송하지
+     * 말 것</b> — 추천 응답의 개수는 조회 시점 스냅샷이라 그 사이 상한이 찼을 수 있다. 라운드를
+     * 끝내거나 추천부터 다시 시작한다.
+     */
+    @Operation(summary = "인터뷰 문답 추가")
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "추가 성공 (중복만 보낸 no-op 포함)",
+                    content = @Content(schema = @Schema(implementation = AppendInterviewAnswersResponse.class))
+            ),
+            @ApiResponse(responseCode = "400", description = "COMMON_001: 빈 배열·null 원소·질문 공백·길이 초과"),
+            @ApiResponse(responseCode = "403", description = "PROJECT_001: 이 프로젝트의 리더가 아님"),
+            @ApiResponse(responseCode = "404", description = "PROJECT_007: 해당 projectId의 프로젝트를 찾을 수 없음"),
+            @ApiResponse(responseCode = "409", description = "PROJECT_011: 인터뷰 문답이 프로젝트당 최대 30개를 넘음")
+    })
+    @PostMapping("/{projectId}/interview-answers")
+    public ResponseEntity<AppendInterviewAnswersResponse> appendInterviewAnswers(
+            @PathVariable Long projectId,
+            @AuthenticationPrincipal Long requesterId,
+            @Valid @RequestBody AppendInterviewAnswersRequest request
+    ) {
+        int totalCount = projectInterviewAppendService.appendAnswers(
+                projectId, requesterId, request.toCommands());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new AppendInterviewAnswersResponse(totalCount));
     }
 }
