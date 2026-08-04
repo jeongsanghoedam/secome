@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
@@ -15,11 +16,12 @@ export function CreateMeetingDialog({
   projectId: string;
   onSuccess: () => void;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [startAt, setStartAt] = useState(''); // datetime-local 원본값 유지
   const [participantIds, setParticipantIds] = useState<number[]>([]);
-  
+
   const { data: members = [] } = useProjectMembers(projectId);
 
   const { mutate: createMeeting, isPending: loading } = useMutation({
@@ -28,12 +30,14 @@ export function CreateMeetingDialog({
       title: string;
       startAt: string;
       participantMemberIds: number[];
-    }) => api.post('/api/meetings', data),
-    onSuccess: () => {
+    }) => api.post<{ id: number }>('/api/meetings', data),
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
       toast.success('회의가 생성되었습니다.');
       onSuccess();
       dialog.close();
+      // 만들자마자 세션·참고 문서를 준비하러 간다 — 방금 만든 회의의 엔트리 페이지로
+      router.push(`/projects/${projectId}/meetings/${created.id}/entry`);
     },
     onError: () => {
       toast.error('회의 생성에 실패했습니다.');
