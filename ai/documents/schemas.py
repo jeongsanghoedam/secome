@@ -86,7 +86,7 @@ class DocumentGenerateResponse(BaseModel):
 #   DB 를 보지 않는다 — 요청 본문만으로 완결된다. 저장은 백엔드가 한다.
 #
 #   여러 건은 백엔드가 병렬로 호출한다. 대상 문서를 고르는 일은
-#   revision-document(nano)가 앞단에서 맡는다.
+#   revision-document(mini)가 앞단에서 맡는다.
 # ---------------------------------------------------------
 
 class DocumentRevisionSuggestRequest(BaseModel):

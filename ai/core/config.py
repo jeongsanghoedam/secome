@@ -23,7 +23,7 @@ GMS_API_URL = GMS_CHAT_URL
 
 # ---------------------------------------------------------
 # LLM 모델 규격 (GMS 프록시)
-#   - 실시간 챗봇(Light)            : gpt-4.1-nano (system 역할 + max_tokens/temperature)
+#   - 실시간 챗봇(Light)            : gpt-4.1-mini (system 역할 + max_tokens/temperature)
 #   - 회의 요약/문서 생성(Heavy)     : gpt-5 (developer 역할, max_tokens/temperature 미지원)
 #
 # 두 경로의 요청 형식이 다르므로 값을 서로 바꿔 넣으면 안 된다.
@@ -37,7 +37,7 @@ GMS_API_URL = GMS_CHAT_URL
 #
 # 둘 다 모듈 로드 시 한 번만 읽는다. 값을 바꿨으면 서버를 재시작해야 반영된다.
 # ---------------------------------------------------------
-CHAT_MODEL = os.getenv("GMS_CHAT_MODEL", "gpt-4.1-nano")
+CHAT_MODEL = os.getenv("GMS_CHAT_MODEL", "gpt-4.1-mini")
 SUMMARY_MODEL = os.getenv("GMS_SUMMARY_MODEL", "gpt-5")
 
 # STT(음성→텍스트) 모델. 위 둘과 달리 환경변수로 빼지 않았다 —
@@ -56,7 +56,7 @@ STT_MODEL = "whisper-1"
 EMBEDDING_MODEL = os.getenv("GMS_EMBEDDING_MODEL", "text-embedding-3-small")
 EMBEDDING_DIM = int(os.getenv("EMBEDDING_DIM", "1536"))
 
-# 챗봇(nano) 파라미터
+# 챗봇(경량 모델) 파라미터
 CHAT_MAX_TOKENS = int(os.getenv("GMS_CHAT_MAX_TOKENS", "4096"))
 CHAT_TEMPERATURE = float(os.getenv("GMS_CHAT_TEMPERATURE", "0.3"))
 

@@ -52,9 +52,6 @@ class DocumentDraftServiceTest {
     private DocumentDrafter documentDrafter;
 
     @Mock
-    private DocumentContentRenderer documentContentRenderer;
-
-    @Mock
     private DocumentService documentService;
 
     @InjectMocks
@@ -182,11 +179,8 @@ class DocumentDraftServiceTest {
 
     private static final DraftSpec SPEC = new DraftSpec("프로젝트기획서", "MVP 범위 정리.", List.of("API 명세서"));
 
-    // 변환기는 포트라 mock 이다. 첫 H1 제거 같은 변환 규칙은 구현체 테스트가 따로 검증하고,
-    // 여기서는 "변환한 값을 그대로 저장하는가"만 본다.
-    private void AI_가_돌려준_초안(String title, String markdown, String html) {
+    private void AI_가_돌려준_초안(String title, String markdown) {
         given(documentDrafter.generateDraft(any(), any())).willReturn(new GeneratedDraft(title, markdown));
-        given(documentContentRenderer.toHtml(markdown)).willReturn(html);
     }
 
     private DocumentCreateCommand 저장된_커맨드() {
@@ -196,13 +190,12 @@ class DocumentDraftServiceTest {
     }
 
     @Test
-    @DisplayName("초안을 HTML 로 옮기고 응답 제목으로 카테고리를 정해 저장한다")
+    @DisplayName("선두 H1 만 지운 마크다운을 그대로 저장하고, 응답 제목으로 카테고리를 정한다")
     void 초안_정상_저장() {
         프로젝트가_있고_멤버다("설명");
         given(projectInterviewQueryService.findAnswers(PROJECT_ID)).willReturn(List.of());
         // 요청은 "프로젝트기획서" 였지만 AI 가 표준 표기로 고쳐 준다
-        AI_가_돌려준_초안("프로젝트 기획서", "# 프로젝트 기획서\n\n## 배경\n문제 정의.",
-                "<h2>배경</h2>\n<p>문제 정의.</p>");
+        AI_가_돌려준_초안("프로젝트 기획서", "# 프로젝트 기획서\n\n## 배경\n문제 정의.");
 
         documentDraftService.createDraft(PROJECT_ID, MEMBER_ID, SPEC);
 
@@ -210,7 +203,8 @@ class DocumentDraftServiceTest {
         assertThat(command.title()).isEqualTo("프로젝트 기획서");
         assertThat(command.category()).isEqualTo(DocumentCategory.PLANNING);
         assertThat(command.folderId()).isNull();   // 초안은 루트에 만들어진다
-        assertThat(command.content()).isEqualTo("<h2>배경</h2>\n<p>문제 정의.</p>");
+        // 저장 포맷은 마크다운(ADR 0017) — 변환 없이, 제목 중복인 선두 H1 만 빠진다
+        assertThat(command.content()).isEqualTo("## 배경\n문제 정의.");
     }
 
     @Test
@@ -218,7 +212,7 @@ class DocumentDraftServiceTest {
     void 초안_미지_제목() {
         프로젝트가_있고_멤버다("설명");
         given(projectInterviewQueryService.findAnswers(PROJECT_ID)).willReturn(List.of());
-        AI_가_돌려준_초안("우리 팀 온보딩 문서", "# 우리 팀 온보딩 문서\n\n내용.", "<p>내용.</p>");
+        AI_가_돌려준_초안("우리 팀 온보딩 문서", "# 우리 팀 온보딩 문서\n\n내용.");
 
         documentDraftService.createDraft(PROJECT_ID, MEMBER_ID, SPEC);
 
@@ -232,7 +226,7 @@ class DocumentDraftServiceTest {
         given(projectInterviewQueryService.findAnswers(PROJECT_ID)).willReturn(List.of(
                 new InterviewAnswerResult("답한 질문", "답변"),
                 new InterviewAnswerResult(null, "컬럼 추가 전 행")));
-        AI_가_돌려준_초안("프로젝트 기획서", "# 제목\n\n내용.", "<p>내용.</p>");
+        AI_가_돌려준_초안("프로젝트 기획서", "# 제목\n\n내용.");
 
         documentDraftService.createDraft(PROJECT_ID, MEMBER_ID, SPEC);
 
@@ -244,12 +238,12 @@ class DocumentDraftServiceTest {
     }
 
     @Test
-    @DisplayName("제목 한 줄뿐이라 변환 결과가 비면 저장하지 않고 500 으로 끝낸다")
+    @DisplayName("제목 한 줄뿐이라 H1 을 지우면 본문이 비는 경우, 저장하지 않고 500 으로 끝낸다")
     void 초안_변환_결과_빈_본문() {
         프로젝트가_있고_멤버다("설명");
         given(projectInterviewQueryService.findAnswers(PROJECT_ID)).willReturn(List.of());
-        // 호출 경계의 "빈 content" 검증은 통과한다 - 변환해 봐야 알 수 있는 경우다
-        AI_가_돌려준_초안("프로젝트 기획서", "# 프로젝트 기획서", "");
+        // 호출 경계의 "빈 content" 검증은 통과한다 - H1 을 지워 봐야 알 수 있는 경우다
+        AI_가_돌려준_초안("프로젝트 기획서", "# 프로젝트 기획서");
 
         assertThatThrownBy(() -> documentDraftService.createDraft(PROJECT_ID, MEMBER_ID, SPEC))
                 .isInstanceOf(EmptyDraftContentException.class);

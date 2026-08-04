@@ -45,8 +45,14 @@ export function ChatbotConversation({
   const [draft, setDraft] = useState('');
   const nextIdRef = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const { mutate: ask, isPending } = useAskAssistant(projectId);
+
+  // 화면에 드러나면 바로 입력에 포커스 — 열자마자 타이핑할 수 있게
+  useEffect(() => {
+    if (active) textareaRef.current?.focus();
+  }, [active]);
 
   const question = draft.trim();
   const isTooLong = question.length > MAX_QUESTION_LENGTH;
@@ -129,6 +135,7 @@ export function ChatbotConversation({
         <div className="flex items-end gap-2">
           {/* 잘라내지 않는다 — 넘친 것을 보여주고 전송만 막는다 */}
           <textarea
+            ref={textareaRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}

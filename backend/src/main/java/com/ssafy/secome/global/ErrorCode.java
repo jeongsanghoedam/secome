@@ -61,6 +61,7 @@ public enum ErrorCode {
     MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요."),
     MINUTES_003(HttpStatus.CONFLICT, "MINUTES_003", "이미 회의록이 생성된 회의입니다."),
     MINUTES_004(HttpStatus.CONFLICT, "MINUTES_004", "대화 기록이 없어 회의록을 생성할 수 없습니다."),
+    MINUTES_005(HttpStatus.CONFLICT, "MINUTES_005", "삭제된 회의록이 있습니다. 복구해서 사용해주세요."),
 
     REVISION_001(HttpStatus.CONFLICT, "REVISION_001", "이 회의에 이미 진행 중인 갱신 잡이 있습니다."),
     REVISION_002(HttpStatus.CONFLICT, "REVISION_002", "완료되지 않았거나 이미 처리된 제안입니다."),
