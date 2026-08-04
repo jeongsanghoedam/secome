@@ -60,6 +60,17 @@ class DocumentRevisionSuggestionTest {
         assertThat(suggestion.getFailureReason()).isEqualTo("본문이 너무 깁니다");
     }
 
+    @Test
+    @DisplayName("apply()는 상태를 APPLIED로 바꾼다")
+    void 적용_처리() {
+        DocumentRevisionSuggestion suggestion = suggestion();
+        suggestion.complete("고친 전문");
+
+        suggestion.apply();
+
+        assertThat(suggestion.getStatus()).isEqualTo(RevisionStatus.APPLIED);
+    }
+
     private DocumentRevisionSuggestion suggestion() {
         return DocumentRevisionSuggestion.create(
                 JOB_ID, PROJECT_ID, MEETING_ID, DOCUMENT_ID, "API 명세서", "원문", REQUESTER_ID);
