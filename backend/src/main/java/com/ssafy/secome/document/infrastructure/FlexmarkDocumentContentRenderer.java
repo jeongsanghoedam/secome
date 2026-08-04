@@ -15,8 +15,10 @@ import org.springframework.stereotype.Component;
 public class FlexmarkDocumentContentRenderer implements DocumentContentRenderer {
 
     // 맨 앞의 H1 한 줄만 지운다. 앞선 빈 줄은 건너뛰고, '#' 뒤 공백이 있어야 H1 이라
-    // '#태그' 같은 줄은 걸리지 않는다. 본문 중간의 H1 은 사용자가 쓴 소제목일 수 있어 남긴다.
-    private static final Pattern LEADING_H1 = Pattern.compile("^\\s*#\\s+[^\\n]*(\\n|$)");
+    // '#태그' 같은 줄은 걸리지 않는다. 그 공백은 같은 줄 것만([^\S\n]) 받는다 — \s 로 두면
+    // 제목이 빈 H1("# \n")에서 개행까지 삼켜 다음 줄 본문을 지운다.
+    // 본문 중간의 H1 은 사용자가 쓴 소제목일 수 있어 남긴다.
+    private static final Pattern LEADING_H1 = Pattern.compile("^\\s*#[^\\S\\n]+[^\\n]*(\\n|$)");
 
     private final Parser parser;
     private final HtmlRenderer renderer;

@@ -44,6 +44,13 @@ class FlexmarkDocumentContentRendererTest {
     }
 
     @Test
+    @DisplayName("제목이 빈 H1 도 그 줄만 지운다 - 다음 줄 본문을 삼키면 안 된다")
+    void 빈_제목_H1() {
+        // '#' 뒤 공백을 \s 로 받으면 개행까지 삼켜 "첫 줄 본문." 이 함께 지워진다
+        assertThat(renderer.toHtml("# \n첫 줄 본문.")).contains("<p>첫 줄 본문.</p>");
+    }
+
+    @Test
     @DisplayName("헤딩·목록·코드블록을 HTML 로 옮긴다")
     void 기본_문법_변환() {
         String html = renderer.toHtml("""
