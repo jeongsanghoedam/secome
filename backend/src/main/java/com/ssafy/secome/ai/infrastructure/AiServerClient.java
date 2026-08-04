@@ -19,10 +19,6 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class AiServerClient implements DocumentDrafter {
 
-    // 초안 생성 요청의 description 상한과 같은 수. 추천 응답을 그대로 초안 요청에 실었는데
-    // 우리 API 가 400 으로 거절하는 자기모순을 막는다. AI 실측 최대 38자라 실제로 잘릴 일은 없다.
-    private static final int MAX_DESCRIPTION_LENGTH = 300;
-
     // documents.title 컬럼 제한과 같은 수. 넘으면 저장이 DB 에서 깨지므로 경계에서 막는다.
     private static final int MAX_TITLE_LENGTH = 300;
 
@@ -106,15 +102,8 @@ public class AiServerClient implements DocumentDrafter {
             return List.of();
         }
         return templates.stream()
-                .map(t -> new TemplateSuggestion(t.title(), truncate(t.description())))
+                .map(t -> new TemplateSuggestion(t.title(), t.description()))
                 .toList();
-    }
-
-    private static String truncate(String description) {
-        if (description == null || description.length() <= MAX_DESCRIPTION_LENGTH) {
-            return description;
-        }
-        return description.substring(0, MAX_DESCRIPTION_LENGTH);
     }
 
     // 서류 한 건의 초안을 받아온다(ai/docs/API.md 4.2). 여러 건은 부르는 쪽이 나눠 보낸다.

@@ -11,11 +11,20 @@ public record TemplateRecommendationsResponse(
         @Schema(description = "있으면 좋은 서류") List<Template> additionalTemplates
 ) {
 
-    // 추천 서류 한 줄. 이 title 을 그대로 초안 생성 요청에 넘길 수 있다.
+    // 추천 서류 한 줄. 이 title 과 description 을 그대로 초안 생성 요청에 넘길 수 있다.
     public record Template(String title, String description) {
 
+        // 초안 요청의 @Size 와 계약을 맞춘다 — 추천으로 받은 값을 그대로 되실었는데 우리 API 가
+        // 400 으로 거절하는 자기모순을 막는다. AI 실측 최대 38자라 실제로 잘릴 일은 없다.
+        private static String fitToDraftRequest(String description) {
+            if (description == null || description.length() <= AiDraftRequest.DESCRIPTION_MAX_LENGTH) {
+                return description;
+            }
+            return description.substring(0, AiDraftRequest.DESCRIPTION_MAX_LENGTH);
+        }
+
         public static Template from(TemplateSuggestion suggestion) {
-            return new Template(suggestion.title(), suggestion.description());
+            return new Template(suggestion.title(), fitToDraftRequest(suggestion.description()));
         }
     }
 

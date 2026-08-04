@@ -218,22 +218,6 @@ class AiServerClientTest {
     }
 
     @Test
-    @DisplayName("recommendTemplates()는 description 을 300자로 자른다")
-    void recommendTemplates_설명_절단() {
-        server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
-                .andRespond(withSuccess("""
-                        {"recommendedTemplates": [{"title": "요구사항 명세서", "description": "%s"}],
-                         "additionalTemplates": []}
-                        """.formatted("설".repeat(301)), MediaType.APPLICATION_JSON));
-
-        TemplateRecommendation recommendation = client.recommendTemplates(
-                new ProjectBrief("세컴 회의 비서", "설명", List.of()));
-
-        // 초안 생성 요청의 @Size(max = 300) 과 계약을 맞춘다 — 그대로 되실어도 400 이 나지 않게
-        assertThat(recommendation.recommended().getFirst().description()).hasSize(300);
-    }
-
-    @Test
     @DisplayName("recommendTemplates()는 응답 본문이 비면 AiServerCommunicationException으로 변환한다")
     void recommendTemplates_빈_본문() {
         server.expect(requestTo("http://ai-test/ai/documents/template-recommend"))
