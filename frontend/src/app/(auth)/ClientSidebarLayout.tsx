@@ -9,6 +9,7 @@ import ChatRuntime from '@/components/chat/ChatRuntime';
 import ChatbotDock from '@/components/chatbot/ChatbotDock';
 import { Tooltip } from '@/components/common';
 import ProjectMemberStack from '@/components/layout/ProjectMemberStack';
+import RevisionJobWatcher from '@/components/revision/RevisionJobWatcher';
 import Sidebar from '@/components/sidebar/Sidebar';
 import { useSidebarStore } from '@/store/useSidebarStore';
 
@@ -39,6 +40,8 @@ export function ClientSidebarLayout({
     <div className="flex h-screen bg-bg-primary overflow-hidden">
       {/* 화면 없는 전역 채팅 배선 — 어느 페이지에 있든 배지·벨이 실시간으로 갱신된다 */}
       <ChatRuntime />
+      {/* 화면 없는 전역 갱신 잡 감시 — 다른 페이지에 있어도 완료를 알린다 */}
+      <RevisionJobWatcher />
 
       {/* Sidebar - Fixed to the left */}
       {shouldShow && (
