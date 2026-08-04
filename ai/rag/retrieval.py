@@ -34,7 +34,7 @@ def apply_relative_window(rows: list[dict], window: float = RAG_RELATIVE_WINDOW)
 
 async def sync_project_embeddings(conn, project_id: int) -> int:
     """
-    프로젝트 문서 중 조각이 없거나 본문이 바뀐 것만 골라 조각을 다시 만든다.
+    프로젝트 문서·회의록 중 조각이 없거나 본문이 바뀐 것만 골라 조각을 다시 만든다.
     변경분은 SQL(updated_at 비교)로 걸러오므로, 바뀐 게 없으면 본문 조회/임베딩 호출이 0건이다.
     반환값은 새로 만든 조각 수. (pgvector 미사용 환경이면 0)
 
@@ -44,37 +44,55 @@ async def sync_project_embeddings(conn, project_id: int) -> int:
     if not database.VECTOR_READY:
         return 0
 
-    # 문서 삭제는 어떤 문서도 stale 로 만들지 않으므로, 조기 반환보다 먼저 청소한다.
+    # 삭제는 어떤 원본도 stale 로 만들지 않으므로, 조기 반환보다 먼저 청소한다.
     deleted = await queries.delete_orphan_chunks(conn, project_id)
+    deleted += await queries.delete_orphan_minutes_chunks(conn, project_id)
     if deleted:
         logger.info("프로젝트 %s 고아 조각 %d개 삭제", project_id, deleted)
 
+    total = 0
+
     stale = await queries.fetch_stale_documents(conn, project_id)
-    if not stale:
+    for d in stale:
+        total += await _rebuild_chunks(
+            conn, d, lambda rows: queries.replace_document_chunks(
+                conn, d["id"], project_id, d["updated_at"], rows)
+        )
+
+    stale_minutes = await queries.fetch_stale_minutes(conn, project_id)
+    for m in stale_minutes:
+        total += await _rebuild_chunks(
+            conn, m, lambda rows: queries.replace_minutes_chunks(
+                conn, m["meeting_id"], project_id, m["updated_at"], rows)
+        )
+
+    if stale or stale_minutes:
+        logger.info(
+            "프로젝트 %s 조각 동기화: 문서 %d건 + 회의록 %d건 → 조각 %d개",
+            project_id, len(stale), len(stale_minutes), total,
+        )
+    return total
+
+
+async def _rebuild_chunks(conn, row, replace) -> int:
+    """원본 한 건(title/content)을 조각내 임베딩하고 replace(rows) 로 저장한다."""
+    pieces = chunking.split_markdown(row["content"] or "")
+    if not pieces:
+        # 본문이 비었다. 예전 조각이 남아 있으면 지워야 검색에 안 걸린다.
+        await replace([])
         return 0
 
-    total = 0
-    for d in stale:
-        pieces = chunking.split_markdown(d["content"] or "")
-        if not pieces:
-            # 본문이 비었다. 예전 조각이 남아 있으면 지워야 검색에 안 걸린다.
-            await queries.replace_document_chunks(conn, d["id"], project_id, d["updated_at"], [])
-            continue
+    # 조각만 봐도 무슨 문서의 어느 절인지 알 수 있게 맥락을 붙여 임베딩한다.
+    # 조각 본문만 넣으면 "- 12% 로 올린다" 같은 파편이 어느 문서 것인지 벡터에 안 남는다.
+    texts = [_embed_text(row["title"], p) for p in pieces]
+    vectors = await embedding.embed_texts(texts)
 
-        # 조각만 봐도 무슨 문서의 어느 절인지 알 수 있게 맥락을 붙여 임베딩한다.
-        # 조각 본문만 넣으면 "- 12% 로 올린다" 같은 파편이 어느 문서 것인지 벡터에 안 남는다.
-        texts = [_embed_text(d["title"], p) for p in pieces]
-        vectors = await embedding.embed_texts(texts)
-
-        rows = [
-            {**p, "vector_literal": embedding.to_pgvector(v)}
-            for p, v in zip(pieces, vectors)
-        ]
-        await queries.replace_document_chunks(conn, d["id"], project_id, d["updated_at"], rows)
-        total += len(rows)
-
-    logger.info("프로젝트 %s 조각 동기화: 문서 %d건 → 조각 %d개", project_id, len(stale), total)
-    return total
+    rows = [
+        {**p, "vector_literal": embedding.to_pgvector(v)}
+        for p, v in zip(pieces, vectors)
+    ]
+    await replace(rows)
+    return len(rows)
 
 
 def _embed_text(title: str, piece: dict) -> str:
@@ -91,15 +109,16 @@ async def retrieve_context(
     top_k: int = RAG_TOP_K,
 ) -> list[dict]:
     """
-    질의(query)와 의미가 가까운 문서 조각을 검색해 반환한다.
+    질의(query)와 의미가 가까운 문서·회의록 조각을 검색해 반환한다.
 
     - 요청자(requester_id)의 프로젝트 멤버십을 강제 검증한다.
     - pgvector가 준비돼 있으면 의미 기반(벡터) 검색, 아니면 키워드(ILIKE) 검색으로 폴백한다.
-    - 반환: [{"documentId", "title", "category", "heading", "content"}]
+    - 반환: [{"source", "sourceId", "title", "category", "heading", "content"}]
+      source 는 'document'|'minutes', sourceId 는 문서 UUID 또는 meeting_id 다.
 
-    documentId 를 함께 돌려준다 — 호출자가 답변에 출처 링크를 달 수 있어야 한다.
-    LLM 에게 문서 ID 를 뱉게 하면 지어내므로, 프롬프트에는 번호만 노출하고(format_context)
-    번호 → documentId 매핑은 이 반환값의 인덱스로 되짚는다.
+    sourceId 를 함께 돌려준다 — 호출자가 답변에 출처 링크를 달 수 있어야 한다.
+    LLM 에게 ID 를 뱉게 하면 지어내므로, 프롬프트에는 번호만 노출하고(format_context)
+    번호 → sourceId 매핑은 이 반환값의 인덱스로 되짚는다.
     """
     async with database.get_db_connection() as conn:
         if not await queries.is_project_member(conn, requester_id, project_id):
@@ -121,7 +140,8 @@ async def retrieve_context(
                     logger.info("관련도 컷라인을 넘는 조각이 없음 (project=%s)", project_id)
                 return [
                     {
-                        "documentId": str(r["document_id"]),
+                        "source": r["source"],
+                        "sourceId": r["source_id"],
                         "title": r["title"],
                         "category": r["category"],
                         "heading": r["heading"],
@@ -148,9 +168,10 @@ async def retrieve_context(
             """,
             project_id, pattern, top_k,
         )
-        return [
+        found = [
             {
-                "documentId": str(r["id"]),
+                "source": "document",
+                "sourceId": str(r["id"]),
                 "title": r["title"],
                 "category": r["category"],
                 "heading": "",
@@ -158,6 +179,30 @@ async def retrieve_context(
             }
             for r in rows
         ]
+        minute_rows = await conn.fetch(
+            r"""
+            SELECT mm.meeting_id, mm.title, mm.content
+            FROM meeting_minutes mm
+            JOIN meeting m ON m.id = mm.meeting_id
+            WHERE m.project_id = $1
+              AND (mm.title ILIKE $2 ESCAPE '\' OR mm.content ILIKE $2 ESCAPE '\')
+            ORDER BY mm.created_at DESC
+            LIMIT $3
+            """,
+            project_id, pattern, top_k,
+        )
+        found += [
+            {
+                "source": "minutes",
+                "sourceId": str(r["meeting_id"]),
+                "title": r["title"],
+                "category": "회의록",
+                "heading": "",
+                "content": r["content"],
+            }
+            for r in minute_rows
+        ]
+        return found[:top_k]
 
 
 def format_context(chunks: list[dict], max_chars_each: int = 2000, start_index: int = 1) -> str:

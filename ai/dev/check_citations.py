@@ -15,15 +15,17 @@ from chat.service import link_citations  # noqa: E402
 SPEC = "22222222-2222-2222-2222-222222222222"
 NOTE = "11111111-1111-1111-1111-111111111111"
 
-# 조각 4개. 2·3번은 같은 문서(회의록)의 다른 절이다 — 실제로 흔한 모양.
+# 조각 5개. 2·3번은 같은 회의록 문서의 다른 절, 5번은 meeting_minutes 회의록이다.
 FOUND = [
-    {"documentId": SPEC, "title": "API 명세서", "heading": "인증"},
-    {"documentId": NOTE, "title": "7/29 회의록", "heading": "결정 사항"},
-    {"documentId": NOTE, "title": "7/29 회의록", "heading": "후속 작업"},
-    {"documentId": SPEC, "title": "API 명세서", "heading": "응답 형식"},
+    {"source": "document", "sourceId": SPEC, "title": "API 명세서", "heading": "인증"},
+    {"source": "document", "sourceId": NOTE, "title": "7/29 회의록", "heading": "결정 사항"},
+    {"source": "document", "sourceId": NOTE, "title": "7/29 회의록", "heading": "후속 작업"},
+    {"source": "document", "sourceId": SPEC, "title": "API 명세서", "heading": "응답 형식"},
+    {"source": "minutes", "sourceId": "31", "title": "8/4 정기회의", "heading": "결정 사항"},
 ]
 SPEC_LINK = f"[API 명세서](projects/7/documents/{SPEC})"
 NOTE_LINK = f"[7/29 회의록](projects/7/documents/{NOTE})"
+MINUTES_LINK = "[8/4 정기회의](projects/7/minutes/31)"
 
 
 def run(text):
@@ -46,6 +48,9 @@ assert run("회의에서 정했습니다 [2][3].") == f"회의에서 정했습�
 # 떨어져 있으면 같은 문서라도 각각 링크가 된다 (문장마다 근거를 밝히는 게 자연스럽다)
 assert run("결정했고 [2]. 담당은 미정입니다 [3].") == \
     f"결정했고 {NOTE_LINK}. 담당은 미정입니다 {NOTE_LINK}."
+
+# 회의록(meeting_minutes) 출처는 minutes 페이지로 링크된다
+assert run("이번 회의에서 정했습니다 [5].") == f"이번 회의에서 정했습니다 {MINUTES_LINK}."
 
 # 없는 번호(환각)는 지운다 — `[9]` 가 그대로 남으면 안 된다
 assert run("서버는 3대입니다 [9].") == "서버는 3대입니다 ."

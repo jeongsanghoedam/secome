@@ -310,24 +310,95 @@ async def vector_search_chunks(
     conn, project_id: int, query_vector_literal: str, top_k: int, max_distance: float
 ):
     """
-    프로젝트 내 문서 조각을 코사인 유사도로 검색해 가까운 순 top_k개를 반환한다.
+    프로젝트 내 문서·회의록 조각을 코사인 유사도로 검색해 가까운 순 top_k개를 반환한다.
+    반환 행: {"source"('document'|'minutes'), "source_id", "heading", "content",
+             "title", "category", "distance"}
+
+    source_id 는 문서면 documents.id(UUID), 회의록이면 meeting_id 다 — 출처 링크의
+    URL 이 서로 다르기 때문에 종류(source)를 함께 돌려준다.
 
     max_distance 보다 먼 조각은 아예 후보에서 뺀다(절대 바닥). 상대 창 필터는 거리 값이
     있어야 계산되므로 호출자(retrieval.py)가 이 결과를 받아서 한 번 더 거른다.
 
     본문은 조각에 저장된 것을 쓴다(원문 어디를 잘랐는지 추적하지 않아 되살릴 수 없다).
-    제목·분류는 documents 조인으로 가져와 항상 최신을 쓴다.
+    제목·분류는 원본 테이블 조인으로 가져와 항상 최신을 쓴다.
     """
     query = """
-        SELECT c.document_id, c.heading, c.content,
-               d.title, d.category,
+        SELECT 'document' AS source, c.document_id::text AS source_id,
+               c.heading, c.content, d.title, d.category,
                (c.embedding <=> $2::vector) AS distance
         FROM document_chunks c
         JOIN documents d ON d.id = c.document_id
         WHERE c.project_id = $1
           AND (c.embedding <=> $2::vector) <= $4
-        ORDER BY c.embedding <=> $2::vector
+        UNION ALL
+        SELECT 'minutes', c.meeting_id::text,
+               c.heading, c.content, mm.title, '회의록',
+               (c.embedding <=> $2::vector)
+        FROM minutes_chunks c
+        JOIN meeting_minutes mm ON mm.meeting_id = c.meeting_id
+        WHERE c.project_id = $1
+          AND (c.embedding <=> $2::vector) <= $4
+        ORDER BY distance
         LIMIT $3
     """
     rows = await conn.fetch(query, project_id, query_vector_literal, top_k, max_distance)
     return [dict(r) for r in rows]
+
+
+# =========================================================
+# RAG 회의록(minutes_chunks) 동기화 쿼리 — document_chunks 와 규칙이 같다.
+#   회의록은 documents 가 아니라 meeting_minutes(회의당 1건)에 저장되므로 따로 다룬다.
+# =========================================================
+
+async def fetch_stale_minutes(conn, project_id: int):
+    """
+    조각이 아직 없거나 본문이 수정된 회의록을 가져온다.
+    meeting_minutes 에는 project_id 가 없어 meeting 을 조인해 거른다.
+    """
+    query = """
+        SELECT mm.meeting_id, mm.title, mm.content, mm.updated_at
+        FROM meeting_minutes mm
+        JOIN meeting m ON m.id = mm.meeting_id
+        WHERE m.project_id = $1
+          AND NOT EXISTS (
+              SELECT 1 FROM minutes_chunks c
+              WHERE c.meeting_id = mm.meeting_id
+                AND c.source_updated_at >= mm.updated_at
+          )
+    """
+    return await conn.fetch(query, project_id)
+
+
+async def delete_orphan_minutes_chunks(conn, project_id: int) -> int:
+    """원본 회의록이 삭제된 조각을 지운다. 반환값은 지운 조각 수."""
+    result = await conn.execute(
+        """
+        DELETE FROM minutes_chunks c
+        WHERE c.project_id = $1
+          AND NOT EXISTS (SELECT 1 FROM meeting_minutes mm WHERE mm.meeting_id = c.meeting_id)
+        """,
+        project_id,
+    )
+    return int(result.split()[-1])
+
+
+async def replace_minutes_chunks(conn, meeting_id: int, project_id: int, source_updated_at, chunks: list[dict]):
+    """한 회의록의 조각을 통째로 교체한다. delete+insert 인 이유는 replace_document_chunks 참고."""
+    async with conn.transaction():
+        await conn.execute("DELETE FROM minutes_chunks WHERE meeting_id = $1", meeting_id)
+        if not chunks:
+            return
+        await conn.executemany(
+            """
+            INSERT INTO minutes_chunks
+                (meeting_id, chunk_index, project_id, heading, content,
+                 source_updated_at, embedding, embedded_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::vector, now())
+            """,
+            [
+                (meeting_id, i, project_id, c["heading"], c["content"],
+                 source_updated_at, c["vector_literal"])
+                for i, c in enumerate(chunks)
+            ],
+        )
