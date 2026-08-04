@@ -42,6 +42,7 @@ public class DocumentRevisionApplyService {
             throw new DocumentRevisionConflictException(suggestionId);
         }
 
+        // AI 응답도 저장 포맷도 마크다운이라(ADR 0017) 변환 없이 그대로 넣는 것이 맞다.
         document.update(document.getCategory(), document.getTitle(), suggestion.getSuggestedContent());
         suggestion.apply();
     }

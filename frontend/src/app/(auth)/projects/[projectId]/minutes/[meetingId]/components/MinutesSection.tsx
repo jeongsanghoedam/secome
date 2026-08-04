@@ -7,25 +7,26 @@ import { useState } from 'react';
 import { Button, Loader } from '@/components/common';
 import { Minutes, useGenerateMinutes, useMinutes } from '@/hooks/useMinutes';
 import { useTranscript } from '@/hooks/useTranscript';
+import { markdownToEditorHtml } from '@/lib/documentMarkdown';
 
 import { documentExtensions } from '../../../documents/editorExtensions';
 
+
 import { MinutesEditor } from './MinutesEditor';
-import { minutesContentToHtml } from './minutesHtml';
 
 const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'long',
   timeStyle: 'short',
 });
 
-/** 읽기 전용 tiptap 렌더 — 문서 상세와 같은 방식. 스키마를 거치므로 저장된 HTML 을 그대로 주입하지 않는다 */
+/** 읽기 전용 tiptap 렌더 — 문서 상세와 같은 방식. 저장 포맷은 마크다운(ADR 0017)이라 로드 시 변환한다 */
 function MinutesViewer({ minutes, onEdit }: { minutes: Minutes; onEdit: () => void }) {
   const editor = useEditor(
     {
       immediatelyRender: false,
       editable: false,
       extensions: documentExtensions,
-      content: minutesContentToHtml(minutes.content),
+      content: markdownToEditorHtml(minutes.content),
     },
     // 수정 저장·충돌 재조회로 내용이 바뀌면 에디터를 다시 만든다
     [minutes.updatedAt],

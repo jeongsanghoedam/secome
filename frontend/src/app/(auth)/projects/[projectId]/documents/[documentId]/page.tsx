@@ -8,19 +8,21 @@ import { Button, dialog, Loader } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { DOCUMENT_CATEGORY_LABELS, useDocument } from '@/hooks/useDocuments';
 import { useMember } from '@/hooks/useMember';
+import { markdownToEditorHtml } from '@/lib/documentMarkdown';
 
 import { PathBreadcrumb } from '../components/PathBreadcrumb';
 import { documentExtensions } from '../editorExtensions';
 
 import { DeleteDocumentDialog } from './components/DeleteDocumentDialog';
 
-// 읽기 전용 tiptap 렌더 — 스키마를 거치므로 저장된 HTML 을 그대로 주입하지 않는다
+// 읽기 전용 tiptap 렌더 — 저장 포맷은 마크다운(ADR 0017)이라 로드 시 HTML 로 바꾼다.
+// 스키마를 거치므로 md 에 섞인 raw HTML 태그는 스키마 밖이면 버려진다.
 function DocumentViewer({ content }: { content: string }) {
   const editor = useEditor({
     immediatelyRender: false,
     editable: false,
     extensions: documentExtensions,
-    content,
+    content: markdownToEditorHtml(content),
   });
   return <EditorContent editor={editor} />;
 }
