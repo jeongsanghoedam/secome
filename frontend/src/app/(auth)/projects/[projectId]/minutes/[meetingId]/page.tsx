@@ -9,12 +9,15 @@ import { useEndedMeetings } from '@/hooks/useEndedMeetings';
 import { useMinutes } from '@/hooks/useMinutes';
 
 import { MinutesSection } from './components/MinutesSection';
+import { RevisionTab } from './components/RevisionTab';
 import { TranscriptSection } from './components/TranscriptSection';
 
-type Tab = 'MINUTES' | 'TRANSCRIPT';
+type Tab = 'MINUTES' | 'TRANSCRIPT' | 'REVISION';
+
+const TAB_PARAM: Record<string, Tab> = { transcript: 'TRANSCRIPT', revision: 'REVISION' };
 
 /**
- * 종료된 회의 하나의 회의록 페이지 — 회의록/대화 로그를 탭으로 나눈다.
+ * 종료된 회의 하나의 회의록 페이지 — 회의록/대화 로그/문서 갱신을 탭으로 나눈다.
  *
  * 시작 탭은 URL 이 정한다: 회의 종료 직후 라우팅은 `?tab=transcript` 를 붙여
  * 대화 로그부터(회의록은 아직 없을 때가 많다), 회의록 목록에서 들어오면
@@ -24,7 +27,7 @@ function MinutesDetail() {
   const router = useRouter();
   const pathname = usePathname();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
-  const tab: Tab = useSearchParams().get('tab') === 'transcript' ? 'TRANSCRIPT' : 'MINUTES';
+  const tab: Tab = TAB_PARAM[useSearchParams().get('tab') ?? ''] ?? 'MINUTES';
 
   const { data: endedMeetings = [], isLoading: meetingsLoading } = useEndedMeetings(projectId);
   const { data: minutes, isLoading: minutesLoading } = useMinutes(meetingId);
@@ -32,11 +35,10 @@ function MinutesDetail() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const setTab = (next: Tab) => {
+    const param = next === 'TRANSCRIPT' ? '?tab=transcript' : next === 'REVISION' ? '?tab=revision' : '';
     // replace — 탭 전환이 뒤로가기 히스토리를 쌓지 않게 한다
-    router.replace(next === 'TRANSCRIPT' ? `${pathname}?tab=transcript` : pathname, {
-      scroll: false,
-    });
-    // 두 탭이 스크롤 컨테이너를 공유한다 — 긴 로그를 내려본 채 전환하면 빈 화면이 보인다
+    router.replace(`${pathname}${param}`, { scroll: false });
+    // 탭들이 스크롤 컨테이너를 공유한다 — 긴 로그를 내려본 채 전환하면 빈 화면이 보인다
     scrollRef.current?.scrollTo(0, 0);
   };
 
@@ -77,14 +79,26 @@ function MinutesDetail() {
             >
               대화 로그
             </button>
+            {/* 문서 갱신은 회의록이 근거다 — 회의록이 생성된 뒤에만 탭이 열린다 */}
+            {minutes && (
+              <button
+                className={`ml-4 ${tabClass(tab === 'REVISION')}`}
+                onClick={() => setTab('REVISION')}
+              >
+                문서 갱신
+              </button>
+            )}
           </div>
 
-          {/* 두 탭 모두 마운트 유지 — 전환할 때 transcript 전량 재조회(느림)를 피한다 */}
+          {/* 탭 모두 마운트 유지 — 전환할 때 transcript 전량 재조회(느림)를 피하고 갱신 폴링도 이어진다 */}
           <div className={tab === 'MINUTES' ? '' : 'hidden'}>
             <MinutesSection meetingId={meetingId} />
           </div>
           <div className={tab === 'TRANSCRIPT' ? '' : 'hidden'}>
             <TranscriptSection meetingId={meetingId} />
+          </div>
+          <div className={tab === 'REVISION' ? '' : 'hidden'}>
+            <RevisionTab projectId={projectId} meetingId={meetingId} />
           </div>
         </div>
       </div>
