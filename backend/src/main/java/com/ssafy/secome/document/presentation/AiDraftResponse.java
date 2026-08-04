@@ -13,8 +13,11 @@ public record AiDraftResponse(
         UUID id,
         Long projectId,
 
+        // enum 전체가 아니라 초안에 실제로 배정되는 값만 적는다. MEETING_NOTE 는 회의 후 문서
+        // 갱신 판정이 쓰는 카테고리라 초안에 금지고(DraftCategoryMapper), RETROSPECTIVE 는
+        // 배정하는 제목이 없다.
         @Schema(description = "제목으로 정해진 카테고리. 아는 서류가 아니면 OTHER",
-                allowableValues = {"PLANNING", "MEETING_NOTE", "SPECIFICATION", "RETROSPECTIVE", "OTHER"})
+                allowableValues = {"PLANNING", "SPECIFICATION", "OTHER"})
         DocumentCategory category,
 
         @Schema(description = "AI 가 표준 표기로 고친 제목. 요청 값과 다를 수 있으니 화면은 이 값을 쓸 것",
