@@ -42,6 +42,12 @@ public interface SessionUtteranceRepository extends JpaRepository<SessionUtteran
      *
      * <p>같은 시각에 두 발화가 있을 수 있어 ID 를 두 번째 기준으로 둔다. 그러지 않으면 순서가
      * 매번 달라져 페이지 경계에서 하나가 사라지거나 두 번 나온다.
+     *
+     * <p>커서 없음을 검사할 때 {@code CAST(... AS Instant)} 를 씌우는 이유: PostgreSQL 은
+     * 파라미터 타입을 그 파라미터가 쓰인 자리에서 알아내는데 {@code ? IS NULL} 은 알려주는 게
+     * 없고, JDBC 드라이버도 null 시각만은 타입을 비워 보낸다(null {@code Long} 은 보낸다).
+     * 그래서 캐스트가 없으면 첫 페이지 조회가 통째로 실패한다 — {@code could not determine
+     * data type}. H2 는 이걸 따지지 않아 테스트로는 드러나지 않는다.
      */
     @Query("""
             SELECT new com.ssafy.secome.meeting.domain.MeetingUtterance(u.id, s.id, u.spokenAt, u.endedAt, u.text)
@@ -52,7 +58,7 @@ public interface SessionUtteranceRepository extends JpaRepository<SessionUtteran
               AND s.meetingId = :meetingId
               AND t.status = com.ssafy.secome.meeting.domain.TranscriptionStatus.COMPLETED
               AND (:sessionId IS NULL OR s.id = :sessionId)
-              AND (:cursorSpokenAt IS NULL
+              AND (CAST(:cursorSpokenAt AS Instant) IS NULL
                    OR u.spokenAt > :cursorSpokenAt
                    OR (u.spokenAt = :cursorSpokenAt AND u.id > :cursorId))
             ORDER BY u.spokenAt, u.id
