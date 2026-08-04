@@ -13,6 +13,7 @@ import com.ssafy.secome.project.application.ProjectInterviewQueryService;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import java.util.List;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -32,11 +33,16 @@ public class DocumentDraftService {
     private static final int MAX_ANSWER_LENGTH = 1_000;
     private static final int MAX_PROJECT_DESCRIPTION_LENGTH = 2_000;
 
+    // 맨 앞의 H1 한 줄만 지운다. 앞선 빈 줄은 건너뛰고, '#' 뒤 공백이 있어야 H1 이라
+    // '#태그' 같은 줄은 걸리지 않는다. 그 공백은 같은 줄 것만([^\S\n]) 받는다 — \s 로 두면
+    // 제목이 빈 H1("# \n")에서 개행까지 삼켜 다음 줄 본문을 지운다.
+    // 본문 중간의 H1 은 사용자가 쓴 소제목일 수 있어 남긴다.
+    private static final Pattern LEADING_H1 = Pattern.compile("^\\s*#[^\\S\\n]+[^\\n]*(\\n|$)");
+
     private final ProjectQueryService projectQueryService;
     private final ProjectInterviewQueryService projectInterviewQueryService;
     private final ProjectMembershipReader projectMembershipReader;
     private final DocumentDrafter documentDrafter;
-    private final DocumentContentRenderer documentContentRenderer;
     private final DocumentService documentService;
 
     /**
@@ -61,9 +67,10 @@ public class DocumentDraftService {
     public DocumentResult createDraft(Long projectId, Long memberId, DraftSpec spec) {
         GeneratedDraft draft = documentDrafter.generateDraft(buildBrief(projectId, memberId), spec);
 
-        // 응답의 content 는 비어 있지 않아도(호출 경계가 검증한다) 변환 결과는 빌 수 있다.
-        // AI 가 '# 제목' 한 줄만 준 경우인데, 그 제목은 문서 title 로 따로 저장돼 본문에서 지워진다.
-        String content = documentContentRenderer.toHtml(draft.content());
+        // 저장 포맷이 마크다운이라(ADR 0017) AI 마크다운을 변환 없이 그대로 저장한다.
+        // 선두 H1 만 지운다 — 그 제목은 문서 title 로 따로 저장돼 본문에 또 있으면 중복이다.
+        // 응답의 content 는 비어 있지 않아도(호출 경계가 검증한다) H1 한 줄뿐이면 결과가 빈다.
+        String content = stripLeadingH1(draft.content());
         if (content.isBlank()) {
             throw new EmptyDraftContentException(draft.title());
         }
@@ -115,6 +122,14 @@ public class DocumentDraftService {
 
     private static boolean isPresent(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static String stripLeadingH1(String markdown) {
+        if (markdown == null) {
+            return "";
+        }
+        // 앞뒤 공백을 털어 "제목뿐인 본문"이 정확히 빈 문자열이 되게 한다.
+        return LEADING_H1.matcher(markdown).replaceFirst("").trim();
     }
 
     // 설명 없는 프로젝트는 빈 문자열로 보낸다 — AI 서버의 projectDescription 기본값과 같다.

@@ -11,7 +11,6 @@ import {
   List,
   ListOrdered,
   Strikethrough,
-  Underline,
 } from 'lucide-react';
 import { ReactNode, RefObject, useEffect, useRef } from 'react';
 
@@ -71,7 +70,6 @@ export function EditorToolbar({ editor, scrollContainerRef }: EditorToolbarProps
       h3: editor?.isActive('heading', { level: 3 }) ?? false,
       h4: editor?.isActive('heading', { level: 4 }) ?? false,
       bold: editor?.isActive('bold') ?? false,
-      underline: editor?.isActive('underline') ?? false,
       strike: editor?.isActive('strike') ?? false,
       codeBlock: editor?.isActive('codeBlock') ?? false,
       bulletList: editor?.isActive('bulletList') ?? false,
@@ -165,13 +163,7 @@ export function EditorToolbar({ editor, scrollContainerRef }: EditorToolbarProps
       >
         <Bold size={16} />
       </ToolbarButton>
-      <ToolbarButton
-        onClick={() => editor.chain().focus().toggleUnderline().run()}
-        isActive={active?.underline}
-        label="밑줄"
-      >
-        <Underline size={16} />
-      </ToolbarButton>
+      {/* 밑줄 버튼은 뺐다 — 마크다운 저장(ADR 0017)에 표현이 없다 */}
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleStrike().run()}
         isActive={active?.strike}
