@@ -8,7 +8,7 @@ export default function Home() {
         <p className="text-text-secondary mb-8 text-sm">문서 기반 협업 도구 서비스</p>
         <Link
           href="/login"
-          className="block w-full rounded-md bg-(--color-btn-primary) p-3 text-sm font-semibold text-white hover:opacity-90"
+          className="bg-btn-primary text-btn-primary-text block w-full rounded-md p-3 text-sm font-semibold hover:opacity-90"
         >
           로그인
         </Link>

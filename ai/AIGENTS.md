@@ -10,7 +10,7 @@
 *   **AI 서버 (FastAPI, 이 리포지토리의 `ai/`):** 백엔드(Spring)로부터 요청을 받아 프롬프트를 조립하고 외부 LLM(GMS)을 호출하는 **경량 게이트웨이**.
     *   DB(PostgreSQL)를 `asyncpg`로 직접 조회해 RAG 컨텍스트를 만든다. (읽기 전용)
     *   **생성 결과(회의록/문서 갱신안 등)는 저장하지 않고 response(JSON)로 반환한다. 저장은 백엔드가 담당한다.**
-*   **RAG:** PostgreSQL `pgvector` 확장을 사용. AI 서버가 소유하는 `document_embeddings` 테이블에 임베딩을 저장/검색한다.
+*   **RAG:** PostgreSQL `pgvector` 확장을 사용. AI 서버가 소유하는 `document_chunks` 테이블에 **문서를 절 단위로 자른 조각**의 임베딩을 저장/검색한다. 챗봇의 `search_documents_semantic` 도구가 쓴다.
     *   백엔드(JPA)가 관리하는 `documents` 테이블은 **변경하지 않는다.** (별도 임베딩 테이블만 AI가 관리)
     *   `pgvector`가 없거나 권한이 없으면 **키워드(ILIKE) 검색으로 자동 폴백**한다.
 
@@ -31,14 +31,14 @@
 | Embedding | `text-embedding-3-small` (GMS, 1536차원) | 문서/질의 벡터화(RAG) | GMS 프록시 HTTP 호출 |
 | STT | `whisper-1` | 세션 녹음 → 발화 배열 | multipart 업로드. `response_format=verbose_json` 고정 |
 
-세 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
+네 모델 모두 **GMS 프록시를 통한 HTTP 호출**이다. 로컬에 상주시키는 모델은 없다.
 
 임베딩도 예외가 아니다. 초기에는 로컬 `BAAI/bge-m3`(1024차원, `sentence-transformers`) 경로가 있었으나 제거했다 —
 `torch`가 CUDA 의존성까지 2GB를 넘고 모델이 RAM에 2.3GB를 상주하는데, 운영 EC2는 Jenkins/Spring/Node/Postgres를
 이미 얹고 있어 감당이 안 된다. GPU도 없어 CPU 추론이라 GMS API 왕복보다 오히려 느리다.
 
 모델명·차원·URL은 `core/config.py`에서 환경변수로 오버라이드할 수 있다. 모델을 바꿔 차원이 달라지면
-`EMBEDDING_DIM`과 함께 `document_embeddings` 테이블을 재생성해야 한다.
+`EMBEDDING_DIM`과 함께 `document_chunks` 테이블을 재생성해야 한다.
 
 예외는 `STT_MODEL`(`whisper-1`) 하나다. GMS 프록시에 갈아 끼울 대안이 없어 환경변수로 빼지 않고 상수로 뒀다.
 참고로 `timestamp_granularities[]`는 **GMS 프록시가 지원하지 않는다**(보내면 400). 구간 단위 시각은
@@ -56,13 +56,14 @@ ai/
   ├ requirements.txt
   ├ core/                    # 설정·DB (기능에 속하지 않는 것)
   │   ├ config.py            # 환경변수/모델/URL 설정
-  │   └ database.py          # asyncpg 풀 + pgvector 스키마 준비(폴백 포함)
+  │   └ database.py          # asyncpg 풀 + pgvector 스키마(document_chunks) 준비
   ├ llm/                     # GMS(외부 LLM) 호출 공용 계층
   │   └ client.py            # gpt-5 호출 + JSON 파싱, GMS 헤더/URL/타임아웃
-  ├ rag/                     # 검색 공용 계층 (session-summary 만 사용)
+  ├ rag/                     # 검색 공용 계층 (챗봇의 의미 검색 도구가 쓴다)
+  │   ├ chunking.py          # 문서를 절 단위 조각으로 자른다 (헤딩 기준)
   │   ├ embedding.py         # GMS 임베딩 호출 + pgvector 직렬화
-  │   ├ retrieval.py         # 임베딩 동기화 + 의미 검색(+키워드 폴백)
-  │   └ queries.py           # DB 조회/인가 + 임베딩 SQL
+  │   ├ retrieval.py         # 조각 동기화 + 의미 검색(+키워드 폴백)
+  │   └ queries.py           # DB 조회/인가 + 조각 SQL
   ├ chat/                    # POST /ai/chat/completions
   │   ├ router.py  schemas.py
   │   ├ service.py           # 도구 호출 루프 (nano)
@@ -70,7 +71,7 @@ ai/
   ├ meetings/                # POST /ai/meetings/{section,session,final}-summary
   │   ├ router.py  schemas.py  service.py
   │   └ transcribe.py        # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
-  └ documents/               # POST /ai/documents/{template-recommend,generate}
+  └ documents/               # POST /ai/documents/{template-recommend,generate,revision-document,revision-suggest}
       ├ router.py  schemas.py  service.py
       └ catalog.py           # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
 ```
@@ -97,12 +98,14 @@ ai/
 
 | 메서드/경로 | 모델 | 설명 |
 | --- | --- | --- |
-| `POST /ai/chat/completions` | nano | 실시간 RAG 챗봇 Q&A |
+| `POST /ai/chat/completions` | nano | 실시간 RAG 챗봇 Q&A (의미 검색 + 출처 인용) |
 | `POST /ai/documents/generate` | gpt-5 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
 | `POST /ai/meetings/section-summary` | nano | 식순 즉시 중간 요약 |
 | `POST /ai/meetings/final-summary` | gpt-5 | 최종 회의록 생성 |
-| `POST /ai/meetings/session-summary` | gpt-5 + RAG | 세션 종료 시 세션 요약 회의록 |
-| `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `POST /ai/documents/template-recommend` | gpt-5 | 프로젝트 개요·인터뷰 문답 기반 맞춤형 문서 템플릿 추천 |
+| `POST /ai/documents/question-recommend` | gpt-4.1-nano | 기존 인터뷰 문답 기반 새 인터뷰 질문 최대 5개 추천 |
+| `POST /ai/documents/revision-document` | nano | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 |
+| `POST /ai/documents/revision-suggest` | gpt-5 | 최종 회의록을 근거로 문서 1건을 고쳐 전문으로 돌려준다 |
 | `POST /ai/meetings/session-transcribe` | whisper-1 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 
 세부 요청/응답 필드는 각 기능 폴더의 `schemas.py`를 기준으로 한다.

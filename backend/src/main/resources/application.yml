@@ -24,8 +24,27 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:./.env[.properties]
 
+  # 기본값이 파일 1MB 라 안 올리면 업로드가 전부 막힌다.
+  #
+  # 이 상한은 프로퍼티 한 벌뿐이라 용처별로 나눌 수 없다. 그래서 가장 큰 용처(채팅 첨부)에
+  # 맞추고, 더 작아야 하는 것은 도메인이 검증한다 — 대표 이미지는 5MB
+  # (ProjectImage.MAX_BYTES). 여기를 넘으면 우리 코드에 닿기 전에 Spring 이 거부하므로
+  # 도메인 예외가 아니라 COMMON_006 이 나간다.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
   jpa:
     open-in-view: false
+
+  flyway:
+    # 브랜치를 나눠 작업하면 마이그레이션 버전은 "만든 순서"로 매겨지고 DB 에는
+    # "머지된 순서"로 적용된다. 늦게 머지된 브랜치가 더 작은 버전을 들고 오면
+    # 기본 설정(out-of-order=false)은 이걸 "빠진 마이그레이션"으로 보고 부팅을
+    # 거부한다 — 타임스탬프 버전은 번호 충돌만 막고 이 역전은 막지 못한다.
+    # 늦게 도착한 낮은 버전도 그 시점에 적용한다.
+    out-of-order: true
 
   # 시크릿과 환경별로 갈리는 값은 프로파일 쪽에 둔다. 여기는 어디서나 같은 값만.
   security:

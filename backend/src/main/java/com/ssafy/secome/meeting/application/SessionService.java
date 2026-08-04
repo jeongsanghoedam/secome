@@ -8,6 +8,7 @@ import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.Session;
 import com.ssafy.secome.meeting.domain.SessionRepository;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,15 @@ public class SessionService {
 
         List<Session> sessions = sessionRepository.findByMeetingIdOrderById(meetingId);
         return SessionPlanResult.of(findMeeting(meetingId).getStartAt(), sessions);
+    }
+
+    // 회의 중간 입장자용. 계획 전체가 아니라 "지금 어디까지 왔는지"만 본다.
+    @Transactional(readOnly = true)
+    public SessionProgressResult getProgress(Long meetingId, Long requesterId) {
+        requireParticipant(meetingId, requesterId);
+
+        return SessionProgressResult.of(
+                sessionRepository.findByMeetingIdOrderById(meetingId), Instant.now());
     }
 
     private Meeting findMeeting(Long meetingId) {

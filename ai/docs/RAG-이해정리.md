@@ -2,6 +2,16 @@
 
 > 대화 중 나눈 개념 설명을 주제별로 정리한 문서입니다. (임베딩/RAG 흐름 이해용)
 
+> **주의 — 본문은 청킹 도입 이전 기준입니다 (2026-07-30).** 개념 흐름(임베딩 → 벡터 검색 →
+> 프롬프트 삽입 → 답변)은 그대로지만, 아래 두 가지가 실제 구현과 다릅니다.
+>
+> | 이 문서 | 현재 |
+> | --- | --- |
+> | `document_embeddings` — 문서 1건 = 벡터 1개 | `document_chunks` — 문서 1건 = **조각 N개** (헤딩 단위, `rag/chunking.py`) |
+> | 사용처는 `session-summary` | `session-summary` 는 삭제됨. **챗봇의 `search_documents_semantic` 도구**가 쓴다 |
+>
+> 최신 스펙은 [`API.md` 1.3](API.md) 과 [`API.md` 4.1](API.md) 을 보세요.
+
 ---
 
 ## 1. `rag/retrieval.py` — "관련 서류를 찾아주는" 담당
@@ -128,7 +138,7 @@ RAG 검색이 필요한 순간, `sync_project_embeddings`가:
 요청:
 ```json
 POST /ai/chat/completions
-{ "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?", "memberId": 1, "projectId": 1, "context": "", "outputFormat": "chat" }
+{ "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?", "memberId": 1, "projectId": 1 }
 ```
 응답:
 ```json

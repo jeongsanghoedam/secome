@@ -21,11 +21,11 @@ export default function GoogleLoginButton() {
       type="button"
       onClick={handleLogin}
       disabled={isLoading}
-      className="flex w-full items-center justify-center gap-2 rounded-md border border-border bg-bg-primary p-3 text-sm font-medium text-text-primary hover:bg-bg-hover disabled:opacity-50"
+      className="border-border bg-bg-primary text-text-primary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-md border p-3 text-sm font-medium disabled:opacity-50"
     >
       {isLoading ? (
         <svg
-          className="h-5 w-5 animate-spin text-neutral-600"
+          className="text-text-secondary h-5 w-5 animate-spin"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -45,11 +45,7 @@ export default function GoogleLoginButton() {
           ></path>
         </svg>
       ) : (
-        <svg
-          className="h-5 w-5"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 48 48"
-        >
+        <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
           <path
             fill="#EA4335"
             d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class SessionServiceTest {
@@ -161,6 +162,134 @@ class SessionServiceTest {
                 .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
 
         assertThatThrownBy(() -> sessionService.getSessions(10L, 99L))
+                .isInstanceOf(NotMeetingParticipantException.class);
+    }
+
+    private void givenParticipant() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
+    }
+
+    private Session session(Long id, String topic) {
+        Session session = Session.create(10L, topic, 20, List.of("목표"));
+        ReflectionTestUtils.setField(session, "id", id);
+        return session;
+    }
+
+    private void givenSessions(Session... sessions) {
+        given(sessionRepository.findByMeetingIdOrderById(10L)).willReturn(List.of(sessions));
+    }
+
+    @Test
+    @DisplayName("진행 중인 세션이 있으면 현재 세션과 순번, 다음 세션을 함께 준다")
+    void 진행상태_진행중() {
+        Session first = session(1L, "주제A");
+        Session second = session(2L, "주제B");
+        first.start(Instant.now());
+        givenParticipant();
+        givenSessions(first, second);
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current().topic()).isEqualTo("주제A");
+        assertThat(progress.currentOrder()).isEqualTo(1);
+        assertThat(progress.next().topic()).isEqualTo("주제B");
+        assertThat(progress.nextOrder()).isEqualTo(2);
+        assertThat(progress.total()).isEqualTo(2);
+        assertThat(progress.serverNow()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("세션 사이 공백이면 현재는 비고 다음 세션만 준다")
+    void 진행상태_세션사이_공백() {
+        Session first = session(1L, "주제A");
+        Session second = session(2L, "주제B");
+        first.start(Instant.now());
+        first.end(Instant.now());
+        givenParticipant();
+        givenSessions(first, second);
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current()).isNull();
+        assertThat(progress.currentOrder()).isNull();
+        assertThat(progress.next().topic()).isEqualTo("주제B");
+        assertThat(progress.total()).isEqualTo(2);
+        // nextOrder 가 2 라는 것이 "첫 세션 시작 전"과 이 상태를 구분하는 유일한 근거다.
+        assertThat(progress.nextOrder()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("첫 세션 시작 전이면 첫 세션이 다음 세션으로 나온다")
+    void 진행상태_시작_전() {
+        givenParticipant();
+        givenSessions(session(1L, "주제A"), session(2L, "주제B"));
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current()).isNull();
+        assertThat(progress.next().topic()).isEqualTo("주제A");
+        assertThat(progress.total()).isEqualTo(2);
+        assertThat(progress.nextOrder()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("마지막 세션이 진행 중이면 다음 세션은 비어 있다")
+    void 진행상태_마지막_세션() {
+        Session first = session(1L, "주제A");
+        Session second = session(2L, "주제B");
+        first.start(Instant.now());
+        first.end(Instant.now());
+        second.start(Instant.now());
+        givenParticipant();
+        givenSessions(first, second);
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current().topic()).isEqualTo("주제B");
+        assertThat(progress.currentOrder()).isEqualTo(2);
+        assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
+    }
+
+    @Test
+    @DisplayName("계획된 세션이 없으면 total 0 으로 구분된다")
+    void 진행상태_계획_없음() {
+        givenParticipant();
+        givenSessions();
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current()).isNull();
+        assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
+        assertThat(progress.total()).isZero();
+    }
+
+    @Test
+    @DisplayName("모든 세션이 끝났으면 current·next 는 비고 total 만 남는다")
+    void 진행상태_전부_종료() {
+        Session only = session(1L, "주제A");
+        only.start(Instant.now());
+        only.end(Instant.now());
+        givenParticipant();
+        givenSessions(only);
+
+        SessionProgressResult progress = sessionService.getProgress(10L, 1L);
+
+        assertThat(progress.current()).isNull();
+        assertThat(progress.next()).isNull();
+        assertThat(progress.nextOrder()).isNull();
+        assertThat(progress.total()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("참가자가 아니면 진행 상태 조회 시 예외")
+    void 진행상태_권한없음() {
+        given(meetingParticipantRepository.findByMeetingId(10L))
+                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
+
+        assertThatThrownBy(() -> sessionService.getProgress(10L, 99L))
                 .isInstanceOf(NotMeetingParticipantException.class);
     }
 }

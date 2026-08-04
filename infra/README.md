@@ -71,9 +71,95 @@ AI 서버는 백엔드와 **같은 PostgreSQL** 을 쓴다. 백엔드 테이블�
 
 | 경로 | 프록시 대상 | 실제 서비스 | prefix 처리 |
 |---|---|---|---|
-| `/api*` | `127.0.0.1:8081` | Spring Boot | **떼지 않음** |
 | `/jenkins*` | `127.0.0.1:8080` | Jenkins | **떼지 않음** |
-| `/` | — | 현재 `/jenkins/` 로 리다이렉트 (임시) | — |
+| `/api*` | `127.0.0.1:8081` | Spring Boot (prod) | **떼지 않음** |
+| `/dev/api*` | `127.0.0.1:13000` | Spring Boot (dev) | `/dev` 만 뗀다 |
+| `/dev*` | `127.0.0.1:18080` | Next.js (dev) | **떼지 않음** |
+| `/rec-dev`, `/rec-dev/*` | `127.0.0.1:19000` | MinIO (dev 녹음) | **떼지 않음** |
+| `/rec`, `/rec/*` | `127.0.0.1:9000` | MinIO (prod 녹음) | **떼지 않음** — 아직 없다 |
+| `/upload-dev`, `/upload-dev/*` | `127.0.0.1:19000` | MinIO (dev 업로드 파일) | **떼지 않음** — 아직 없다 |
+| `/upload`, `/upload/*` | `127.0.0.1:9000` | MinIO (prod 업로드 파일) | **떼지 않음** — 아직 없다 |
+| 나머지 (`/` 포함) | `127.0.0.1:3000` | Next.js (prod) | — |
+
+dev 백엔드는 프론트엔드(Next.js)의 rewrites 를 거치지 않고 Caddy 에서 바로 간다. `/dev` 만
+떼고 `/api` 는 살려서 넘기므로 dev 전용 프로파일 없이 prod 와 같은 context-path 를 쓴다.
+
+```caddyfile
+@devApi path /dev/api*
+handle @devApi {
+    uri strip_prefix /dev
+    # 이 헤더가 없으면 OAuth 콜백 URL 이 /dev 없이 만들어진다
+    # (forward-headers-strategy: framework 가 이걸 읽는다).
+    reverse_proxy 127.0.0.1:13000 {
+        header_up X-Forwarded-Prefix /dev/api
+    }
+}
+
+# 녹음 저장소. 경로가 버킷 이름과 같아야 한다 — 이유는 아래.
+#
+# `reverse_proxy /rec* ...` 로 쓰면 안 된다. /rec 는 /rec-dev 의 prefix 라서 dev 요청까지
+# 삼키고, 그때 dev 녹음이 prod MinIO 로 간다. Caddy 가 더 긴 prefix 를 우선하긴 하지만
+# 그 정렬에 기대지 않는다. 버킷 이름 뒤에는 `/` 나 문자열 끝만 오므로 이렇게 가른다.
+@recDev path /rec-dev /rec-dev/*
+handle @recDev {
+    reverse_proxy 127.0.0.1:19000
+}
+```
+
+### 녹음 저장소는 경로가 곧 버킷 이름이다
+
+`/minio*` 같은 별도 prefix 를 붙일 수 없다. presigned URL 의 서명 대상에 **host 와 경로가
+함께** 들어가기 때문이다.
+
+`RECORDING_S3_ENDPOINT=https://i15e105.p.ssafy.io` 로 서명하면 SDK 가 만드는 주소는
+`https://i15e105.p.ssafy.io/<버킷>/<키>` 이고, MinIO 는 **자기가 받은 경로**로 서명을 검증한다.
+그래서 Caddy 가 경로를 손대면 안 된다 — prefix 를 붙여도, `handle_path` 로 떼어내도 서명이
+어긋나 403 이 난다. 버킷 이름을 그대로 라우팅 prefix 로 쓰면 양쪽이 저절로 맞는다.
+
+같은 이유로 **경로를 버킷 이름과 다르게 예쁘게 만들 수도 없다.** `/audio/*` 를 받아
+`/rec-dev/*` 로 rewrite 하면, 서명은 요청한 쪽이 `/audio/...` 로 계산했는데 MinIO 는
+`/rec-dev/...` 를 받아 다시 계산하므로 403 이다. 공개 경로를 바꾸고 싶으면 방법은 하나뿐이다 —
+버킷 이름 자체를 바꾼다.
+
+**그래서 dev 와 prod 의 `RECORDING_S3_BUCKET` 이 서로 달라야 한다.** 같으면 Caddy 규칙 하나가
+두 스택을 가리키게 되어 한쪽만 동작한다. 운영은 `rec`, dev 는 `rec-dev` 다.
+
+업로드(LiveKit Cloud → MinIO)도 같은 주소를 쓴다. 그쪽은 서명을 LiveKit 이 직접 만들지만
+경로 규칙은 동일하다. **업로드는 웹훅과 무관하다** — LiveKit 이 MinIO 에 직접 올리고,
+웹훅은 "끝났다"는 통보만 따로 온다. 그래서 이 라우트가 없으면 웹훅과 상관없이 업로드가 실패한다.
+
+### 업로드 파일 저장소 라우트
+
+아직 넣지 않았다. 넣을 블록은 이것이다.
+
+```caddyfile
+# 사용자가 올린 파일. 녹음과 같은 MinIO 지만 버킷이 다르다.
+#
+# @recDev 와 같은 이유로 `reverse_proxy /upload* ...` 로 쓰면 안 된다. /upload 는
+# /upload-dev 의 prefix 라서 dev 요청까지 삼키고, 그때 dev 파일이 prod MinIO 로 간다.
+@uploadDev path /upload-dev /upload-dev/*
+handle @uploadDev {
+    reverse_proxy 127.0.0.1:19000
+}
+
+@uploadProd path /upload /upload/*
+handle @uploadProd {
+    reverse_proxy 127.0.0.1:9000
+}
+```
+
+prefix 를 떼지 않는 이유는 녹음과 다르다. 이쪽 주소는 **서명하지 않으므로** 경로를 손대도
+403 이 나지 않는다. 그래도 떼면 안 되는 건 MinIO 가 path-style 이라서다 — `/<버킷>/<키>` 를
+그대로 받아야 버킷을 찾는다. `handle_path` 로 `/upload` 를 자르면 버킷 없는 요청이 되어 404 다.
+
+서명이 없으니 원한다면 dev 를 `/dev/upload/*` 로 두고 `uri strip_prefix /dev` 를 걸어 dev·prod
+버킷 이름을 둘 다 `upload` 로 통일할 수도 있다. 그렇게 하지 않은 이유는 녹음(`rec`/`rec-dev`)과
+방식을 하나로 두는 편이 판단할 것이 적기 때문이다.
+
+**버킷 이름을 `upload` 로 고른 이유.** 내용이 아니라 출처를 말하는 이름이라, 허용 파일 타입이
+늘거나 줄어도 계속 맞는다. `/img` 는 프론트엔드가 `public/img/` 로 쓰고 싶어할 경로여서
+피했다 — 나중에 누가 그 폴더를 만들면 요청이 catch-all 대신 이 라우트에 걸려 404 가 되고,
+증상이 "이미지 하나가 안 뜬다"라서 Caddy 를 의심하기까지 오래 걸린다.
 
 ### prefix 를 떼지 않는 이유
 
@@ -88,18 +174,16 @@ Caddy 의 `reverse_proxy /api*` 는 경로를 그대로 넘긴다. 받는 쪽이
 특히 OAuth 콜백(`/api/login/oauth2/code/google`)은 Spring Security 가 앱 루트 기준으로 고정 생성하므로,
 앱이 context-path 를 아는 방식이어야 경로가 어긋나지 않는다.
 
-### `/` 는 아직 정리되지 않았다
+### `/` 는 프론트엔드가 받는다
 
-`redir / /jenkins/` 는 Jenkins 만 있던 시절의 흔적이다.
-서비스 도메인 루트가 CI 서버를 보여주는 건 맞지 않으므로, 프론트엔드 배포 시 아래로 교체한다.
+Jenkins 만 있던 시절의 `redir / /jenkins/` 는 제거됐다. 지금은 위 라우트 어디에도 안 걸리는
+요청 전부가 catch-all 로 prod 프론트엔드(`127.0.0.1:3000`)에 간다.
 
 ```caddyfile
-handle {
-    root * /srv/secome-web
-    try_files {path} /index.html   # SPA 라우팅용
-    file_server
-}
+reverse_proxy 127.0.0.1:3000
 ```
+
+Next.js 는 자기가 SSR·라우팅을 하므로 정적 파일 서버(`file_server` + `try_files`)가 아니다.
 
 ## 포트
 
@@ -109,6 +193,9 @@ handle {
 | 22 | `0.0.0.0` | SSH | ✅ 의도됨 |
 | 8080 | `127.0.0.1` | Jenkins | ❌ Caddy 경유만 |
 | 8081 | `127.0.0.1` | Spring Boot | ❌ Caddy 경유만 |
+| 9000 | `127.0.0.1` | MinIO S3 API (prod) | ❌ Caddy 경유만 |
+| 9001 | `127.0.0.1` | MinIO 콘솔 (prod) | ❌ SSH 터널만 |
+| 19000, 19001 | `127.0.0.1` | MinIO (dev) | ❌ 위와 같음 |
 | 5432 | 없음 | PostgreSQL | ❌ compose 네트워크 전용 |
 | 50000 | `0.0.0.0` | Jenkins 에이전트(JNLP) | ⚠️ **불필요하게 열림** — 아래 참고 |
 | 2019 | `127.0.0.1` | Caddy admin API | ❌ |
@@ -132,6 +219,12 @@ Jenkins 에이전트용 포트인데, 지금은 별도 에이전트 없이 컨�
 | `jenkins` | `jenkins-with-docker:2.568.1` (자체 빌드) | `127.0.0.1:8080:8080` | bind: `/home/ubuntu/jenkins-data` |
 | `secome-api` | `secome-api:latest` (`backend/Dockerfile`) | `127.0.0.1:8081:8080` | 없음 (무상태) |
 | `secome-postgres` | `pgvector/pgvector:pg17` | 없음 | volume: `postgres-data` |
+| `secome-minio` | `minio/minio` | `127.0.0.1:9000:9000`, `127.0.0.1:9001:9001` | volume: `minio-data` |
+| `secome-minio-init` | `minio/mc` | 없음 (일회성) | 없음 |
+
+`secome-minio-init` 은 뜨자마자 버킷을 만들고 **익명 접근을 끊은 뒤 종료**한다. 인터넷에
+열리는 저장소라 기본값에 기대면 안 된다 — 익명 읽기가 열려 있으면 객체 키만 알면 누구나
+회의 녹음을 내려받는다. 두 명령 모두 여러 번 실행해도 결과가 같아서 배포마다 다시 돌아도 된다.
 
 `secome-api` 와 `secome-postgres` 는 `docker-compose.prod.yml` 로 함께 뜨며,
 compose 프로젝트 이름은 `secome` 이다. 앱은 DB 를 서비스 이름 `postgres` 로 찾는다.
@@ -192,7 +285,8 @@ Jenkins 크리덴셜 (secome-prod-env, Secret file)
 
 ### 필요한 키
 
-`.env.example` 이 원본이다. 운영 크리덴셜에는 아래가 모두 채워져 있어야 한다.
+`.env.example` 이 원본이다. 운영 크리덴셜(`secome-prod-env`)과 dev 크리덴셜(`secome-dev-env`)에
+아래가 모두 채워져 있어야 한다.
 
 ```
 DB_NAME  DB_USERNAME  DB_PASSWORD
@@ -200,7 +294,13 @@ GOOGLE_CLIENT_ID  GOOGLE_CLIENT_SECRET
 JWT_SECRET
 CORS_ALLOWED_ORIGINS
 FRONTEND_REDIRECT_URL  FRONTEND_FAILURE_URL
+LIVEKIT_URL  LIVEKIT_API_KEY  LIVEKIT_API_SECRET
+RECORDING_S3_ENDPOINT  RECORDING_S3_BUCKET  RECORDING_S3_ACCESS_KEY  RECORDING_S3_SECRET_KEY
+GMS_KEY
 ```
+
+`RECORDING_S3_*` 는 dev·prod 가 서로 달라야 한다 (`ENDPOINT` 는 같은 공개 도메인,
+`BUCKET` 은 `rec-dev` / `rec`). 이유는 위 "녹음 저장소는 경로가 곧 버킷 이름이다" 참고.
 
 ## 외부 서비스에 등록해야 하는 값
 
@@ -209,7 +309,15 @@ FRONTEND_REDIRECT_URL  FRONTEND_FAILURE_URL
 | GitHub webhook Payload URL | `https://i15e105.p.ssafy.io/jenkins/github-webhook/` (끝 슬래시 필수) |
 | Jenkins URL 설정 | `https://i15e105.p.ssafy.io/jenkins/` |
 | Google 승인된 리디렉션 URI (운영) | `https://i15e105.p.ssafy.io/api/login/oauth2/code/google` |
+| Google 승인된 리디렉션 URI (dev) | `https://i15e105.p.ssafy.io/dev/api/login/oauth2/code/google` |
 | Google 승인된 리디렉션 URI (로컬) | `http://localhost:8080/api/login/oauth2/code/google` |
+| LiveKit Cloud webhook URL (운영) | `https://i15e105.p.ssafy.io/api/webhooks/livekit` |
+| LiveKit Cloud webhook URL (dev) | `https://i15e105.p.ssafy.io/dev/api/webhooks/livekit` |
+
+LiveKit 은 **프로젝트마다** 웹훅 URL 을 설정한다. dev 와 prod 가 같은 프로젝트를 쓰면
+egress 완료 소식이 양쪽에 다 가고, 더 나쁜 건 룸 이름이 `meetingId` 라서
+(`MeetingJoinService`) DB 가 분리된 dev·prod 의 같은 번호 회의가 **같은 룸**에 들어간다.
+그래서 프로젝트를 dev 용으로 따로 만든다.
 
 ## 배포 성공 판정
 
@@ -224,8 +332,14 @@ Jenkins 는 `docker inspect` 로 그 상태가 `healthy` 가 될 때까지 기�
 
 ## 아직 정리되지 않은 것
 
-- `/` 루트에 프론트엔드 배치 (현재는 Jenkins 로 리다이렉트)
 - 50000 포트 바인딩 제거
-- 프론트엔드 빌드·배포 파이프라인
-- `ddl-auto: update` → `validate` + Flyway 전환 (실사용 데이터가 쌓이기 전에)
 - 29418 / 8988 / 8989 에서 도는 프로세스의 정체 확인
+- prod 녹음 저장소 (`rec` 버킷 + `@recProd` 라우트 + `secome-minio` 기동). 녹음 기능이
+  main 에 들어갈 때 같이 한다 — 지금은 prod 크리덴셜에 `RECORDING_S3_*` 가 아예 없다
+- **업로드 파일 저장소 라우트.** `FILE_S3_BUCKET` 이름과 같은 prefix 를 Caddy 에 열어야
+  브라우저가 파일을 읽는다 (dev `upload-dev` → `127.0.0.1:19000`, prod `upload` →
+  `127.0.0.1:9000`). 넣을 블록은 아래 "업로드 파일 저장소 라우트" 참고.
+  크리덴셜에 `FILE_S3_ENDPOINT` / `FILE_S3_BUCKET` / `FILE_S3_ACCESS_KEY` /
+  `FILE_S3_SECRET_KEY` 를 넣기 전에는 앱이 아예 뜨지 않는다 (기본값 없음).
+- LiveKit dev 프로젝트 분리 (지금 dev·prod 가 같은 프로젝트를 쓴다. 위 "외부 서비스에
+  등록해야 하는 값" 참고)

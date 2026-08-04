@@ -28,7 +28,8 @@ export function Tooltip({
       <div
         className={`pointer-events-none absolute z-(--z-tooltip,100) opacity-0 transition-all duration-200 group-hover:opacity-100 ${posClasses[position]}`}
       >
-        <div className="scale-95 rounded-sm bg-(--color-bg-tooltip,#1A1A1A) px-2 py-1 text-[12px] whitespace-nowrap text-white shadow-(--shadow-dropdown) transition-transform duration-200 group-hover:scale-100">
+        {/* 툴팁은 다크 표면 예외 — 이 위에서만 text-white 허용 */}
+        <div className="bg-bg-tooltip scale-95 rounded-sm px-2 py-1 text-xs whitespace-nowrap text-white shadow-(--shadow-dropdown) transition-transform duration-200 group-hover:scale-100">
           {content}
         </div>
       </div>

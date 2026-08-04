@@ -1,11 +1,16 @@
 package com.ssafy.secome.project.presentation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -13,12 +18,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.secome.global.NotFoundException;
 import com.ssafy.secome.member.application.MemberQueryService;
+import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.application.CannotRemoveLeaderException;
+import com.ssafy.secome.project.application.ChangeProjectImageCommand;
+import com.ssafy.secome.project.application.CreateProjectCommand;
+import com.ssafy.secome.project.application.CreateProjectCommand.InterviewAnswerCommand;
+import com.ssafy.secome.project.application.DuplicateProjectMemberException;
+import com.ssafy.secome.project.application.InvalidInviteCodeException;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectImageService;
+import com.ssafy.secome.project.application.ProjectInviteCodeService;
+import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
@@ -27,15 +41,22 @@ import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.project.application.ProjectQueryService;
 import com.ssafy.secome.project.application.ProjectUpdateService;
 import com.ssafy.secome.project.domain.Project;
+import com.ssafy.secome.project.domain.ProjectImageTooLargeException;
+import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
+import com.ssafy.secome.project.domain.UnsupportedProjectImageTypeException;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -65,7 +86,60 @@ class ProjectControllerTest {
     private ProjectUpdateService projectUpdateService;
 
     @MockitoBean
+    private ProjectInviteCodeService projectInviteCodeService;
+
+    @MockitoBean
+    private ProjectImageService projectImageService;
+
+    @MockitoBean
     private MemberQueryService memberQueryService;
+
+    @Test
+    @DisplayName("POST /projects 는 질문 원문과 답변을 그대로 커맨드에 실어 넘긴다")
+    void 생성_질문원문_201() throws Exception {
+        when(projectCreationService.createProject(any()))
+                .thenReturn(Project.create(7L, "정상회담 MVP", "설명"));
+
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","description":"설명","interviewAnswers":[
+                                  {"questionText":"이 프로젝트로 해결하려는 문제는 무엇인가요?","answerText":"회의록 정리가 오래 걸린다"}
+                                ]}
+                                """))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<CreateProjectCommand> captor = ArgumentCaptor.forClass(CreateProjectCommand.class);
+        verify(projectCreationService).createProject(captor.capture());
+        assertThat(captor.getValue().interviewAnswers())
+                .extracting(InterviewAnswerCommand::questionText, InterviewAnswerCommand::answerText)
+                .containsExactly(tuple("이 프로젝트로 해결하려는 문제는 무엇인가요?", "회의록 정리가 오래 걸린다"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 questionText 가 비면 400 COMMON_001")
+    void 생성_질문원문_공백_400() throws Exception {
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","interviewAnswers":[{"questionText":" ","answerText":"답변"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("POST /projects 는 answerText 가 1,000자를 넘으면 400 COMMON_001")
+    void 생성_답변_길이초과_400() throws Exception {
+        String longAnswer = "가".repeat(1001);
+        mockMvc.perform(post("/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectName":"정상회담 MVP","interviewAnswers":[{"questionText":"질문","answerText":"%s"}]}
+                                """.formatted(longAnswer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
 
     @Test
     @DisplayName("POST /projects 는 인터뷰 답변이 빈 배열이어도 201 로 생성한다")
@@ -125,14 +199,16 @@ class ProjectControllerTest {
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
     void 목록_조회_200() throws Exception {
         when(projectQueryService.findMyProjects(any())).thenReturn(List.of(
-                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER)
+                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER,
+                        "https://secome.io/upload/projects/1/image/abc.png")
         ));
 
         mockMvc.perform(get("/projects/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].projectId").value(1))
                 .andExpect(jsonPath("$[0].projectName").value("정상회담 MVP"))
-                .andExpect(jsonPath("$[0].role").value("LEADER"));
+                .andExpect(jsonPath("$[0].role").value("LEADER"))
+                .andExpect(jsonPath("$[0].imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"));
     }
 
     @Test
@@ -149,15 +225,92 @@ class ProjectControllerTest {
     @DisplayName("GET /{projectId} 는 200 과 프로젝트 상세 정보를 반환한다")
     void 상세_조회_200() throws Exception {
         when(projectQueryService.getProjectDetail(1L)).thenReturn(
-                new ProjectDetailResult(1L, "정상회담 MVP", "설명", 4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
+                new ProjectDetailResult(1L, "정상회담 MVP", "설명",
+                        "https://secome.io/upload/projects/1/image/abc.png",
+                        4L, 7L, Instant.parse("2026-07-16T16:32:00Z"))
         );
 
         mockMvc.perform(get("/projects/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectId").value(1))
                 .andExpect(jsonPath("$.projectName").value("정상회담 MVP"))
+                .andExpect(jsonPath("$.imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"))
                 .andExpect(jsonPath("$.memberCount").value(4))
                 .andExpect(jsonPath("$.createdBy").value(7));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 200 과 만료 없는 이미지 주소를 반환한다")
+    void 대표_이미지_교체_200() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenReturn(URI.create("https://secome.io/upload/projects/1/image/abc.png"));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {1, 2, 3})))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 요청 바이트를 그대로 커맨드에 실어 넘긴다")
+    void 대표_이미지_커맨드_전달() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenReturn(URI.create("https://secome.io/upload/k"));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {9, 8})))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<ChangeProjectImageCommand> captor =
+                ArgumentCaptor.forClass(ChangeProjectImageCommand.class);
+        verify(projectImageService).changeImage(captor.capture());
+        assertThat(captor.getValue().projectId()).isEqualTo(1L);
+        assertThat(captor.getValue().bytes()).containsExactly(9, 8);
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 image 파트가 없으면 400 COMMON_001")
+    void 대표_이미지_파트_누락_400() throws Exception {
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("wrongName", "logo.png", "image/png", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 멤버가 아니면 403 PROJECT_006")
+    void 대표_이미지_비멤버_403() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new com.ssafy.secome.project.application.NotProjectMemberException(10L));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "logo.png", "image/png", new byte[] {1})))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 이미지가 아니면 400 PROJECT_009")
+    void 대표_이미지_형식_400() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new UnsupportedProjectImageTypeException());
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "x.png", "image/png", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PROJECT_009"));
+    }
+
+    @Test
+    @DisplayName("PATCH /{projectId}/image 는 5MB 를 넘으면 413 PROJECT_010")
+    void 대표_이미지_용량_413() throws Exception {
+        when(projectImageService.changeImage(any()))
+                .thenThrow(new ProjectImageTooLargeException(6_000_000));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/projects/1/image")
+                        .file(new MockMultipartFile("image", "big.png", "image/png", new byte[] {1})))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value("PROJECT_010"));
     }
 
     @Test
@@ -240,13 +393,61 @@ class ProjectControllerTest {
     }
 
     @Test
+    @DisplayName("POST /{projectId}/members 는 추가된 멤버 배열과 201 을 반환한다")
+    void 멤버_추가_201() throws Exception {
+        when(projectMemberService.addMembers(any())).thenReturn(List.of(
+                ProjectMember.member(1L, 15L),
+                ProjectMember.member(1L, 16L)));
+        when(memberQueryService.getMembers(any())).thenReturn(List.of(
+                new MemberResult(15L, "a@ssafy.com", "에이", null, Instant.parse("2026-07-16T07:45:00Z")),
+                new MemberResult(16L, "b@ssafy.com", "비", null, Instant.parse("2026-07-16T07:45:00Z"))));
+
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[15,16]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].memberId").value(15))
+                .andExpect(jsonPath("$[0].name").value("에이"))
+                .andExpect(jsonPath("$[0].role").value("MEMBER"))
+                .andExpect(jsonPath("$[1].memberId").value(16));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/members 는 memberIds 가 비어 있으면 400 COMMON_001")
+    void 멤버_추가_빈_배열_400() throws Exception {
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/members 는 정원을 넘으면 409 PROJECT_003")
+    void 멤버_추가_정원_초과_409() throws Exception {
+        when(projectMemberService.addMembers(any())).thenThrow(new ProjectMemberLimitExceededException(1L));
+
+        mockMvc.perform(post("/projects/1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberIds":[15,16]}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_003"));
+    }
+
+    @Test
     @DisplayName("GET /{projectId}/members 는 200 과 역할·프로필이 포함된 멤버 목록을 반환한다")
     void 멤버_목록_조회_200() throws Exception {
         when(projectMemberQueryService.getMembers(eq(1L), any())).thenReturn(List.of(
                 new ProjectMemberSummary(1L, "ssafy@ssafy.com", "secome",
-                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER),
+                        "https://example.com/profiles/1.jpg", ProjectRole.LEADER, true),
                 new ProjectMemberSummary(2L, "team_member@ssafy.com", "ssecome",
-                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER)
+                        "https://example.com/profiles/2.jpg", ProjectRole.MEMBER, false)
         ));
 
         mockMvc.perform(get("/projects/1/members"))
@@ -256,7 +457,9 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$[0].name").value("secome"))
                 .andExpect(jsonPath("$[0].profileImageUrl").value("https://example.com/profiles/1.jpg"))
                 .andExpect(jsonPath("$[0].role").value("LEADER"))
-                .andExpect(jsonPath("$[1].role").value("MEMBER"));
+                .andExpect(jsonPath("$[0].online").value(true))
+                .andExpect(jsonPath("$[1].role").value("MEMBER"))
+                .andExpect(jsonPath("$[1].online").value(false));
     }
 
     @Test
@@ -316,6 +519,146 @@ class ProjectControllerTest {
         mockMvc.perform(delete("/projects/1/members/15"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROJECT_005"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/invite-code 는 200 과 현재 초대 코드를 반환한다")
+    void 초대코드_조회_200() throws Exception {
+        when(projectInviteCodeService.getInviteCode(eq(1L), any())).thenReturn("AB3D9F2K");
+
+        mockMvc.perform(get("/projects/1/invite-code"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value("AB3D9F2K"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/invite-code 는 미발급이면 200 과 inviteCode: null 을 반환한다")
+    void 초대코드_조회_미발급_200() throws Exception {
+        when(projectInviteCodeService.getInviteCode(eq(1L), any())).thenReturn(null);
+
+        mockMvc.perform(get("/projects/1/invite-code"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/invite-code 는 요청자가 이 프로젝트의 멤버가 아니면 403 PROJECT_006")
+    void 초대코드_조회_멤버_아님_403() throws Exception {
+        when(projectInviteCodeService.getInviteCode(eq(1L), any()))
+                .thenThrow(new com.ssafy.secome.project.application.NotProjectMemberException(1L));
+
+        mockMvc.perform(get("/projects/1/invite-code"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_006"));
+    }
+
+    @Test
+    @DisplayName("GET /{projectId}/invite-code 는 존재하지 않는 프로젝트면 404 PROJECT_007")
+    void 초대코드_조회_없음_404() throws Exception {
+        when(projectInviteCodeService.getInviteCode(eq(999L), any()))
+                .thenThrow(new ProjectNotFoundException(999L));
+
+        mockMvc.perform(get("/projects/999/invite-code"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 200 과 새로 발급된 코드를 반환한다")
+    void 초대코드_발급_200() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(1L), any())).thenReturn("AB3D9F2K");
+
+        mockMvc.perform(post("/projects/1/invite-code"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inviteCode").value("AB3D9F2K"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 요청자가 리더가 아니면 403 PROJECT_001")
+    void 초대코드_발급_리더_아님_403() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(1L), any()))
+                .thenThrow(new NotProjectLeaderException(1L));
+
+        mockMvc.perform(post("/projects/1/invite-code"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("POST /{projectId}/invite-code 는 존재하지 않는 프로젝트면 404 PROJECT_007")
+    void 초대코드_발급_없음_404() throws Exception {
+        when(projectInviteCodeService.issueInviteCode(eq(999L), any()))
+                .thenThrow(new ProjectNotFoundException(999L));
+
+        mockMvc.perform(post("/projects/999/invite-code"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 201 과 합류한 멤버 정보를 반환한다")
+    void 합류_201() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any())).thenReturn(ProjectMember.member(1L, 20L));
+        when(memberQueryService.getMember(20L))
+                .thenReturn(new MemberResult(20L, "join@test.com", "합류자", null, Instant.now()));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectId").value(1))
+                .andExpect(jsonPath("$.memberId").value(20))
+                .andExpect(jsonPath("$.name").value("합류자"))
+                .andExpect(jsonPath("$.role").value("MEMBER"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 유효하지 않은 초대 코드면 404 PROJECT_008")
+    void 합류_무효_코드_404() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new InvalidInviteCodeException("ZZ999999"));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"ZZ999999\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_008"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 이미 멤버면 409 PROJECT_002")
+    void 합류_이미_멤버_409() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new DuplicateProjectMemberException(20L));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_002"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 정원이 다 찼으면 409 PROJECT_003")
+    void 합류_정원_초과_409() throws Exception {
+        when(projectInviteCodeService.joinByInviteCode(any()))
+                .thenThrow(new ProjectMemberLimitExceededException(1L));
+
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"AB3D9F2K\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_003"));
+    }
+
+    @Test
+    @DisplayName("POST /join 은 초대 코드가 비어 있으면 400 COMMON_001")
+    void 합류_코드_누락_400() throws Exception {
+        mockMvc.perform(post("/projects/join")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"inviteCode\": \"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
     }
 
     @Test

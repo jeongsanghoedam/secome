@@ -5,6 +5,10 @@ import { api } from '@/lib/api';
 // 백엔드 meeting/domain/ParticipantRole.java 와 1:1 대응
 export type MeetingRole = 'HOST' | 'PARTICIPANT';
 
+// 백엔드 meeting/application/MeetingDetailResult.status() 가 만들어 내는 값이 전부다.
+// 엔티티 필드가 아니라 취소·종료 여부에서 파생되므로 그쪽이 바뀌면 여기도 같이 봐야 한다.
+export type MeetingStatus = 'SCHEDULED' | 'ENDING' | 'ENDED' | 'CANCELED';
+
 export interface Meeting {
   id: number;
   title: string;
@@ -28,7 +32,7 @@ export const useMeetings = (projectId: string | undefined) => {
 export interface MeetingParticipant {
   memberId: number;
   name: string;
-  role: string;
+  role: MeetingRole;
   profileImageUrl?: string;
 }
 
@@ -37,7 +41,7 @@ export interface MeetingDetail {
   projectId: number;
   title: string;
   startAt: string;
-  status: string;
+  status: MeetingStatus;
   endedAt: string | null;
   hostId: number;
   hostName: string;

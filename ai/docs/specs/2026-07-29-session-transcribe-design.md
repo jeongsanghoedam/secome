@@ -113,7 +113,7 @@ JSON 을 받고 multipart 를 **보내기만** 하므로 httpx 만으로 충분�
 확장자 없는 이름으로 올리면 `Invalid file format` 이 난다. 그래서 업로드할 파일 이름을
 아래 순서로 정한다.
 
-1. `audioUrl` 경로의 확장자 (`.mp3` `.mp4` `.mpeg` `.mpga` `.m4a` `.wav` `.webm`)
+1. `audioUrl` 경로의 확장자 (`.mp3` `.mp4` `.mpeg` `.mpga` `.m4a` `.ogg` `.wav` `.webm`)
 2. 없으면 다운로드 응답의 `Content-Type` 에서 역추적 (`audio/mpeg` → `.mp3` 등)
 3. 둘 다 실패하면 `400` — URL 에 확장자를 넣어 달라고 안내한다
 

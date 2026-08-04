@@ -3,16 +3,15 @@ package com.ssafy.secome.minutes.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.ai.application.MeetingSummaryService;
-import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TranscribedUtterance;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.MeetingTranscriptReader;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
@@ -45,7 +44,7 @@ class MeetingMinutesGenerationServiceTest {
     private MeetingSummaryService meetingSummaryService;
 
     @Mock
-    private SessionTranscriptReader sessionTranscriptReader;
+    private MeetingTranscriptReader meetingTranscriptReader;
 
     @InjectMocks
     private MeetingMinutesGenerationService meetingMinutesGenerationService;
@@ -54,24 +53,43 @@ class MeetingMinutesGenerationServiceTest {
         return Meeting.create(1L, "킥오프", Instant.now().plusSeconds(3600), Instant.now());
     }
 
+    private List<TranscribedUtterance> utterances() {
+        return List.of(new TranscribedUtterance(0.0, 4.24, "오늘은 로그인 방식을 정하겠습니다."));
+    }
+
     @Test
-    @DisplayName("정상 흐름이면 세션별 STT를 모아 AI 요약을 받아 회의록을 생성한다")
+    @DisplayName("정상 흐름이면 저장된 발화를 모아 AI 요약을 받아 회의록을 생성한다")
     void 생성_성공() {
-        List<SectionSummaryData> sectionSummaries = List.of(new SectionSummaryData("안건", "STT 텍스트"));
+        List<TranscribedUtterance> utterances = utterances();
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
-        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(sectionSummaries);
-        given(meetingSummaryService.generateFinalSummary(anyString(), any()))
-                .willReturn("# 최종 회의록\n내용");
+        given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances);
+        given(meetingSummaryService.generateFinalSummary(any())).willReturn("# 최종 회의록\n내용");
 
         MeetingMinutesResult result = meetingMinutesGenerationService.generate(1L, 10L);
 
         assertThat(result.meetingId()).isEqualTo(1L);
         assertThat(result.title()).isEqualTo("킥오프");
         assertThat(result.content()).isEqualTo("# 최종 회의록\n내용");
-        verify(meetingSummaryService).generateFinalSummary("킥오프", sectionSummaries);
+        // 회의 제목은 회의록 제목으로만 쓰고 AI에는 보내지 않는다 — 넘기는 건 발화뿐이다.
+        verify(meetingSummaryService).generateFinalSummary(utterances);
         verify(meetingMinutesRepository).save(any(MeetingMinutes.class));
+    }
+
+    @Test
+    @DisplayName("변환된 발화가 하나도 없으면 MeetingTranscriptEmptyException, AI 호출은 안 한다")
+    void 대화기록_없음() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
+        given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(List.of());
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
+                .isInstanceOf(MeetingTranscriptEmptyException.class);
+
+        verify(meetingSummaryService, never()).generateFinalSummary(any());
+        verify(meetingMinutesRepository, never()).save(any());
     }
 
     @Test
@@ -84,7 +102,7 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
 
-        verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any());
     }
 
     @Test
@@ -93,9 +111,8 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
         given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
-        given(sessionTranscriptReader.readByMeetingId(1L)).willReturn(List.of());
-        given(meetingSummaryService.generateFinalSummary(anyString(), any()))
-                .willReturn("# 최종 회의록\n내용");
+        given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances());
+        given(meetingSummaryService.generateFinalSummary(any())).willReturn("# 최종 회의록\n내용");
         given(meetingMinutesRepository.save(any(MeetingMinutes.class)))
                 .willThrow(new DataIntegrityViolationException("uk_meeting_minutes_meeting_id"));
 
@@ -124,6 +141,6 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingNotFoundException.class);
 
-        verify(meetingSummaryService, never()).generateFinalSummary(anyString(), any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any());
     }
 }

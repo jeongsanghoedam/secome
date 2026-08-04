@@ -1,37 +1,38 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
-import { Camera, CameraOff, Mic, MicOff, Video, XCircle } from 'lucide-react';
+import { Camera, CameraOff, Clock, Mic, MicOff, Video, XCircle } from 'lucide-react';
 import { useParams } from 'next/navigation';
 
-import { Button, dialog, toast, Tooltip } from '@/components/common';
-import { useCanJoin } from '@/hooks/useCanJoin';
-import { useCancelMeeting, MEETINGS_QUERY_KEY, MeetingParticipant } from '@/hooks/useMeetings';
+import { Button, dialog, Tooltip } from '@/components/common';
+import { MeetingParticipant, MeetingStatus } from '@/hooks/useMeetings';
 import { useCurrentMember } from '@/hooks/useMember';
-import { ApiError } from '@/lib/api';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
+import { CancelMeetingDialog } from './CancelMeetingDialog';
+
 interface EntryActionBarProps {
-  startAt: string | undefined;
+  // 입장 가능 여부는 페이지가 계산해서 내려준다 — 여기서 useCanJoin 을 또 부르면
+  // 10초짜리 타이머가 둘로 갈라져 배너와 버튼의 판단이 잠깐 어긋난다.
+  canJoin: boolean;
+  /** 시작까지 남은 분 — 입장 버튼이 왜 비활성인지 안내하는 데 쓴다. */
+  minutesLeft: number;
   participants: MeetingParticipant[];
-  meetingStatus: string | undefined;
+  meetingStatus: MeetingStatus | undefined;
   onJoin: () => void;
 }
 
 export function EntryActionBar({
-  startAt,
+  canJoin,
+  minutesLeft,
   participants,
   meetingStatus,
   onJoin,
 }: EntryActionBarProps) {
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
-  const queryClient = useQueryClient();
-  
+
   const { isMicOn, isCamOn, setMicOn, setCamOn } = useMeetingSettingsStore();
-  const { canJoin } = useCanJoin(startAt);
-  
+
   const { data: currentMember } = useCurrentMember();
-  const cancelMeetingMutation = useCancelMeeting();
 
   // 현재 유저가 호스트인지 확인
   const isHost = currentMember 
@@ -41,60 +42,14 @@ export function EntryActionBar({
   const isCanceled = meetingStatus === 'CANCELED';
 
   const handleCancelMeeting = () => {
-    dialog.open(
-      <>
-        <div className="p-6">
-          <h2 className="text-text-primary mb-2 text-lg font-semibold">회의 취소</h2>
-          <p className="text-text-secondary text-sm">
-            정말로 이 회의를 취소하시겠습니까? <br />
-            취소 후에는 다시 되돌릴 수 없습니다.
-          </p>
-        </div>
-        <div className="bg-bg-secondary flex justify-end gap-2 p-4">
-          <Button variant="secondary" onClick={() => dialog.close()}>
-            돌아가기
-          </Button>
-          <Button
-            variant="danger"
-            isLoading={cancelMeetingMutation.isPending}
-            onClick={() => {
-              cancelMeetingMutation.mutate(meetingId, {
-                onSuccess: () => {
-                  toast.success('회의가 취소되었습니다.');
-                  // 캐시 무효화로 화면 상태 즉시 업데이트
-                  queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
-                  queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
-                  dialog.close();
-                },
-                onError: (error) => {
-                  if (error instanceof ApiError) {
-                    if (error.status === 409) {
-                      toast.error('이미 종료 절차가 시작되었거나 종료/취소된 회의입니다.');
-                    } else if (error.status === 403) {
-                      toast.error('호스트만 회의를 취소할 수 있습니다.');
-                    } else if (error.status === 412) {
-                      toast.error('다른 요청과 충돌했습니다. 새로고침 후 다시 시도해주세요.');
-                    } else {
-                      toast.error('회의 취소에 실패했습니다.');
-                    }
-                  } else {
-                    toast.error('회의 취소에 실패했습니다.');
-                  }
-                  dialog.close();
-                },
-              });
-            }}
-          >
-            회의 취소
-          </Button>
-        </div>
-      </>
-    );
+    dialog.open(<CancelMeetingDialog projectId={projectId} meetingId={meetingId} />);
   };
 
   return (
-    <div className="bg-bg-secondary/20 border-t border-border p-4 rounded-b-xl">
-      <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
+    // 메인 섹션 하단 고정 푸터 — 바디만 스크롤되고 이 바는 제자리에 남는다.
+    // py-1.5 + 36px 컨트롤 = 48px, 전역 헤더(h-12)와 같은 높이다.
+    <div className="bg-bg-primary border-border shrink-0 border-t px-4 py-1.5">
+      <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-4 lg:flex-row">
         
         {/* 좌측: 마이크 / 카메라 설정 */}
         <div className="flex w-full lg:w-auto items-center gap-3">
@@ -103,7 +58,7 @@ export function EntryActionBar({
               type="button"
               onClick={() => setMicOn(!isMicOn)}
               className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                isMicOn ? 'bg-bg-secondary text-success hover:bg-bg-hover' : 'bg-error/10 text-error hover:bg-error/20'
+                isMicOn ? 'bg-bg-tertiary text-success hover:bg-bg-hover' : 'bg-error/10 text-error hover:bg-error/20'
               }`}
             >
               {isMicOn ? <Mic size={16} /> : <MicOff size={16} />}
@@ -116,7 +71,7 @@ export function EntryActionBar({
               type="button"
               onClick={() => setCamOn(!isCamOn)}
               className={`flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                isCamOn ? 'bg-bg-secondary text-success hover:bg-bg-hover' : 'bg-error/10 text-error hover:bg-error/20'
+                isCamOn ? 'bg-bg-tertiary text-success hover:bg-bg-hover' : 'bg-error/10 text-error hover:bg-error/20'
               }`}
             >
               {isCamOn ? <Camera size={16} /> : <CameraOff size={16} />}
@@ -127,6 +82,12 @@ export function EntryActionBar({
 
         {/* 우측: 취소 및 시작 버튼 */}
         <div className="flex w-full lg:w-auto items-center gap-3">
+          {!canJoin && minutesLeft > 5 && !isCanceled && (
+            <div className="bg-warning/10 text-warning rounded-lg px-3 py-1.5 text-xs font-medium">
+              <Clock size={12} className="mr-1 mb-0.5 inline" />
+              시작 {minutesLeft}분 전 (시작 5분 전부터 입장 가능)
+            </div>
+          )}
           {isHost && !isCanceled && (
             <Button
               variant="secondary"

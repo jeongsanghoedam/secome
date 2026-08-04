@@ -33,7 +33,7 @@ class ProjectMeetingControllerTest {
     @DisplayName("프로젝트의 회의 요약 목록을 반환한다")
     void 프로젝트_회의_목록_200() throws Exception {
         when(meetingService.list(eq(1L), any())).thenReturn(List.of(
-                new MeetingSummary(10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                new MeetingSummary(10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"), null,
                         35, "호스트김", 2, List.of("주제1", "주제2"))));
 
         mockMvc.perform(get("/projects/1/meetings"))
@@ -43,5 +43,18 @@ class ProjectMeetingControllerTest {
                 .andExpect(jsonPath("$[0].hostName").value("호스트김"))
                 .andExpect(jsonPath("$[0].participantCount").value(2))
                 .andExpect(jsonPath("$[0].topics[0]").value("주제1"));
+    }
+
+    @Test
+    @DisplayName("종료된 회의 목록을 종료 시각과 함께 반환한다")
+    void 종료_회의_목록_200() throws Exception {
+        when(meetingService.listEnded(eq(1L), any())).thenReturn(List.of(
+                new MeetingSummary(10L, "킥오프", Instant.parse("2026-07-21T14:00:00Z"),
+                        Instant.parse("2026-07-21T15:00:00Z"), 35, "호스트김", 2, List.of("주제1"))));
+
+        mockMvc.perform(get("/projects/1/meetings/ended"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("킥오프"))
+                .andExpect(jsonPath("$[0].endedAt").value("2026-07-21T15:00:00Z"));
     }
 }

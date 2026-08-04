@@ -4,9 +4,8 @@ import { api } from '@/lib/api';
 
 export interface ProjectMember {
   memberId: number;
-  email: string;
-  name: string;
-  nickname?: string;
+  email: string | null;
+  name: string | null;
   profileImageUrl?: string;
   role: string;
 }

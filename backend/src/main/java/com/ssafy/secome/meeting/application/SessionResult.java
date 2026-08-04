@@ -19,7 +19,7 @@ public record SessionResult(
                 session.getId(),
                 session.getTopic(),
                 session.getDurationMinutes(),
-                session.getGoals(),
+                List.copyOf(session.getGoals()),
                 session.getStatus().name(),
                 session.getStartedAt(),
                 session.getEndedAt()

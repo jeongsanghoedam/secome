@@ -2,7 +2,10 @@
 
 import { LocalParticipant, RemoteParticipant, Track } from 'livekit-client';
 import { MicOff } from 'lucide-react';
+import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+
+import { useConnectedMembers } from '@/hooks/useConnectedMembers';
 
 import { VideoTrack } from './VideoTrack';
 
@@ -46,7 +49,22 @@ export function ParticipantCard({
   const displayPub = (forceCameraOnly ? undefined : screenPublication) ?? cameraPublication;
   const hasCam = !!displayPub?.track;
 
-  const initial = (participant.identity?.[0] ?? '?').toUpperCase();
+  // identity 는 memberId 라 그대로 보여주면 숫자가 뜬다 — 접속자 조회로 이름·사진을 채운다.
+  // 아직 응답이 오지 않았거나 방금 들어와 목록에 없으면 identity 로 버틴다.
+  // 카드마다 호출해도 쿼리 키가 같아 요청은 1건으로 합쳐진다.
+  const { meetingId } = useParams<{ meetingId: string }>();
+  const { data: connected } = useConnectedMembers(meetingId);
+  const connectedMember = connected?.connectedMembers.find(
+    (member) => String(member.memberId) === participant.identity,
+  );
+
+  // 접속자를 찾았으면 프로필이 비어 있어도(탈퇴 등 name·email null) 코드베이스 공통 폴백을 따른다.
+  // 목록에 아직 없으면(방금 입장) identity 라도 보여줘야 사람이 구분된다.
+  const displayName = connectedMember
+    ? connectedMember.name || connectedMember.email || '이름 없음'
+    : (participant.identity ?? '알 수 없음');
+  const profileUrl = connectedMember?.profileUrl;
+  const initial = (displayName[0] ?? '?').toUpperCase();
 
   // 폰트 크기: 인원 많을수록 작게
   const avatarSize =
@@ -75,9 +93,17 @@ export function ParticipantCard({
           maxHeight: 'calc(100cqw * 9 / 16)', // 세로 최대치 (16:9)
         }}
       >
-        {/* 비디오 or 아바타 */}
+        {/* 비디오 → 프로필 사진 → 이름 첫 글자 순으로 채운다 */}
         {hasCam && displayPub ? (
           <VideoTrack publication={displayPub} />
+        ) : profileUrl ? (
+          // 구글 프로필처럼 외부 호스트라 next/image 대신 img 를 쓴다 (도메인 설정 없이 동작)
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={profileUrl}
+            alt={displayName}
+            className={`rounded-full object-cover ${avatarSize}`}
+          />
         ) : (
           <div
             className={`bg-stage-tile-empty text-stage-on-dark flex items-center justify-center rounded-full font-bold ${avatarSize}`}
@@ -88,9 +114,7 @@ export function ParticipantCard({
 
         {/* 하단 이름 + 마이크 상태 */}
         <div className="from-stage-overlay absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t px-3 py-2">
-          <span className="text-stage-on-dark truncate text-xs font-medium">
-            {participant.identity ?? '알 수 없음'}
-          </span>
+          <span className="text-stage-on-dark truncate text-xs font-medium">{displayName}</span>
           {!isMicOn && <MicOff size={12} className="text-error shrink-0" />}
         </div>
       </div>

@@ -34,7 +34,8 @@ export function ChatToggleButton() {
         >
           <MessageSquare size={20} />
           {unreadCount > 0 && (
-            <span className="bg-badge text-badge-text absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold">
+            // 12px 글자에 맞춰 원도 h-5 — 사이드바 배지와 같은 크기다
+            <span className="bg-badge text-badge-text absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}

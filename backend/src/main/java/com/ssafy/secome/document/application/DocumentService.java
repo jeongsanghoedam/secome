@@ -6,9 +6,9 @@ import com.ssafy.secome.document.domain.DocumentRepository;
 import com.ssafy.secome.folder.application.FolderNotFoundException;
 import com.ssafy.secome.folder.application.FolderReader;
 import com.ssafy.secome.global.NotFoundException;
-import com.ssafy.secome.meeting.application.MeetingReferenceReader;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.domain.ProjectRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +22,6 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final FolderReader folderReader;
-    private final MeetingReferenceReader meetingReferenceReader;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipReader projectMembershipReader;
 
@@ -42,7 +41,6 @@ public class DocumentService {
                 .title(command.title())
                 .content(command.content())
                 .authorId(authorId)
-                .meetingId(command.meetingId())
                 .folderId(command.folderId())
                 .build();
 
@@ -69,23 +67,32 @@ public class DocumentService {
         return DocumentResult.from(document);
     }
 
-    // 프로젝트 멤버인 작성자 본인만 문서를 수정할 수 있다
-    @Transactional
-    public DocumentResult updateDocument(
-            Long projectId,
-            UUID id,
-            Long memberId,
-            DocumentUpdateCommand command
-    ) {
-        validateProjectExists(projectId);
-        validateProjectMember(projectId, memberId);
+    /**
+     * 상세 조회에 폴더 경로를 얹어 준다. 화면이 브레드크럼 하나 때문에 프로젝트 트리 전체를 따로 받지
+     * 않게 하려는 것이다. 문서 조회 1건 + 폴더 목록 1건으로 끝난다.
+     */
+    public DocumentDetailResult getDocumentDetail(UUID id, Long memberId) {
+        DocumentResult document = getDocument(id, memberId);
 
-        Document document = documentRepository.findByIdAndProjectId(id, projectId)
+        return new DocumentDetailResult(
+                document,
+                folderReader.pathOf(document.folderId(), document.projectId())
+        );
+    }
+
+    /**
+     * 문서를 수정한다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     *
+     * <p>프로젝트 멤버면 누구나 고칠 수 있다. 팀 문서는 함께 다듬는 것이라 작성자만 손댈 수 있으면
+     * 오타 하나에도 원저자를 기다려야 한다. authorId 는 "누가 처음 썼는지" 기록으로 남는다.
+     * 삭제만 작성자 또는 리더로 좁혀 둔다 — 되돌릴 수 없기 때문이다.
+     */
+    @Transactional
+    public DocumentResult updateDocument(UUID id, Long memberId, DocumentUpdateCommand command) {
+        Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new DocumentNotFoundException(id));
 
-        if (!document.isAuthor(memberId)) {
-            throw new NotDocumentAuthorException(id, memberId);
-        }
+        validateProjectMember(document.getProjectId(), memberId);
 
         document.update(command.category(), command.title(), command.content());
 
@@ -93,8 +100,12 @@ public class DocumentService {
     }
 
     /**
-     * 문서를 영구 삭제한다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
-     * 작성자 본인 또는 그 프로젝트의 리더만 지울 수 있다 — 수정(작성자만)보다 넓다.
+     * 문서를 휴지통으로 보낸다. 행은 남고 deleted_at 만 찍히므로 되살릴 수 있다.
+     * 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     *
+     * <p>프로젝트 멤버면 누구나 지울 수 있다. 작성자·리더로 좁혀 두었던 근거는 "되돌릴 수 없다" 였는데
+     * soft delete 가 그 전제를 없앴다. 폴더 삭제가 이미 멤버 전체였으므로, 폴더로 감싸 지우면 문서
+     * 제한이 우회되던 모순도 함께 사라진다.
      */
     @Transactional
     public void deleteDocument(UUID id, Long memberId) {
@@ -102,32 +113,43 @@ public class DocumentService {
                 .orElseThrow(() -> new DocumentNotFoundException(id));
 
         validateProjectMember(document.getProjectId(), memberId);
-        validateAuthorOrLeader(document, memberId);
-        validateNotReferencedByMeeting(id);
 
-        documentRepository.delete(document);
+        document.delete(LocalDateTime.now());
     }
 
     /**
-     * meeting_reference_document 가 documents(id) 를 ON DELETE 옵션 없이 참조하므로, 참조된 문서를
-     * 그냥 지우면 FK 위반이 500 으로 새어 나간다. 삭제를 막고 어떤 상황인지 알려주는 편이 낫다.
+     * 문서 제목만 바꾼다. 사이드바에서 이름을 고칠 때 쓴다 — 수정(update)은 덮어쓰기라 본문을 왕복시켜야
+     * 하고, 그 사이 남이 고친 본문을 덮을 수 있다.
      *
-     * <p>회의가 "이 문서를 참고했다"는 기록은 사용자 모르게 사라지면 되돌릴 수 없다. 휴지통(soft delete)이
-     * 들어오면 행을 지우지 않게 되어 이 방어는 필요 없어진다.
+     * <p>권한은 수정과 같다. 프로젝트 멤버면 누구나 바꿀 수 있다.
      */
-    private void validateNotReferencedByMeeting(UUID id) {
-        if (meetingReferenceReader.isReferencedByMeeting(id)) {
-            throw new DocumentReferencedByMeetingException(id);
-        }
+    @Transactional
+    public DocumentResult renameDocument(UUID id, Long memberId, DocumentRenameCommand command) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+
+        document.rename(command.title());
+
+        return DocumentResult.from(document);
     }
 
-    private void validateAuthorOrLeader(Document document, Long memberId) {
-        if (document.isAuthor(memberId)) {
-            return;
-        }
-        if (!projectMembershipReader.isLeader(document.getProjectId(), memberId)) {
-            throw new NotDocumentAuthorException(document.getId(), memberId);
-        }
+    /**
+     * 문서를 다른 폴더로 옮긴다. 경로에 projectId 가 없으므로 권한은 문서에 저장된 projectId 로 판단한다.
+     * 수정(작성자만)과 달리 프로젝트 멤버면 누구나 옮길 수 있다 — 위치는 내용이 아니라 팀의 정리 방식이다.
+     */
+    @Transactional
+    public DocumentResult moveDocument(UUID id, Long memberId, DocumentMoveCommand command) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new DocumentNotFoundException(id));
+
+        validateProjectMember(document.getProjectId(), memberId);
+        validateFolderInSameProject(document.getProjectId(), command.folderId());
+
+        document.moveTo(command.folderId());
+
+        return DocumentResult.from(document);
     }
 
     private void validateProjectExists(Long projectId) {
