@@ -199,14 +199,16 @@ class ProjectControllerTest {
     @DisplayName("GET /me 는 200 과 내 프로젝트 목록을 반환한다")
     void 목록_조회_200() throws Exception {
         when(projectQueryService.findMyProjects(any())).thenReturn(List.of(
-                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER)
+                new MyProjectResult(1L, "정상회담 MVP", ProjectRole.LEADER,
+                        "https://secome.io/upload/projects/1/image/abc.png")
         ));
 
         mockMvc.perform(get("/projects/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].projectId").value(1))
                 .andExpect(jsonPath("$[0].projectName").value("정상회담 MVP"))
-                .andExpect(jsonPath("$[0].role").value("LEADER"));
+                .andExpect(jsonPath("$[0].role").value("LEADER"))
+                .andExpect(jsonPath("$[0].imageUrl").value("https://secome.io/upload/projects/1/image/abc.png"));
     }
 
     @Test

@@ -136,11 +136,21 @@ WS 브로드캐스트와 REST 과거 내역이 같은 record 를 쓰므로 한 �
 오리진을 건드리지 못해 위험이 낮다. 예외를 하나 두는 것이라 **기본은 `octet-stream` 으로 두고,
 필요해지면 그때 추가한다.**
 
-## 남은 작업 2 — 프로젝트 목록의 대표 이미지
+## 버킷 정책을 직접 쓴다
 
-`GET /api/projects/me` 의 `MyProjectResult` 에는 `imageUrl` 이 없다. 프로젝트 카드에 대표
-이미지를 쓰려면 필요한데, 요청 범위가 "업로드"였어서 넣지 않았다. `ProjectQueryService` 가
-이미 `FileStorage` 를 들고 있으므로 필드 하나 추가로 끝난다.
+`docker-compose*.yml` 의 `minio-init` 은 `mc anonymous set download` 를 쓰지 않고 정책 JSON 을
+직접 만들어 `mc anonymous set-json` 으로 적용한다. **`s3:GetObject` 만 준다.**
+
+`download` 는 mc 버전에 따라 `s3:ListBucket` 까지 열어 줄 수 있고, 그러면 키를 몰라도 파일
+목록을 훑을 수 있다 — "추측 불가한 키가 유일한 보호막"이라는 이 설계의 전제가 환경마다 달라진다.
+확인해야 하는 상태로 두는 대신 못 박았다.
+
+`entrypoint` 를 문자열에서 리스트로 바꾼 이유는 정책 JSON 때문이다. 문자열이면 compose 가
+따옴표로 단어를 나눠서 JSON 의 `"` 가 인자를 끊는다. `set -e` 를 넣어 `&&` 체인이 하던 fail-fast
+를 유지했다.
+
+로컬에서 이 정책(`GetObject` 만)을 적용한 상태로 익명 `?list-type=2` 가 `AccessDenied` 인 것을
+확인했다. `mc anonymous set-json` 호출 자체는 컨테이너를 띄워 봐야 검증된다.
 
 ## 배포 선행 조건 (백엔드 코드 밖)
 
@@ -164,16 +174,17 @@ FILE_S3_SECRET_KEY=<RECORDING_S3_SECRET_KEY 와 같은 값>
 
 prod 는 `secome-minio` 컨테이너 자체가 아직 안 떠 있다(`infra/README.md` 의 "아직 정리되지 않은 것").
 
-### 3. 익명 ListBucket 이 꺼져 있는지 확인 — ADR 0016 의 전제다
+### 3. 배포 후 한 번 확인
 
-ADR 0016 은 "UUID 키라 열거로 찾을 수 없다"에 기댄다. 버킷 목록 조회가 열려 있으면 그 전제가
-무너진다.
+정책은 `minio-init` 이 못 박지만, 실제로 적용됐는지는 한 번 봐야 한다.
 
 ```bash
-curl -s "https://i15e105.p.ssafy.io/upload-dev/?list-type=2" | head
+curl -sI "https://i15e105.p.ssafy.io/upload-dev/<키>"          # 200 이어야 한다
+curl -s  "https://i15e105.p.ssafy.io/upload-dev/?list-type=2"  # AccessDenied 여야 한다
 ```
 
-`AccessDenied` 가 나와야 한다. 키 목록이 나오면 정책을 다시 잡아야 한다.
+앞이 403 이면 정책이 안 걸린 것이고, 뒤에서 키 목록이 나오면 `mc anonymous set-json` 이
+의도대로 적용되지 않은 것이다.
 
 ## 정리해야 할 것
 

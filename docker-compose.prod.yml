@@ -148,15 +148,26 @@ services:
       MINIO_ROOT_PASSWORD: ${RECORDING_S3_SECRET_KEY:?RECORDING_S3_SECRET_KEY 가 필요하다}
       BUCKET: ${RECORDING_S3_BUCKET:?RECORDING_S3_BUCKET 이 필요하다}
       FILE_BUCKET: ${FILE_S3_BUCKET:?FILE_S3_BUCKET 이 필요하다}
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD;
-      do echo 'MinIO 를 기다린다'; sleep 2; done &&
-      mc mb --ignore-existing local/$$BUCKET &&
-      mc anonymous set none local/$$BUCKET &&
-      mc mb --ignore-existing local/$$FILE_BUCKET &&
-      mc anonymous set download local/$$FILE_BUCKET
-      "
+    # entrypoint 를 리스트로 둔다. 문자열이면 compose 가 따옴표로 단어를 나눠서 아래 정책
+    # JSON 의 " 가 인자를 끊어 버린다.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
+          echo 'MinIO 를 기다린다'; sleep 2
+        done
+
+        mc mb --ignore-existing "local/$$BUCKET"
+        mc anonymous set none "local/$$BUCKET"
+
+        # 정책을 직접 쓴다. mc anonymous set download 는 mc 버전에 따라 s3:ListBucket 까지
+        # 열어 주는데, 그러면 키를 몰라도 인터넷에서 파일 목록을 훑을 수 있어서 "추측 불가한
+        # 키가 유일한 보호막"이라는 전제가 깨진다(backend/docs/adr/0016). s3:GetObject 만 준다.
+        mc mb --ignore-existing "local/$$FILE_BUCKET"
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' "$$FILE_BUCKET" > /tmp/upload-policy.json
+        mc anonymous set-json /tmp/upload-policy.json "local/$$FILE_BUCKET"
     restart: "no"
 
 volumes:

@@ -35,7 +35,8 @@ public class ProjectQueryService {
                 .map(project -> new MyProjectResult(
                         project.getId(),
                         project.getProjectName(),
-                        roleByProjectId.get(project.getId())
+                        roleByProjectId.get(project.getId()),
+                        imageUrl(project)
                 ))
                 .toList();
     }

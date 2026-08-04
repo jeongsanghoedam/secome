@@ -54,18 +54,25 @@ class ProjectQueryServiceTest {
                 ProjectMember.leader(1L, 10L),
                 member2
         ));
+        Project withImage = project(1L, "정상회담 MVP");
+        withImage.changeImage("projects/1/image/abc.png");
         given(projectRepository.findAllById(Set.of(1L, 2L))).willReturn(List.of(
-                project(1L, "정상회담 MVP"),
+                withImage,
                 project(2L, "사이드 프로젝트")
         ));
+        given(fileStorage.publicUrl("projects/1/image/abc.png"))
+                .willReturn(URI.create("https://secome.io/upload/projects/1/image/abc.png"));
 
         List<MyProjectResult> result = projectQueryService.findMyProjects(10L);
 
         assertThat(result)
-                .extracting(MyProjectResult::projectId, MyProjectResult::projectName, MyProjectResult::role)
+                .extracting(MyProjectResult::projectId, MyProjectResult::projectName,
+                        MyProjectResult::role, MyProjectResult::imageUrl)
                 .containsExactlyInAnyOrder(
-                        tuple(1L, "정상회담 MVP", ProjectRole.LEADER),
-                        tuple(2L, "사이드 프로젝트", ProjectRole.MEMBER)
+                        tuple(1L, "정상회담 MVP", ProjectRole.LEADER,
+                                "https://secome.io/upload/projects/1/image/abc.png"),
+                        // 대표 이미지가 없는 프로젝트는 null — 목록에서도 폴백은 프론트가 정한다.
+                        tuple(2L, "사이드 프로젝트", ProjectRole.MEMBER, null)
                 );
     }
 
