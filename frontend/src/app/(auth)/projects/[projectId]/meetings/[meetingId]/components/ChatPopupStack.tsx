@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { useMemberNames } from '@/hooks/useMemberNames';
 import { ChatEntry, useMeetingChatStore } from '@/store/useMeetingChatStore';
 
+import { EmojiBurst, isEmojiOnly } from './EmojiSendButton';
+
 /** 팝업 하나가 화면에 머무는 시간 */
 const POPUP_TTL_MS = 6000;
 
@@ -17,6 +19,21 @@ function ChatPopup({ entry, senderName }: { entry: ChatEntry; senderName: string
     const timer = setTimeout(() => dismissPopup(entry.id), POPUP_TTL_MS);
     return () => clearTimeout(timer);
   }, [entry.id, dismissPopup]);
+
+  // 이모지 하나짜리 반응은 말이 아니라 제스처다 — 이름 없이 정사각형 말풍선에 크게 담고,
+  // 도착하는 순간 같은 이모지가 솟아오른다
+  if (isEmojiOnly(entry.body)) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        title="메시지 열기"
+        className="bg-bg-primary shadow-dropdown animate-fade-slide hover:bg-bg-hover pointer-events-auto relative flex h-14 w-14 items-center justify-center self-end rounded-[var(--radius-md)] text-2xl transition-colors"
+      >
+        {entry.body}
+        <EmojiBurst emoji={entry.body} className="left-1/2" />
+      </button>
+    );
+  }
 
   return (
     <button
