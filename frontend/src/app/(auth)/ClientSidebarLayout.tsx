@@ -1,10 +1,14 @@
 'use client';
 
+import { Bot } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 
 import ChatBell from '@/components/chat/ChatBell';
 import ChatRuntime from '@/components/chat/ChatRuntime';
 import ChatbotDock from '@/components/chatbot/ChatbotDock';
+import { Tooltip } from '@/components/common';
+import ProjectMemberStack from '@/components/layout/ProjectMemberStack';
 import Sidebar from '@/components/sidebar/Sidebar';
 import { useSidebarStore } from '@/store/useSidebarStore';
 
@@ -25,6 +29,8 @@ export function ClientSidebarLayout({
   const showHeader = isProjectsRoute && !isMeetingRoom && !isDocumentWrite;
   // 챗봇은 프로젝트 문서를 근거로 답하므로 프로젝트 컨텍스트가 있는 화면에서만 띄운다.
   const projectId = pathname.match(/\/projects\/(\d+)/)?.[1];
+  // 열기 버튼(헤더)과 패널(우측 섹션)이 떨어져 있어 열림 상태는 여기서 든다.
+  const [isChatbotOpen, setChatbotOpen] = useState(false);
 
   return (
     // h-screen(min-h 아님): 뷰포트에 고정된 앱쉘. 스크롤은 main 안에서만 일어나
@@ -54,6 +60,21 @@ export function ClientSidebarLayout({
               <div id="global-header-left" className="flex min-w-0 flex-1 items-center gap-2" />
               <div className="flex shrink-0 items-center gap-2">
                 <div id="global-header-actions" className="flex items-center gap-2" />
+                {/* 우측 고정 순서: 멤버 프로필 목록 → AI 어시스턴트 → 알림 벨 */}
+                {projectId && <ProjectMemberStack projectId={projectId} />}
+                {projectId && (
+                  <Tooltip content="AI 어시스턴트" position="bottom">
+                    <button
+                      type="button"
+                      onClick={() => setChatbotOpen((prev) => !prev)}
+                      aria-label="AI 어시스턴트"
+                      aria-expanded={isChatbotOpen}
+                      className="text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
+                    >
+                      <Bot size={18} />
+                    </button>
+                  </Tooltip>
+                )}
                 <ChatBell />
               </div>
             </header>
@@ -66,7 +87,14 @@ export function ClientSidebarLayout({
 
         {/* ── 우측 섹션: AI 어시스턴트 (메인 섹션의 형제 — 헤더 포함 전체 높이를 차지) ──
             key: 프로젝트가 바뀌면 대화를 통째로 리셋한다 (질문이 프로젝트 스코프라서) */}
-        {showHeader && projectId && <ChatbotDock key={projectId} projectId={projectId} />}
+        {showHeader && projectId && (
+          <ChatbotDock
+            key={projectId}
+            projectId={projectId}
+            isOpen={isChatbotOpen}
+            onClose={() => setChatbotOpen(false)}
+          />
+        )}
       </div>
     </div>
   );
