@@ -5,9 +5,9 @@ import com.ssafy.secome.ai.application.DraftSpec;
 import com.ssafy.secome.ai.application.GeneratedDraft;
 import com.ssafy.secome.ai.application.InterviewQa;
 import com.ssafy.secome.ai.application.ProjectBrief;
+import com.ssafy.secome.ai.application.ProjectBriefAssembler;
 import com.ssafy.secome.ai.application.TemplateRecommendation;
 import com.ssafy.secome.document.domain.DraftCategoryMapper;
-import com.ssafy.secome.project.application.InterviewAnswerResult;
 import com.ssafy.secome.project.application.ProjectDetailResult;
 import com.ssafy.secome.project.application.ProjectInterviewQueryService;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
@@ -27,11 +27,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class DocumentDraftService {
-
-    // 우리가 보내는 길이의 안전판. AI 와 협의한 값이 아니라 백엔드가 정한 상한이다.
-    // 답변은 저장 시점(@Size)에도 같은 수로 막지만, 그 검증이 생기기 전에 저장된 행이 있다.
-    private static final int MAX_ANSWER_LENGTH = 1_000;
-    private static final int MAX_PROJECT_DESCRIPTION_LENGTH = 2_000;
 
     // 맨 앞의 H1 한 줄만 지운다. 앞선 빈 줄은 건너뛰고, '#' 뒤 공백이 있어야 H1 이라
     // '#태그' 같은 줄은 걸리지 않는다. 그 공백은 같은 줄 것만([^\S\n]) 받는다 — \s 로 두면
@@ -93,35 +88,21 @@ public class DocumentDraftService {
         ProjectDetailResult project = projectQueryService.getProjectDetail(projectId);
         validateProjectMember(projectId, memberId);
 
-        return new ProjectBrief(
+        // 필터·절단 규칙은 Assembler 소유다 — 질문 추천도 같은 페이로드를 쓰므로 규칙이
+        // 두 곳으로 갈라지면 어느 API 가 무엇을 보냈는지가 어긋난다.
+        // 자기 record 를 InterviewQa 로 옮기는 것은 부르는 쪽 책임(AGENTS.md 규칙 2).
+        return ProjectBriefAssembler.assemble(
                 project.projectName(),
-                truncate(project.description(), MAX_PROJECT_DESCRIPTION_LENGTH),
-                toInterviewQa(projectInterviewQueryService.findAnswers(projectId)));
+                project.description(),
+                projectInterviewQueryService.findAnswers(projectId).stream()
+                        .map(answer -> new InterviewQa(answer.questionText(), answer.answerText()))
+                        .toList());
     }
 
     private void validateProjectMember(Long projectId, Long memberId) {
         if (!projectMembershipReader.isMember(projectId, memberId)) {
             throw new NotProjectMemberException(projectId, memberId);
         }
-    }
-
-    /**
-     * 인터뷰 답변을 AI 가 읽을 문답으로 옮긴다. 순서는 조회가 이미 맞춰 놓았다.
-     *
-     * <p>빼는 것 둘 — 답을 건너뛴 문항은 추천 근거가 되지 못하고, 질문 문구가 없는 옛 행은
-     * 무엇을 물었는지 알 수 없다. 문구가 빈 문항을 그대로 보내면 AI 서버가 422 로 요청 전체를
-     * 거절하므로(빈 question 은 스키마 위반), 답변만 남은 행 하나가 추천을 통째로 막는다.
-     */
-    private static List<InterviewQa> toInterviewQa(List<InterviewAnswerResult> answers) {
-        return answers.stream()
-                .filter(answer -> isPresent(answer.questionText()) && isPresent(answer.answerText()))
-                .map(answer -> new InterviewQa(
-                        answer.questionText(), truncate(answer.answerText(), MAX_ANSWER_LENGTH)))
-                .toList();
-    }
-
-    private static boolean isPresent(String value) {
-        return value != null && !value.isBlank();
     }
 
     private static String stripLeadingH1(String markdown) {
