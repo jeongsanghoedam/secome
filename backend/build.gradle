@@ -52,6 +52,11 @@ dependencies {
     // Web Push (VAPID 서명 + RFC 8291 페이로드 암호화). bcprov 는 이 라이브러리가 요구한다.
     implementation 'nl.martijndwars:web-push:5.1.1'
     implementation 'org.bouncycastle:bcprov-jdk18on:1.84'
+
+    // AI 초안은 마크다운으로 오는데 문서 본문은 TipTap 이 저장하는 HTML 이라, 저장 전에 변환한다.
+    // 표 확장은 별도 아티팩트다 — 기본 구성은 마크다운 표를 변환하지 않는다. 버전은 본체와 맞춘다.
+    implementation 'com.vladsch.flexmark:flexmark:0.64.8'
+    implementation 'com.vladsch.flexmark:flexmark-ext-tables:0.64.8'
 }
 
 tasks.named('test') {
