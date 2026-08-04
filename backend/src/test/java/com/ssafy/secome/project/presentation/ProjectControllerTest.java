@@ -757,6 +757,23 @@ class ProjectControllerTest {
     }
 
     @Test
+    @DisplayName("문답 추가는 한 번에 30건을 넘으면 400 - 형식 상한은 요청 검증이, 누적 상한은 409 가 막는다")
+    void 문답_추가_원소_초과_400() throws Exception {
+        String answers = java.util.stream.IntStream.rangeClosed(1, 31)
+                .mapToObj(i -> "{\"questionText\":\"질문 " + i + "\",\"answerText\":\"답\"}")
+                .collect(java.util.stream.Collectors.joining(","));
+
+        문답_추가("""
+                {"interviewAnswers":[%s]}
+                """.formatted(answers))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(projectInterviewAppendService, org.mockito.Mockito.never())
+                .appendAnswers(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("문답 추가는 누적 상한을 넘으면 409 PROJECT_011")
     void 문답_추가_상한_초과_409() throws Exception {
         when(projectInterviewAppendService.appendAnswers(any(), any(), any()))

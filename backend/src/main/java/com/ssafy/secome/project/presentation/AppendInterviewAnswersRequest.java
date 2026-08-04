@@ -22,7 +22,7 @@ public record AppendInterviewAnswersRequest(
          */
         @Schema(description = "노출된 질문과 답. answerText 가 비면 \"건너뜀\" 표시다")
         @NotEmpty(message = "인터뷰 답변은 최소 1건이어야 합니다.")
-        @Size(max = ProjectInterviewPolicy.MAX_ANSWER_COUNT)
+        @Size(max = ProjectInterviewPolicy.MAX_ANSWER_COUNT, message = "인터뷰 답변은 한 번에 {max}건을 넘을 수 없습니다.")
         List<@NotNull @Valid InterviewAnswerRequest> interviewAnswers
 ) {
 
