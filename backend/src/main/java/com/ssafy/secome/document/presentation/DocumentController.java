@@ -1,5 +1,6 @@
 package com.ssafy.secome.document.presentation;
 
+import com.ssafy.secome.document.application.DocumentDraftService;
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.domain.DocumentCategory;
@@ -20,7 +21,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final DocumentDraftService documentDraftService;
 
     @Operation(
             summary = "문서 생성",
@@ -100,39 +101,44 @@ public class DocumentController {
     }
 
     @Operation(
-            summary = "문서 수정",
-            description = "아카이브 문서의 카테고리·제목·내용을 수정합니다. 작성자 본인만 수정할 수 있습니다."
+            summary = "문서 템플릿 추천",
+            description = """
+                    프로젝트 이름·설명과 인터뷰 문답을 근거로 만들면 좋을 서류를 AI 가 추천합니다. 요청 본문은 없습니다.
+
+                    **응답까지 36~62초 걸립니다.** 로딩 UI 가 필요하고, 자동 재시도는 하지 마세요(사용자 액션으로만).
+                    두 목록이 모두 빈 200 도 정상 응답이니 "추천 없음 — 직접 입력으로 진행"으로 처리하세요.
+
+                    저장하는 것이 없어 여러 번 불러도 남는 흔적이 없습니다. 200 인 것도 그래서입니다.
+                    """
     )
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
-                    description = "문서 수정 성공",
-                    content = @Content(schema = @Schema(implementation = DocumentUpdateResponse.class))
-            ),
-            @ApiResponse(
-                    responseCode = "400",
-                    description = "COMMON_001: 필수 입력값(category, title, content) 누락 / DOC_003: 존재하지 않는 카테고리"
+                    description = "추천 성공 (빈 목록 포함)",
+                    content = @Content(schema = @Schema(implementation = TemplateRecommendationsResponse.class))
             ),
             @ApiResponse(
                     responseCode = "403",
-                    description = "DOC_002: 작성자가 아니어서 수정할 권한이 없음 / DOC_004: 해당 프로젝트의 멤버가 아님"
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
             ),
             @ApiResponse(
                     responseCode = "404",
-                    description = "COMMON_004: 해당 projectId의 프로젝트를 찾을 수 없음 / DOC_001: 해당 문서를 찾을 수 없음"
+                    description = "PROJECT_007: 해당 projectId의 프로젝트를 찾을 수 없음"
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "COMMON_500: AI 서버 호출 실패(연결·타임아웃·5xx)"
             )
     })
-    @PutMapping("/{projectId}/documents/{id}")
-    public ResponseEntity<DocumentUpdateResponse> updateDocument(
+    @PostMapping("/{projectId}/documents/template-recommendations")
+    public ResponseEntity<TemplateRecommendationsResponse> recommendTemplates(
             @Parameter(description = "프로젝트 ID", required = true)
             @PathVariable("projectId") Long projectId,
-            @Parameter(description = "문서 ID", required = true)
-            @PathVariable("id") UUID id,
-            @AuthenticationPrincipal Long memberId,
-            @Valid @RequestBody DocumentUpdateRequest request
+            @AuthenticationPrincipal Long memberId
     ) {
-        DocumentResult document = documentService.updateDocument(projectId, id, memberId, request.toCommand());
-        return ResponseEntity.ok(DocumentUpdateResponse.from(document));
+        // 저장하지 않으니 201 이 아니라 200 이다. 그럼에도 POST 인 것은 비싸고(수십 초·LLM 과금)
+        // 멱등하지 않은 계산이라, GET 으로 두면 캐싱·중복 프리페치가 오히려 해롭기 때문이다.
+        return ResponseEntity.ok(
+                TemplateRecommendationsResponse.from(documentDraftService.recommendTemplates(projectId, memberId)));
     }
 }
-

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.ssafy.secome.global.NotFoundException;
+import com.ssafy.secome.global.WebSocketSessionRegistry;
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
 import com.ssafy.secome.project.domain.ProjectMember;
@@ -17,6 +18,7 @@ import com.ssafy.secome.project.domain.ProjectRepository;
 import com.ssafy.secome.project.domain.ProjectRole;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +40,9 @@ class ProjectMemberQueryServiceTest {
     @Mock
     private MemberQueryService memberQueryService;
 
+    @Mock
+    private WebSocketSessionRegistry webSocketSessionRegistry;
+
     @InjectMocks
     private ProjectMemberQueryService projectMemberQueryService;
 
@@ -54,16 +59,39 @@ class ProjectMemberQueryServiceTest {
                 member(1L, "ssafy@ssafy.com", "secome"),
                 member(2L, "team_member@ssafy.com", "ssecome")
         ));
+        given(webSocketSessionRegistry.onlineMemberIds(List.of(1L, 2L))).willReturn(Set.of()); // 아무도 접속 안 함
 
         List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID, 1L);
 
         assertThat(members)
                 .extracting(ProjectMemberSummary::memberId, ProjectMemberSummary::email,
-                        ProjectMemberSummary::name, ProjectMemberSummary::role)
+                        ProjectMemberSummary::name, ProjectMemberSummary::role, ProjectMemberSummary::online)
                 .containsExactly(
-                        tuple(1L, "ssafy@ssafy.com", "secome", ProjectRole.LEADER),
-                        tuple(2L, "team_member@ssafy.com", "ssecome", ProjectRole.MEMBER)
+                        tuple(1L, "ssafy@ssafy.com", "secome", ProjectRole.LEADER, false),
+                        tuple(2L, "team_member@ssafy.com", "ssecome", ProjectRole.MEMBER, false)
                 );
+    }
+
+    @Test
+    @DisplayName("WS 세션을 가진 멤버에게만 online 이 붙는다")
+    void 온라인_부착() {
+        given(projectRepository.existsById(PROJECT_ID)).willReturn(true);
+        given(projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, 1L)).willReturn(true);
+        given(projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(PROJECT_ID)).willReturn(List.of(
+                ProjectMember.leader(PROJECT_ID, 1L),
+                ProjectMember.member(PROJECT_ID, 2L)
+        ));
+        given(memberQueryService.getMembers(List.of(1L, 2L))).willReturn(List.of(
+                member(1L, "ssafy@ssafy.com", "secome"),
+                member(2L, "team_member@ssafy.com", "ssecome")
+        ));
+        given(webSocketSessionRegistry.onlineMemberIds(List.of(1L, 2L))).willReturn(Set.of(2L));
+
+        List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID, 1L);
+
+        assertThat(members)
+                .extracting(ProjectMemberSummary::memberId, ProjectMemberSummary::online)
+                .containsExactly(tuple(1L, false), tuple(2L, true));
     }
 
     @Test
@@ -74,6 +102,7 @@ class ProjectMemberQueryServiceTest {
         given(projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(PROJECT_ID))
                 .willReturn(List.of(ProjectMember.leader(PROJECT_ID, 1L)));
         given(memberQueryService.getMembers(List.of(1L))).willReturn(List.of());
+        given(webSocketSessionRegistry.onlineMemberIds(List.of(1L))).willReturn(Set.of(1L));
 
         List<ProjectMemberSummary> members = projectMemberQueryService.getMembers(PROJECT_ID, 1L);
 
@@ -81,6 +110,7 @@ class ProjectMemberQueryServiceTest {
         assertThat(members.get(0).memberId()).isEqualTo(1L);
         assertThat(members.get(0).role()).isEqualTo(ProjectRole.LEADER);
         assertThat(members.get(0).email()).isNull();
+        assertThat(members.get(0).online()).isTrue(); // 프로필이 없어도 온라인은 붙는다
     }
 
     @Test

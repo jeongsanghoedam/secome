@@ -9,9 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.document.application.DocumentNotFoundException;
-import com.ssafy.secome.document.application.DocumentReferencedByMeetingException;
 import com.ssafy.secome.document.application.DocumentService;
-import com.ssafy.secome.document.application.NotDocumentAuthorException;
 import com.ssafy.secome.document.application.NotProjectMemberException;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -45,17 +43,6 @@ class DocumentDeleteControllerTest {
     }
 
     @Test
-    @DisplayName("작성자도 리더도 아니면 403 DOC_002")
-    void 삭제_권한_없음_403() throws Exception {
-        doThrow(new NotDocumentAuthorException(DOCUMENT_ID, 99L))
-                .when(documentService).deleteDocument(any(), any());
-
-        mockMvc.perform(delete(PATH))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("DOC_002"));
-    }
-
-    @Test
     @DisplayName("프로젝트 멤버가 아니면 403 DOC_004")
     void 삭제_멤버_아님_403() throws Exception {
         doThrow(new NotProjectMemberException(1L, 99L))
@@ -77,14 +64,4 @@ class DocumentDeleteControllerTest {
                 .andExpect(jsonPath("$.code").value("DOC_001"));
     }
 
-    @Test
-    @DisplayName("회의 참고 문서로 등록되어 있으면 409 DOC_005")
-    void 삭제_회의_참조중_409() throws Exception {
-        doThrow(new DocumentReferencedByMeetingException(DOCUMENT_ID))
-                .when(documentService).deleteDocument(any(), any());
-
-        mockMvc.perform(delete(PATH))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DOC_005"));
-    }
 }

@@ -29,7 +29,8 @@ export function ParticipantsPanel({ participants, connectedMembers }: Participan
               <div
                 key={p.memberId}
                 className={`flex items-center gap-3 rounded-lg p-3 transition-colors ${
-                  isOnline ? 'bg-success/5 border border-success/10' : 'bg-bg-secondary'
+                  // 오프라인 행은 02 — 01 은 흰 바탕에서 3% 차이라 사실상 안 보인다
+                  isOnline ? 'bg-success/5 border border-success/10' : 'bg-bg-tertiary'
                 }`}
               >
                 <div className="relative shrink-0">

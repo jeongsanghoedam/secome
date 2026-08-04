@@ -24,11 +24,12 @@ export default function SidebarItem({
   const content = (
     <>
       <div className="flex items-center gap-3">
-        <Icon size={14} className={iconColor} />
-        <span className="text-[12px]">{label}</span>
+        <Icon size={16} className={iconColor} />
+        {/* 내비게이션 라벨은 본문과 같은 14px — 사이드바라고 한 단계 줄이지 않는다 */}
+        <span className="text-sm">{label}</span>
       </div>
       {badge !== undefined && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-(--color-badge) px-1.5 text-[10px] font-bold text-white">
+        <span className="bg-badge text-badge-text flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold">
           {badge}
         </span>
       )}

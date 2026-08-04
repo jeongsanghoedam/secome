@@ -18,14 +18,18 @@ export function Button({
   disabled,
   ...props
 }: ButtonProps) {
-  const baseClass = "inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] text-[14px] font-medium transition-[var(--transition-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border)] focus-visible:ring-offset-2 ring-offset-[var(--color-bg-primary)] disabled:pointer-events-none disabled:opacity-50";
+  const baseClass =
+    'inline-flex items-center justify-center whitespace-nowrap rounded-[var(--radius-sm)] text-sm font-medium transition-[var(--transition-fast)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border)] focus-visible:ring-offset-2 ring-offset-[var(--color-bg-primary)] disabled:pointer-events-none disabled:opacity-50';
 
   const variants = {
-    primary: "bg-[var(--color-btn-primary)] text-[var(--color-btn-primary-text)] hover:opacity-90",
-    secondary: "bg-[var(--color-btn-secondary)] text-[var(--color-btn-secondary-text)] hover:bg-[var(--color-btn-secondary-hover)]",
-    danger: "bg-[var(--color-btn-danger)] text-[var(--color-btn-danger-text)] hover:opacity-90",
-    ghost: "bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-btn-ghost-hover)] hover:text-[var(--color-text-primary)]",
-    outline: "border border-[var(--color-btn-outline)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-btn-secondary-hover)]",
+    primary: 'bg-[var(--color-btn-primary)] text-[var(--color-btn-primary-text)] hover:opacity-90',
+    secondary:
+      'bg-[var(--color-btn-secondary)] text-[var(--color-btn-secondary-text)] hover:bg-[var(--color-btn-secondary-hover)]',
+    danger: 'bg-[var(--color-btn-danger)] text-[var(--color-btn-danger-text)] hover:opacity-90',
+    ghost:
+      'bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-btn-ghost-hover)] hover:text-[var(--color-text-primary)]',
+    outline:
+      'border border-[var(--color-btn-outline)] bg-transparent text-[var(--color-text-primary)] hover:bg-[var(--color-btn-secondary-hover)]',
   };
 
   const sizes = {

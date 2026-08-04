@@ -2,11 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/lib/api';
 
+// 백엔드 meeting/domain/SessionStatus.java 와 1:1 대응
+export type SessionStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'ENDED';
+
 export interface Session {
   id: number;
   topic: string;
   durationMinutes: number;
   goals: string[];
+  status: SessionStatus;
+  startedAt: string | null;
+  endedAt: string | null;
 }
 
 export interface SessionsResponse {

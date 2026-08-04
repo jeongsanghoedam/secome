@@ -1,9 +1,10 @@
 package com.ssafy.secome.minutes.application;
 
 import com.ssafy.secome.ai.application.MeetingSummaryService;
-import com.ssafy.secome.ai.application.SectionSummaryData;
+import com.ssafy.secome.ai.application.TranscribedUtterance;
 import com.ssafy.secome.meeting.application.MeetingNotFoundException;
 import com.ssafy.secome.meeting.application.MeetingParticipationReader;
+import com.ssafy.secome.meeting.application.MeetingTranscriptReader;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.domain.Meeting;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
@@ -22,7 +23,7 @@ public class MeetingMinutesGenerationService {
     private final MeetingMinutesRepository meetingMinutesRepository;
     private final MeetingParticipationReader meetingParticipationReader;
     private final MeetingSummaryService meetingSummaryService;
-    private final SessionTranscriptReader sessionTranscriptReader;
+    private final MeetingTranscriptReader meetingTranscriptReader;
 
     // 세션별로 이미 저장된 STT를 모아 AI로 최종 회의록을 만들고 처음 저장한다. 호출자는
     // 대화 로그를 몰라도 된다 — meetingId만 준다. 이후 수정은
@@ -35,8 +36,13 @@ public class MeetingMinutesGenerationService {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(MeetingNotFoundException::new);
 
-        List<SectionSummaryData> sectionSummaries = sessionTranscriptReader.readByMeetingId(meetingId);
-        String content = meetingSummaryService.generateFinalSummary(meeting.getTitle(), sectionSummaries);
+        List<TranscribedUtterance> utterances = meetingTranscriptReader.readByMeetingId(meetingId);
+        // AI 서버는 발화가 비면 422라 여기서 먼저 막는다 — 원인이 응답에 드러나고, 어차피
+        // 실패할 호출에 gpt-5 토큰을 쓰지 않는다. 변환이 아직이면 잠시 후 다시 부르면 된다.
+        if (utterances.isEmpty()) {
+            throw new MeetingTranscriptEmptyException(meetingId);
+        }
+        String content = meetingSummaryService.generateFinalSummary(utterances);
 
         MeetingMinutes minutes = MeetingMinutes.create(
                 meetingId, meeting.getTitle(), content, requesterId);

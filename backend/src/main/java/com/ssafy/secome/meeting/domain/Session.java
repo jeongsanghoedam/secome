@@ -20,6 +20,7 @@ import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Getter
@@ -44,6 +45,7 @@ public class Session {
     private int durationMinutes;
 
     @ElementCollection(fetch = FetchType.LAZY)
+    @BatchSize(size = 10)
     @CollectionTable(name = "session_goal", joinColumns = @JoinColumn(name = "session_id"))
     @OrderColumn(name = "goal_order")
     @Column(name = "goal", nullable = false)

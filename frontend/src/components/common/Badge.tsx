@@ -1,24 +1,21 @@
-import { ReactNode } from "react";
+import { ReactNode } from 'react';
 
 interface BadgeProps {
   children: ReactNode;
-  variant?: "default" | "success" | "warning" | "error" | "outline";
+  variant?: 'default' | 'success' | 'warning' | 'error' | 'outline';
   className?: string;
 }
 
-export function Badge({ children, variant = "default", className = "" }: BadgeProps) {
-  const base = "inline-flex items-center rounded-full px-[var(--spacing-2)] py-[2px] text-xs font-medium transition-colors focus:outline-none";
+export function Badge({ children, variant = 'default', className = '' }: BadgeProps) {
+  const base =
+    'inline-flex items-center rounded-full px-2 py-[2px] text-xs font-medium transition-colors focus:outline-none';
   const variants = {
-    default: "bg-[var(--color-bg-secondary)] text-[var(--color-text-primary)]",
-    success: "bg-[var(--color-tag-green-bg)] text-[var(--color-tag-green)]",
-    warning: "bg-[var(--color-tag-yellow-bg)] text-[var(--color-tag-yellow)]",
-    error: "bg-[var(--color-tag-red-bg)] text-[var(--color-tag-red)]",
-    outline: "text-[var(--color-text-primary)] border border-[var(--color-border)] bg-transparent",
+    default: 'bg-bg-secondary text-text-primary',
+    success: 'bg-tag-green-bg text-tag-green',
+    warning: 'bg-tag-yellow-bg text-tag-yellow',
+    error: 'bg-tag-red-bg text-tag-red',
+    outline: 'text-text-primary border-border border bg-transparent',
   };
 
-  return (
-    <div className={`${base} ${variants[variant]} ${className}`}>
-      {children}
-    </div>
-  );
+  return <div className={`${base} ${variants[variant]} ${className}`}>{children}</div>;
 }

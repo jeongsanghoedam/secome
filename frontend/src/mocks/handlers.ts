@@ -1,6 +1,9 @@
 import { http, HttpResponse } from 'msw';
 
+import { documentHandlers } from './documentHandlers';
+
 export const handlers = [
+  ...documentHandlers,
   // 로그아웃 Mock API
   http.post('/api/auth/logout', () => {
     return new HttpResponse(null, {
@@ -99,14 +102,14 @@ export const handlers = [
   // 프로젝트 멤버 추가
   http.post('/api/projects/:projectId/members', async ({ request, params }) => {
     const { projectId } = params;
-    const body = (await request.json()) as { memberId: number };
+    const body = (await request.json()) as { memberIds: number[] };
     return HttpResponse.json(
-      {
+      body.memberIds.map((memberId) => ({
         projectId: Number(projectId),
-        memberId: body.memberId,
+        memberId,
         role: 'MEMBER',
         joinedAt: new Date().toISOString(),
-      },
+      })),
       { status: 201 }
     );
   }),
@@ -117,7 +120,6 @@ export const handlers = [
         memberId: 1,
         email: 'user@ssafy.com',
         name: 'secome',
-        nickname: '세콤',
         profileImageUrl: '',
         role: 'LEADER',
       },
@@ -125,11 +127,34 @@ export const handlers = [
         memberId: 2,
         email: 'member@ssafy.com',
         name: 'team_member',
-        nickname: '팀원1',
+        profileImageUrl: '',
+        role: 'MEMBER',
+      },
+      // 프로필 조회가 비어 있는 멤버 (구글 프로필에 name 없음) — null 안전 처리 회귀 테스트용
+      {
+        memberId: 3,
+        email: null,
+        name: null,
         profileImageUrl: '',
         role: 'MEMBER',
       },
     ]);
+  }),
+  // 이메일로 유저 검색. 실제 백엔드처럼 숫자만으로 된 경로는 아래 memberId 조회로 넘긴다
+  http.get('/api/members/:email', ({ request, params }) => {
+    const email = decodeURIComponent(String(params.email));
+    if (!/\D/.test(email)) return;
+    const limit = Number(new URL(request.url).searchParams.get('limit')) || 10;
+    const users = [
+      { memberId: 1, email: 'user@ssafy.com', name: 'secome', profileImageUrl: '' },
+      { memberId: 2, email: 'member@ssafy.com', name: 'team_member', profileImageUrl: '' },
+      { memberId: 4, email: 'kim@ssafy.com', name: '김싸피', profileImageUrl: '' },
+      { memberId: 5, email: 'lee@naver.com', name: '이코딩', profileImageUrl: '' },
+      { memberId: 6, email: 'park@gmail.com', name: '박테스트', profileImageUrl: '' },
+    ];
+    return HttpResponse.json(
+      users.filter((user) => user.email.toLowerCase().includes(email.toLowerCase())).slice(0, limit),
+    );
   }),
   // 유저 정보 조회
   http.get('/api/members/:memberId', ({ params }) => {
@@ -138,7 +163,6 @@ export const handlers = [
       memberId: Number(memberId),
       email: 'user@ssafy.com',
       name: 'secome',
-      nickname: '세콤',
       profileImageUrl: '',
       createdAt: '2026-07-27T10:33:00Z',
     });

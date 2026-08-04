@@ -1,12 +1,13 @@
 'use client';
 
-import { Check, Plus, Trash2, Pencil, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, LogIn, Pencil, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState, useRef } from 'react';
 
 import { dialog, Dialog, Tooltip } from '@/components/common';
 import CreateProjectForm from '@/components/onboarding/CreateProjectForm';
+import JoinProjectForm from '@/components/onboarding/JoinProjectForm';
 import { useMember } from '@/hooks/useMember';
 import { useProjectDetail } from '@/hooks/useProjectDetail';
 import { useProjects } from '@/hooks/useProjects';
@@ -36,16 +37,17 @@ export default function SidebarHeader() {
   const currentProject = projects.find((p) => p.projectId === Number(projectId));
 
   return (
-    <div className="border-border relative flex h-16 items-center border-b px-2" ref={dropdownRef}>
+    // h-12 = 전역 헤더와 같은 높이 — 색차가 없는 흰 바디에서 상단 라인이 한 줄로 이어진다.
+    <div className="border-border relative flex h-12 items-center border-b px-2" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="hover:bg-bg-hover flex w-full items-center justify-between rounded-md px-2 py-1 transition-colors"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F4E1A1]">
+          <div className="bg-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
             <span className="text-xl leading-none">🦊</span>
           </div>
-          <span className="text-text-primary w-32 truncate text-left text-[15px] font-bold">
+          <span className="text-text-primary w-32 truncate text-left text-base font-bold">
             {currentProject ? currentProject.projectName : 'SeCoMe'}
           </span>
         </div>
@@ -64,9 +66,11 @@ export default function SidebarHeader() {
                   {projectDetail?.projectName || currentProject.projectName}
                 </span>
                 {projectDetail && (
-                  <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-[11px]">
+                  <div className="text-text-muted mt-1 flex shrink-0 flex-wrap items-center gap-1 text-xs">
                     {plMember && (
-                      <span className="truncate">PL: {plMember.nickname || plMember.name}</span>
+                      <span className="truncate">
+                        PL: {plMember.name || plMember.email || '이름 없음'}
+                      </span>
                     )}
                     <span>
                       멤버 {projectDetail.memberCount}명 / 생성:{' '}
@@ -153,6 +157,27 @@ export default function SidebarHeader() {
           >
             <Plus size={16} className="text-text-secondary" />
             <span>새 프로젝트 생성</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsOpen(false);
+              dialog.open(
+                <Dialog.Body>
+                  <JoinProjectForm
+                    onBack={() => dialog.close()}
+                    onSuccess={(joinedProjectId) => {
+                      dialog.close();
+                      router.push(`/projects/${joinedProjectId}/dashboard`);
+                    }}
+                  />
+                </Dialog.Body>,
+              );
+            }}
+            className="text-text-primary hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors"
+          >
+            <LogIn size={16} className="text-text-secondary" />
+            <span>프로젝트 참가</span>
           </button>
         </div>
       )}

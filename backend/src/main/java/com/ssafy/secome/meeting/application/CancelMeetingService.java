@@ -16,11 +16,17 @@ public class CancelMeetingService {
 
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
+    private final SessionEndService sessionEndService;
 
     public MeetingCancelResult cancel(Long meetingId, Long memberId) {
         Meeting meeting = findMeeting(meetingId);
         requireHost(meetingId, memberId);
-        return cancelAndSave(meeting);
+        MeetingCancelResult result = cancelAndSave(meeting);
+
+        // 취소가 확정된 뒤에 부른다 — 취소가 거부되면 세션은 그대로 둬야 한다.
+        sessionEndService.endInProgress(meetingId, Instant.now());
+
+        return result;
     }
 
     private Meeting findMeeting(Long meetingId) {

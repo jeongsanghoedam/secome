@@ -1,24 +1,31 @@
 'use client';
 
+import { DisconnectReason } from 'livekit-client';
 import { useParams, useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 
-import { Button } from '@/components/common';
+import { Button, Loader, toast } from '@/components/common';
 import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 import { useMeetingChat } from '@/hooks/useMeetingChat';
 import { useMeetings } from '@/hooks/useMeetings';
+import { ApiError } from '@/lib/api';
 import { useMeetingChatStore } from '@/store/useMeetingChatStore';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
 import { ChatPanel } from './components/ChatPanel';
+import { ChatPopupStack } from './components/ChatPopupStack';
 import { ChatToggleButton } from './components/ChatToggleButton';
 import { MeetingControlBar } from './components/MeetingControlBar';
 import { MeetingHeader } from './components/MeetingHeader';
 import { MeetingStage } from './components/MeetingStage';
+import { RoomAudio } from './components/RoomAudio';
 
 export default function MeetingRoomPage() {
   const router = useRouter();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
+
+  // 회의가 끝나면 회의록 페이지로 — 대화 로그 확인과 AI 회의록 생성이 거기서 이어진다.
+  const minutesPath = `/projects/${projectId}/minutes/${meetingId}`;
 
   const { isMicOn: initialMic, isCamOn: initialCam } = useMeetingSettingsStore();
 
@@ -46,8 +53,14 @@ export default function MeetingRoomPage() {
   } = useLiveKitRoom(meetingId, {
     initialMic,
     initialCam,
-    onDisconnected: () => {
-      // 호스트가 종료하거나 강제 종료 시 Entry 페이지로 이동
+    onDisconnected: (reason) => {
+      // 내가 건 disconnect(퇴장·회의 종료)는 각 핸들러가 목적지를 정한다 — 여기선 서버발 끊김만.
+      if (reason === DisconnectReason.CLIENT_INITIATED) return;
+      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 회의록 페이지로
+      if (reason === DisconnectReason.ROOM_DELETED) {
+        router.replace(minutesPath);
+        return;
+      }
       router.replace(`/projects/${projectId}/meetings/${meetingId}/entry`);
     },
   });
@@ -67,10 +80,15 @@ export default function MeetingRoomPage() {
   const handleEndMeeting = async () => {
     try {
       await endMeeting();
-      router.replace(`/projects/${projectId}/dashboard`);
-    } catch {
-      // 오류 시에도 dashboard로 이동
-      router.replace(`/projects/${projectId}/dashboard`);
+      router.replace(minutesPath);
+    } catch (error) {
+      // 실패해도 나가버리면 호스트가 실패를 모르고, 그대로 아무도 재시도하지 않는다.
+      // 종료는 멱등하므로(이미 선점된 회의는 곧바로 재시도된다) 방에 남겨 다시 누를 수 있게 한다.
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : '회의를 종료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+      );
     }
   };
 
@@ -87,20 +105,34 @@ export default function MeetingRoomPage() {
     );
   }
 
+  // 토큰 발급 + WebSocket 연결이 끝나기 전에는 빈 스테이지 대신 연결 중임을 보여준다
+  if (!connected) {
+    return (
+      <div className="bg-stage-tile absolute inset-0 flex items-center justify-center">
+        <div className="text-stage-on-dark flex flex-col items-center gap-3">
+          <Loader className="text-stage-on-dark" />
+          <span className="text-sm font-medium">회의에 연결하는 중...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-bg-tertiary absolute inset-0 flex overflow-hidden">
       {/* 중앙 섹션 — 헤더 + 회의 컨텐츠. 메시지 패널이 열리면 이 섹션 전체가 밀린다. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <MeetingHeader title={meetingTitle} isHost={isHost} onEndMeeting={handleEndMeeting} />
+        <MeetingHeader
+          meetingId={meetingId}
+          title={meetingTitle}
+          isHost={isHost}
+          room={room}
+          connected={connected}
+          onEndMeeting={handleEndMeeting}
+        />
 
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* 좌측 하단 연결 상태 오버레이 */}
-          <div className="bg-bg-primary shadow-card pointer-events-none absolute bottom-6 left-6 z-20 flex items-center gap-2 rounded-full px-3 py-1.5">
-            <span className={`h-2 w-2 rounded-full ${connected ? 'bg-success' : 'bg-warning'}`} />
-            <span className="text-text-secondary text-xs">
-              {connected ? '연결됨' : '연결 중...'}
-            </span>
-          </div>
+          {/* 원격 참가자 소리. 화면에 보이는 건 자동재생이 막혔을 때의 버튼뿐이다. */}
+          <RoomAudio room={room} />
 
           <MeetingControlBar
             isMicOn={isMicOn}
@@ -114,6 +146,9 @@ export default function MeetingRoomPage() {
           />
 
           <ChatToggleButton />
+
+          {/* 패널이 닫힌 동안 온 메시지를 토글 버튼 위에 쌓아 보여준다 */}
+          <ChatPopupStack projectId={projectId} />
 
           <MeetingStage participants={participants} />
         </div>

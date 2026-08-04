@@ -51,17 +51,20 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 | 경로 | 모델 | `memberId`/`projectId` | 역할 |
 | --- | --- | --- | --- |
-| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, 키워드 검색) |
+| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 문서 링크 인용**) |
 | `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
-| `/ai/meetings/session-summary` | gpt-5 + **벡터 RAG** | 필수 | 세션 종료 시 세션 요약 회의록 (세션 STT + 사전 회의록 + RAG 문서) |
-| `/ai/meetings/final-summary` | gpt-5 | 필수 | 최종 회의록 생성 (회의 전체 STT + **프로젝트 문서 전량**) |
-| `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요 기반 맞춤형 문서 템플릿 추천 |
+| `/ai/meetings/final-summary` | gpt-5 | **불필요** | 최종 회의록 생성 (`utterances` **하나만** 받는다. DB 미접근) |
+| `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요·인터뷰 문답 기반 맞춤형 문서 템플릿 추천 |
+| `/ai/documents/question-recommend` | gpt-4.1-nano | 불필요 | 기존 인터뷰 문답을 보고 새 인터뷰 질문 최대 5개 추천 |
 | `/ai/documents/generate` | gpt-5 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
-| `/ai/documents/revision-suggest` | gpt-5 | 필수 | 회의 결정을 반영해 기존 문서에서 고칠 줄을 찾는다 |
+| `/ai/documents/revision-document` | gpt-4.1-nano | 불필요 | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 (revision-suggest 앞단) |
+| `/ai/documents/revision-suggest` | gpt-5 | 불필요 | 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 |
 
 `memberId` 가 필요한 엔드포인트는 내부에서 `project_member` 로 프로젝트 멤버십을 검증합니다. AI 서버에는 인증 필터가 없으므로 **백엔드가 인증 정보에서 채운 값만** 넣어야 합니다.
 
-벡터 RAG를 쓰는 것은 `session-summary` 하나입니다. `final-summary` 와 `revision-suggest` 는 유사도 검색 없이 `documents` 를 직접 조회합니다. `pgvector` 가 없으면 벡터 검색은 키워드(ILIKE) 검색으로 폴백합니다.
+**DB 를 보는 것은 `chat/completions` 하나뿐입니다.** 나머지 여섯은 요청 본문만으로 완결되고 멤버십 검증도 없으니, 백엔드가 자기 엔드포인트에서 인증을 끝내고 불러야 합니다.
+
+**벡터 RAG(`rag/retrieval.py`)를 쓰는 것도 챗봇 하나입니다.** `search_documents_semantic` 도구로 붙어 있습니다.
 
 **요청·응답 필드 전체 명세는 [`docs/API.md`](docs/API.md)** 에 있습니다. 이 문서는 실행·배포 가이드입니다.
 
@@ -84,9 +87,10 @@ ai/
   │   └ client.py               # gpt-5·whisper 호출 + JSON 파싱, 헤더/URL/타임아웃
   │
   ├ rag/                        # 검색·DB 조회 공용
+  │   ├ chunking.py             # 문서를 절 단위 조각으로 자른다 (헤딩 기준)
   │   ├ embedding.py            # GMS 임베딩 호출 + pgvector 직렬화
-  │   ├ retrieval.py            # 임베딩 동기화 + 의미 검색(+키워드 폴백) — session-summary 만 사용
-  │   └ queries.py              # DB 조회/인가 + 임베딩 SQL — chat·meetings·documents 전부 사용
+  │   ├ retrieval.py            # 조각 동기화 + 의미 검색(+키워드 폴백) — 챗봇이 쓴다
+  │   └ queries.py              # DB 조회/인가 + 조각 SQL
   │
   ├ chat/                       # /ai/chat/completions
   │   ├ router.py  schemas.py
@@ -94,27 +98,34 @@ ai/
   │   ├ tools.py                # Function Calling 도구 정의·실행
   │   └ prompts/system.py
   │
-  ├ meetings/                   # /ai/meetings/{session-transcribe,session-summary,final-summary}
+  ├ meetings/                   # /ai/meetings/{session-transcribe,final-summary}
   │   ├ router.py  schemas.py  service.py
   │   ├ transcribe.py           # 세션 녹음 STT (오디오 URL → 발화 배열). 프롬프트가 없어 service 와 분리
-  │   └ prompts/                # base.py  session_summary.py  final_summary.py
+  │   └ prompts/                # base.py  final_summary.py
   │
-  └ documents/                  # /ai/documents/{template-recommend,generate,revision-suggest}
+  └ documents/                  # /ai/documents/{template-recommend,generate,revision-document,revision-suggest}
       ├ router.py  schemas.py  service.py
       ├ catalog.py              # 서류 카탈로그 14종 + 목차 15종 + 제목 정규화
-      └ prompts/                # base.py  template_recommend.py  document_generate.py  revision_suggest.py
+      └ prompts/                # base.py  template_recommend.py  document_generate.py
+                                #   revision_document.py  revision_suggest.py
 ```
 
 기능 폴더 안은 `router.py`(HTTP) / `schemas.py`(DTO) / `service.py`(흐름) / `prompts/`(프롬프트 문구)로 나눕니다. 새 엔드포인트는 맞는 기능 폴더에 넣고, 없으면 새 폴더를 만듭니다.
 
 ## 4. RAG(pgvector) 동작 방식
 
-*   AI 서버가 소유하는 `document_embeddings` 테이블에 문서 임베딩을 저장한다. (백엔드의 `documents` 테이블은 건드리지 않음)
-*   검색 시 프로젝트 문서 중 새로 추가/변경된 것만 자동으로 임베딩을 갱신(sync)한 뒤 의미 검색을 수행한다.
+챗봇의 `search_documents_semantic` 도구가 이 경로를 탄다.
+
+*   AI 서버가 소유하는 `document_chunks` 테이블에 **문서 조각**을 저장한다. (백엔드의 `documents` 는 건드리지 않음)
+*   문서 1건 = 조각 N건이다. 마크다운 헤딩 기준으로 자르고, 40자 미만 절은 다음 절에 붙이고, 1,500자를 넘으면 문단 단위로 더 나눈다 (`rag/chunking.py`).
+*   검색 시 새로 추가/변경된 문서만 자동으로 다시 자르고 임베딩한다(lazy sync). 안 바뀐 문서는 GMS 호출 0건.
+*   관련도 컷라인(`RAG_MAX_DISTANCE` / `RAG_RELATIVE_WINDOW`)은 구조만 들어가 있고 기본값이 무필터다. 실데이터가 쌓이면 `dev/rag_distances.py` 로 거리 분포를 보고 좁힌다.
 *   `pgvector` 확장이 없거나 권한이 부족하면 키워드(ILIKE) 검색으로 자동 폴백한다.
 *   임베딩은 GMS API(`text-embedding-3-small`, **1536차원**)로 생성한다. 로컬에 받아둘 모델은 없다.
     *   `GMS_KEY` 가 없거나 틀리면 임베딩 호출이 502 로 실패하는데, `retrieve_context` 가 이를 잡아 **키워드 검색으로 조용히 폴백**한다. 응답은 200 이므로 로그를 봐야 알 수 있다.
-    *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_embeddings` 를 재생성해야 한다.
+    *   모델을 바꿔 차원이 달라지면 `EMBEDDING_DIM` 과 함께 `document_chunks` 를 재생성해야 한다.
+*   DB 에 접근하는 모든 경로는 `is_project_member` 로 요청자의 프로젝트 멤버십을 먼저 검증한다.
+*   답변에는 근거가 `[문서 제목](projects/{projectId}/documents/{documentId})` 마크다운 링크로 박혀 나온다. 모델은 `[1]` 같은 번호만 쓰고, 링크 치환은 `chat/service.py` 의 `link_citations()` 가 한다 — **LLM 에게 UUID 를 뱉게 하지 않는다.** 틀린다.
 
 ## 5. 간단한 테스트 방법
 
@@ -129,20 +140,18 @@ curl http://127.0.0.1:7777/health
 2. 원하는 엔드포인트 펼치기 → **Try it out** → 예시 JSON 수정 → **Execute**
 3. 아래 Response 확인
 
-### 5.3. 실시간 챗봇 (RAG) — curl 예시
+### 5.3. 실시간 챗봇 (의미 검색) — curl 예시
 ```bash
 curl -X POST http://127.0.0.1:7777/ai/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "userPrompt": "우리 로그인 정책이 어떻게 돼 있어?",
     "memberId": 1,
-    "projectId": 1,
-    "context": "",
-    "outputFormat": "chat"
+    "projectId": 1
   }'
 # → {"summary": "..."}
 ```
-> `memberId`/`projectId` 는 실제 DB 에 존재하고 멤버십이 있어야 RAG 문서 조회가 됩니다.
+> `memberId`/`projectId` 는 실제 DB 에 존재하고 멤버십이 있어야 문서 조회가 됩니다.
 > (없으면 권한 없음으로 안내됩니다.)
 
 ### 5.4. 회의 요약 (gpt-5) — curl 예시
@@ -151,20 +160,17 @@ curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
   -H "Content-Type: application/json" \
   --max-time 200 \
   -d '{
-    "memberId": 1,
-    "projectId": 1,
-    "meetingTitle": "API 규격 확정 회의",
-    "purpose": "로그인 방식 확정",
-    "decisionGoal": "소셜 로그인 단일화",
-    "transcripts": [
-      {"speaker": "김철수", "content": "구글 로그인으로 단일화하죠.", "spokenAt": "10:05"},
-      {"speaker": "이영희", "content": "네 동의합니다.", "spokenAt": "10:06"}
+    "utterances": [
+      {"startSeconds": 0.0, "endSeconds": 4.24, "text": "오늘은 로그인 방식을 정하겠습니다."},
+      {"startSeconds": 4.24, "endSeconds": 6.8, "text": "구글 로그인으로 단일화하죠."}
     ]
   }'
-# → {"finalSummary": "# 최종 회의록 ..."}
+# → {"finalSummary": "# 로그인 방식 확정 회의록 ..."}
 ```
-> `memberId`/`projectId` 는 **필수**입니다. 빠지면 `422`, 멤버가 아니면 `403` 입니다.
-> 참고 문서는 넣지 않습니다 — AI 서버가 `projectId` 로 `documents` 를 전량 읽습니다.
+> **필드는 `utterances` 하나뿐이고, 필수이며 최소 1건이어야 합니다.** 누락(`{}`)과 빈 배열(`[]`) 모두 `422` 입니다.
+> `memberId`/`projectId`/`meetingTitle` 은 받지 않습니다 —
+> DB 를 보지 않으므로 멤버십 검증이 없고, 회의 제목은 모델이 대화에서 파악해 직접 씁니다.
+> 원소는 **`Utterance`**(`startSeconds`/`endSeconds`/`text`)이고 필드 이름까지 같아서, `session-transcribe` 응답을 **그대로** 넣으면 됩니다.
 > `gpt-5` 는 20초~2분이 걸리므로 `--max-time` 을 넉넉히 주세요.
 
 각 엔드포인트의 요청/응답 필드는 **[`docs/API.md`](docs/API.md)** 에 전부 정리돼 있습니다. 코드로 확인하려면 해당 기능 폴더의 `schemas.py` 또는 Swagger `/docs` 를 보세요.

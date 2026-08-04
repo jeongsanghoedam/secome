@@ -119,7 +119,7 @@ export function CreateMeetingDialog({
                       <div className="bg-bg-tertiary h-6 w-6 rounded-full" />
                     )}
                     <span className="flex items-center gap-1 text-sm text-text-primary">
-                      {member.name}
+                      {member.name || member.email || '이름 없음'}
                       {member.role === 'LEADER' && (
                         <span title="프로젝트 리더" className="text-warning ml-1">
                           👑

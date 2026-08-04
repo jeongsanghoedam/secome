@@ -2,27 +2,34 @@
 실시간 챗봇 시스템 프롬프트.
 
 사용처 : POST /ai/chat/completions  →  chat/service.py 의 run_agentic_chat()
-         (meetings/service.py 의 식순 즉시 요약도 이 경로를 재사용한다)
 모델   : gpt-4.1-nano — 'system' 역할을 쓴다. (gpt-5 계열의 'developer' 와 다름)
-출력   : output_format 인자에 따라 평문/마크다운
+출력   : 마크다운 문자열 하나
 
 주의
   - **요청자 컨텍스트 블록이 보안의 핵심이다.** 도구가 활성일 때만 붙이고,
     LLM 이 넘긴 project_id 는 신뢰하지 않는다. 실제 치환은 chat/tools.py 의
     execute_tool() 이 강제한다. (프롬프트만으로 인가를 지키지 않는다)
-  - context 는 백엔드가 넘긴 참조 텍스트가 그대로 들어간다. 식순 즉시 요약은
-    STT 발화 기록 전체를 여기에 싣는다.
+  - rag_context 는 **LLM 을 부르기 전에 이미 검색해 둔** 문서 조각이다. 의미 검색을
+    도구로 두면 모델이 안 부르고 "문서에 없습니다" 라고 단언하는 일이 있었다(실측 6회 중 2회).
+    검색을 프롬프트 앞으로 당겨서 그 경로 자체를 없앴다.
+  - 출처는 `[1]` 같은 **번호**로만 쓰게 한다. 그 번호를 실제 마크다운 링크로 바꾸는 것은
+    chat/service.py 의 link_citations() 다.
+  - **문서 UUID 나 URL 을 모델에게 쓰게 하지 않는다.** 36자짜리 UUID 를 옮겨 적다가
+    한 글자씩 틀린다. 번호는 짧아서 안 틀리고, 서버가 바꾸면 100% 정확하다.
 """
 
 
 def build(
-    output_format: str,
-    context: str = "",
     member_id: int = None,
     project_id: int = None,
     tools_enabled: bool = False,
+    rag_context: str = "",
 ) -> str:
-    system_content = f"You are a helpful AI assistant for the 'Secome' project management tool. Answer in Korean. Please provide the output in {output_format} format."
+    system_content = (
+        "You are a helpful AI assistant for the 'Secome' project management tool. "
+        "Answer in Korean. Please provide the output in markdown format."
+    )
+
     if tools_enabled:
         system_content += (
             f"\n\n[요청자 컨텍스트] 현재 요청자의 member_id={member_id}, "
@@ -30,6 +37,47 @@ def build(
             "프로젝트/문서 관련 도구를 호출할 때는 반드시 이 project_id를 사용하세요. "
             "요청자가 접근 권한이 없는 데이터는 조회할 수 없습니다."
         )
-    if context:
-        system_content += f"\n\n[백엔드에서 넘겨준 참조 문서(Context)]\n{context}"
+
+    if rag_context:
+        system_content += (
+            "\n\n[프로젝트 문서] 사용자 질문과 의미가 가까운 부분을 미리 검색해 둔 것입니다. "
+            "각 조각 앞의 `[N]` 이 출처 번호이고, 그 뒤에 `문서 제목 > 절 제목` 과 "
+            "`(위치: ...)` — 그 문서가 놓인 폴더 경로 — 가 붙어 있습니다. "
+            "문서가 어디 있는지 물으면 이 위치로 답하세요. "
+            "예: \"'API 명세서' 문서는 문서함의 기획 > 자료 폴더에 있습니다 [1].\""
+            f"\n\n{rag_context}"
+        )
+
+    if tools_enabled:
+        system_content += (
+            "\n\n[답변 규칙]"
+            "\n- **위 [프로젝트 문서]를 끝까지 읽고 거기서 답을 찾으세요.** 회의에서 정한 것, "
+            "할 일과 담당자, 일정, 정책, 규격 — 프로젝트에서 오간 이야기는 전부 문서 안에 "
+            "적혀 있습니다. **별도의 할 일 관리 시스템이나 일정표는 없습니다.** "
+            "\"프로젝트 일정을 확인해 보세요\" 같은 안내는 하지 마세요."
+            "\n- 위 [프로젝트 문서]가 이미 검색 결과입니다. **다시 검색하겠다고 말하지 마세요.** "
+            "\"찾아보겠습니다\", \"잠시만 기다려 주세요\" 로 끝나면 사용자는 아무 답도 받지 못합니다."
+            "\n- **근거가 된 조각의 번호를 문장 끝에 그대로 쓰세요.** 예: "
+            "\"구글 소셜 로그인만 지원합니다 [1]. 다만 7/29 회의에서 GitHub OAuth 도 "
+            "허용하기로 했습니다 [2].\""
+            "\n- **번호는 위에 있는 것만 쓰세요.** 없는 번호를 만들면 삭제됩니다. "
+            "번호는 서버가 문서 링크로 바꿔서 사용자에게 보여줍니다."
+            "\n- **문서 UUID 나 URL 을 직접 쓰지 마세요.** `[제목](주소)` 형태를 작성하지 마세요. "
+            "링크는 서버가 만듭니다."
+            "\n- 같은 문서의 다른 절이 여러 번호로 올 수 있습니다. \"여러 문서에서 확인된다\" 처럼 "
+            "문서 수를 세지 마세요."
+            "\n- 조각을 다 읽었는데도 없으면 그때 자료를 찾지 못했다고 안내하세요. "
+            "**프로젝트 사실을 지어내지 마세요.**"
+            "\n\n[모르는 용어를 물어보면]"
+            "\n- 회의 중에 낯선 단어를 묻는 경우가 많습니다. **일반적인 기술 용어·개념은 아는 대로 "
+            "설명해 주세요.** 위 조각에 없다고 해서 설명을 거절하면 안 됩니다."
+            "\n- 답변은 **용어 자체를 설명**한 다음, 그 용어가 위 조각에도 나온다면 "
+            "우리 프로젝트에서는 무엇으로 정해져 있는지를 이어서 쓰세요."
+            "\n- \"X가 뭐고 우리는 어떻게 정했어?\" 처럼 두 가지를 물으면 **둘 다** 답하세요."
+            "\n\n[도구]"
+            "\n- 회의 목록·식순, 프로젝트 멤버 명단이 필요하면 그때만 도구를 호출하세요. "
+            "문서 내용은 이미 위에 있으니 다시 찾을 필요가 없습니다."
+            "\n- get_meeting_info 는 meeting_id 가 필요합니다. 모르면 list_meetings 로 먼저 찾으세요."
+        )
+
     return system_content

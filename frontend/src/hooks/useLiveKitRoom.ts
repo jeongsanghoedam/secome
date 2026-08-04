@@ -1,4 +1,10 @@
-import { Room, RoomEvent, LocalParticipant, RemoteParticipant } from 'livekit-client';
+import {
+  DisconnectReason,
+  LocalParticipant,
+  RemoteParticipant,
+  Room,
+  RoomEvent,
+} from 'livekit-client';
 import { useEffect, useRef, useState, useCallback } from 'react';
 
 import { MeetingRole } from '@/hooks/useMeetings';
@@ -14,7 +20,8 @@ export interface JoinInfo {
 interface UseLiveKitRoomOptions {
   initialMic?: boolean;
   initialCam?: boolean;
-  onDisconnected?: () => void;
+  /** reason 으로 끊긴 사유를 준다 — ROOM_DELETED(호스트가 회의 종료)와 자진 퇴장을 구분할 수 있다 */
+  onDisconnected?: (reason?: DisconnectReason) => void;
 }
 
 export function useLiveKitRoom(
@@ -61,9 +68,9 @@ export function useLiveKitRoom(
             setConnected(true);
             updateParticipants();
           })
-          .on(RoomEvent.Disconnected, () => {
+          .on(RoomEvent.Disconnected, (reason) => {
             setConnected(false);
-            if (!cancelled) onDisconnected?.();
+            if (!cancelled) onDisconnected?.(reason);
           });
 
         try {

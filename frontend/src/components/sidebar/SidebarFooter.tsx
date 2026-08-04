@@ -1,19 +1,66 @@
 'use client';
 
-import { Settings } from 'lucide-react';
+import { RefreshCw, Settings, User } from 'lucide-react';
+import { useState } from 'react';
 
-import { useCurrentMember } from '@/hooks/useMember';
+import { toast } from '@/components/common/Toast';
+import { useCurrentMember, type Member } from '@/hooks/useMember';
+import { API_BASE_PATH, api } from '@/lib/api';
+import {
+  REISSUE_PATH,
+  accessTokenCookieValue,
+  accessTokenRemainingSeconds,
+  readAccessTokenCookie,
+} from '@/lib/auth';
 
 export default function SidebarFooter() {
   const { data: member, isLoading } = useCurrentMember();
+  const [isReissuing, setIsReissuing] = useState(false);
+
+  /**
+   * [테스트용] AT 만료 → RT 재발급 → 원요청 재시도 경로를 손으로 태운다.
+   *
+   * 리이슈 엔드포인트를 직접 부르지 않는다. 그러면 정작 검증하고 싶은
+   * api.ts 의 401 인터셉터를 건너뛰기 때문이다. 대신 AT 를 일부러 무효화해
+   * 실제 401 을 유발하고, 인터셉터가 복구하는지를 본다.
+   */
+  const handleReissueTest = async () => {
+    if (!member || isReissuing) return;
+
+    setIsReissuing(true);
+    try {
+      const before = accessTokenRemainingSeconds(readAccessTokenCookie());
+
+      // RT 가 살아있는지 먼저 확인한다. AT 를 망가뜨린 뒤 리이슈가 실패하면
+      // api.ts 가 곧바로 재로그인으로 보내버리므로, 여기서 끊어야 안전하다.
+      const probe = await fetch(`${API_BASE_PATH}${REISSUE_PATH}`, { method: 'POST' });
+      if (!probe.ok) {
+        toast.error(`리이슈 거부 (${probe.status}) — RT 쿠키가 없거나 만료됐습니다`);
+        return;
+      }
+
+      // 백엔드가 확실히 401 을 주도록 AT 를 무효 토큰으로 덮는다.
+      document.cookie = accessTokenCookieValue('invalid.for.test', 60);
+      await api.get<Member>(`/api/members/${member.memberId}`);
+
+      const after = accessTokenRemainingSeconds(readAccessTokenCookie());
+      toast.success(`401 → 재발급 → 재시도 성공 (AT 잔여 ${before ?? '?'}s → ${after ?? '?'}s)`);
+    } catch (error) {
+      toast.error(
+        `재발급 경로 실패: ${error instanceof Error ? error.message : '알 수 없는 오류'}`,
+      );
+    } finally {
+      setIsReissuing(false);
+    }
+  };
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 border-t border-border px-3 py-2 opacity-50">
-        <div className="h-8 w-8 rounded-full bg-gray-300 animate-pulse" />
+      <div className="border-border flex items-center gap-2 border-t px-3 py-2 opacity-50">
+        <div className="bg-bg-active h-8 w-8 animate-pulse rounded-full" />
         <div className="flex grow flex-col gap-1">
-          <div className="h-3 w-16 bg-gray-300 rounded animate-pulse" />
-          <div className="h-2 w-24 bg-gray-300 rounded animate-pulse" />
+          <div className="bg-bg-active h-3 w-16 animate-pulse rounded" />
+          <div className="bg-bg-active h-2 w-24 animate-pulse rounded" />
         </div>
       </div>
     );
@@ -23,31 +70,46 @@ export default function SidebarFooter() {
     return null;
   }
 
+  const displayName = member.name || member.email || '이름 없음';
+
   return (
-    <div className="flex items-center gap-2 border-t border-border px-3 py-2">
+    <div className="border-border flex items-center gap-2 border-t px-3 py-2">
       <div className="relative shrink-0">
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-900 text-white text-sm font-bold overflow-hidden">
+        {/* 아바타 폴백은 앱 공통 패턴(AddMemberDialog 등)과 같은 톤 — 사다리 04 + 잉크 아이콘 */}
+        <div className="bg-bg-active text-text-primary flex h-8 w-8 items-center justify-center overflow-hidden rounded-full text-sm font-bold">
           {member.profileImageUrl ? (
-            <img src={member.profileImageUrl} alt={member.nickname || member.name} className="h-full w-full object-cover" />
+            <img
+              src={member.profileImageUrl}
+              alt={displayName}
+              className="h-full w-full object-cover"
+            />
           ) : (
-            (member.nickname || member.name).charAt(0).toUpperCase()
+            <User size={16} />
           )}
         </div>
         {/* Status Dot */}
-        <div className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-bg-secondary bg-success" />
+        <div className="border-bg-secondary bg-success absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2" />
       </div>
 
       <div className="flex grow flex-col items-start overflow-hidden">
-        <span className="truncate w-full text-[12px] font-semibold text-text-primary">
-          {member.nickname || member.name}
+        <span className="text-text-primary w-full truncate text-sm font-semibold">
+          {displayName}
         </span>
-        <span className="truncate w-full text-[10px] font-medium text-text-secondary">
+        <span className="text-text-secondary w-full truncate text-xs font-medium">
           {member.email}
         </span>
       </div>
 
-      <button className="shrink-0 rounded-md p-1.5 text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors">
-        <Settings size={18} />
+      {/* [테스트용] 원래 설정 버튼에 토큰 재발급 검증을 임시로 얹어 뒀다. */}
+      <button
+        type="button"
+        onClick={handleReissueTest}
+        disabled={isReissuing}
+        title="[테스트] AT 무효화 → RT 재발급 → 원요청 재시도"
+        aria-label="토큰 재발급 테스트"
+        className="text-text-secondary hover:bg-bg-hover hover:text-text-primary shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
+      >
+        {isReissuing ? <RefreshCw size={18} className="animate-spin" /> : <Settings size={18} />}
       </button>
     </div>
   );

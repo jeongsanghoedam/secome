@@ -54,9 +54,13 @@
 - `application` 은 `io.livekit` 을 컴파일 의존하지 않는다. LiveKit 을 교체하거나 녹음 방식을
   바꿔도 `infrastructure` 한 곳만 바뀐다.
 - 외부 연결 하나마다 파일이 하나 늘고, "정의 → 구현" 점프가 생긴다. 받아들이는 비용이다.
-- **포트는 실패를 예외가 아닌 결과값으로 알린다.** `RoomRecorder` 는 `Optional` 을 돌려주고,
-  계속할지 말지는 유스케이스가 정한다. 녹음은 회의의 부수 기능이라 실패해도 회의가 계속돼야
-  하는데, 그 정책을 `infrastructure` 가 대신 정하면 유스케이스가 선택권을 잃는다.
+- **포트의 실패 표현은 그 실패가 유스케이스의 실패인지로 정한다.** 실패해도 유스케이스가
+  성공으로 끝나야 하면 **결과값**으로 알린다 — `RoomRecorder` 는 `Optional` 을 돌려주고,
+  녹음이 안 걸려도 회의는 시작된다. 녹음은 회의의 부수 기능이라 계속할지 말지를 유스케이스가
+  정해야 하는데, 그 정책을 `infrastructure` 가 대신 정하면 선택권을 잃는다.
+  반대로 그 실패가 곧 유스케이스의 실패면 **예외**로 알린다(`SpeechTranscriber`). 이때 예외
+  타입은 부르는 쪽이 **다음에 무엇을 할지 정할 수 있는 단위**로 가른다 — 재시도할지, 포기할지,
+  사용자에게 무엇을 안내할지. HTTP 상태를 다시 들여다보게 만들지 않는 것이 목적이다.
 - **`WebPushSender` 는 이 결정을 따르지 않은 채 남는다.** `notification` 의 application ↔
   infrastructure 순환도 그대로다. 이 브랜치 범위 밖이라 손대지 않았고, 별도 작업으로 정리해야
   한다. 그때까지 코드베이스에 두 방식이 공존한다.
@@ -66,3 +70,5 @@
 - [0001. 도메인 우선 패키지 구조](0001-domain-first-package-structure.md)
 - [0006. 알림 도메인 의존 방식](0006-notification-domain-dependency.md) — `WebPushSender` 가 이
   결정을 따르지 않은 채 남아 있는 자리
+- [0014. 챗봇 연동은 얇게 둔다](0014-thin-project-assistant-integration.md) — 실패 표현이
+  "예외" 쪽으로 갈리는 세 번째 사례(`ProjectAssistant`)

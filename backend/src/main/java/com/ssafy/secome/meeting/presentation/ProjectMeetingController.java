@@ -25,4 +25,13 @@ public class ProjectMeetingController {
     ) {
         return ResponseEntity.ok(meetingService.list(projectId, requesterId));
     }
+
+    /** 회의록 아카이브용 — 위 목록이 종료 회의를 걸러내므로 별도 경로로 내려준다. */
+    @GetMapping("/ended")
+    public ResponseEntity<List<MeetingSummary>> listEnded(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        return ResponseEntity.ok(meetingService.listEnded(projectId, requesterId));
+    }
 }

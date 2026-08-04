@@ -2,10 +2,13 @@ package com.ssafy.secome.project.presentation;
 
 import com.ssafy.secome.member.application.MemberQueryService;
 import com.ssafy.secome.member.application.MemberResult;
+import com.ssafy.secome.project.application.ChangeProjectImageCommand;
 import com.ssafy.secome.project.application.MyProjectResult;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.ProjectImageService;
+import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberQueryService;
 import com.ssafy.secome.project.application.ProjectMemberService;
 import com.ssafy.secome.project.application.ProjectMemberSummary;
@@ -16,9 +19,16 @@ import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectMember;
 import com.ssafy.secome.project.domain.ProjectRole;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,7 +38,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/projects")
@@ -41,6 +53,8 @@ public class ProjectController {
     private final ProjectMemberQueryService projectMemberQueryService;
     private final ProjectDeletionService projectDeletionService;
     private final ProjectUpdateService projectUpdateService;
+    private final ProjectInviteCodeService projectInviteCodeService;
+    private final ProjectImageService projectImageService;
     private final MemberQueryService memberQueryService;
 
     @PostMapping
@@ -79,16 +93,44 @@ public class ProjectController {
         return ResponseEntity.ok(ProjectResponse.from(project, ProjectRole.LEADER));
     }
 
-    // 프로젝트원 추가 (리더만 가능, 최대 10명)
+    // 대표 이미지 등록·교체 (프로젝트 멤버 누구나). 이미 있으면 새 파일로 바꾸고 옛 파일을 지운다.
+    @PatchMapping(value = "/{projectId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ProjectImageResponse> changeProjectImage(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId,
+            @RequestPart("image") MultipartFile image
+    ) {
+        URI imageUrl = projectImageService.changeImage(
+                new ChangeProjectImageCommand(projectId, requesterId, readBytes(image)));
+        return ResponseEntity.ok(ProjectImageResponse.from(imageUrl));
+    }
+
+    // 형식·크기 검증은 도메인이 바이트를 보고 한다. 여기서는 HTTP 를 벗기는 일만 하므로
+    // 파일이 비었는지도 보지 않는다 — ProjectImage.of 가 거부한다.
+    //
+    // 요청 본문을 읽다 끊기는 것은 우리가 예상한 실패가 아니라 그대로 500 으로 올린다.
+    private byte[] readBytes(MultipartFile image) {
+        try {
+            return image.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("업로드된 파일을 읽지 못했습니다.", e);
+        }
+    }
+
+    // 프로젝트원 추가 (리더만 가능, 최대 10명). 여러 명을 한 번에 추가하며 하나라도 실패하면 전체가 거부된다
     @PostMapping("/{projectId}/members")
-    public ResponseEntity<ProjectMemberResponse> addMember(
+    public ResponseEntity<List<ProjectMemberResponse>> addMembers(
             @AuthenticationPrincipal Long requesterId,
             @PathVariable Long projectId,
             @Valid @RequestBody AddProjectMemberRequest request
     ) {
-        ProjectMember member = projectMemberService.addMember(request.toCommand(projectId, requesterId));
-        MemberResult profile = memberQueryService.getMember(member.getMemberId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(member, profile));
+        List<ProjectMember> added = projectMemberService.addMembers(request.toCommand(projectId, requesterId));
+        Map<Long, MemberResult> profiles = memberQueryService
+                .getMembers(added.stream().map(ProjectMember::getMemberId).toList()).stream()
+                .collect(Collectors.toMap(MemberResult::memberId, Function.identity()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(added.stream()
+                .map(member -> ProjectMemberResponse.from(member, profiles.get(member.getMemberId())))
+                .toList());
     }
 
     // 프로젝트 멤버 목록 조회 (역할·프로필 포함). 요청자도 이 프로젝트의 멤버여야 한다
@@ -110,6 +152,37 @@ public class ProjectController {
     ) {
         projectMemberService.removeMember(new RemoveProjectMemberCommand(projectId, requesterId, memberId));
         return ResponseEntity.noContent().build();
+    }
+
+    // 현재 초대 코드 조회 (프로젝트 멤버면 누구나). 미발급이면 inviteCode: null (404 아님)
+    @GetMapping("/{projectId}/invite-code")
+    public ResponseEntity<InviteCodeResponse> getInviteCode(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        String inviteCode = projectInviteCodeService.getInviteCode(projectId, requesterId);
+        return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
+    }
+
+    // 초대 코드 재발급 (리더만 가능). 호출마다 새 코드로 교체, 기존 코드는 즉시 무효화
+    @PostMapping("/{projectId}/invite-code")
+    public ResponseEntity<InviteCodeResponse> issueInviteCode(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long projectId
+    ) {
+        String inviteCode = projectInviteCodeService.issueInviteCode(projectId, requesterId);
+        return ResponseEntity.ok(new InviteCodeResponse(inviteCode));
+    }
+
+    // 초대 코드로 합류 (인증 회원 누구나). 정적 경로라 /{projectId} 패턴보다 먼저 매칭된다
+    @PostMapping("/join")
+    public ResponseEntity<ProjectMemberResponse> joinProject(
+            @AuthenticationPrincipal Long requesterId,
+            @Valid @RequestBody JoinProjectRequest request
+    ) {
+        ProjectMember joined = projectInviteCodeService.joinByInviteCode(request.toCommand(requesterId));
+        MemberResult profile = memberQueryService.getMember(joined.getMemberId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(ProjectMemberResponse.from(joined, profile));
     }
 
     // 프로젝트 삭제 (리더만 가능). project_member까지만 지움, meeting/document는 범위 밖
