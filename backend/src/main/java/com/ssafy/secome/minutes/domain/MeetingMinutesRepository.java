@@ -21,4 +21,15 @@ public interface MeetingMinutesRepository extends JpaRepository<MeetingMinutes, 
     @Query(value = "UPDATE meeting_minutes SET deleted_at = NULL "
             + "WHERE meeting_id = :meetingId AND deleted_at IS NOT NULL", nativeQuery = true)
     int restoreByMeetingId(@Param("meetingId") Long meetingId);
+
+    /**
+     * 회의록의 세 가지 상태를 한 번에 판별한다 — 없음(empty) / 살아 있음(false) / 지워짐(true).
+     *
+     * <p>생성 전 검사용. {@code findByMeetingId} 는 필터 때문에 지워진 회의록을 못 봐서,
+     * 그대로 쓰면 검사를 통과한 뒤 AI 호출(최대 3분)까지 마치고 나서야 유니크 제약에 걸린다.
+     * 지워진 행까지 보는 네이티브로 AI 호출 전에 끊는다.
+     */
+    @Query(value = "SELECT deleted_at IS NOT NULL FROM meeting_minutes "
+            + "WHERE meeting_id = :meetingId", nativeQuery = true)
+    Optional<Boolean> findDeletedFlagByMeetingId(@Param("meetingId") Long meetingId);
 }

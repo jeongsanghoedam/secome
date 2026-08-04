@@ -63,4 +63,15 @@ class MinutesSoftDeleteTest {
         assertThat(meetingMinutesRepository.restoreByMeetingId(10L)).isZero();
         assertThat(meetingMinutesRepository.restoreByMeetingId(999L)).isZero();
     }
+
+    @Test
+    @DisplayName("상태 판별이 세 갈래를 맞게 돌려준다 — 없음 / 살아 있음 / 지워짐")
+    void 상태_판별_세_갈래() {
+        meetingMinutesRepository.saveAndFlush(MeetingMinutes.create(10L, "살아 있음", "본문", 1L));
+        savedDeleted(20L);
+
+        assertThat(meetingMinutesRepository.findDeletedFlagByMeetingId(999L)).isEmpty();
+        assertThat(meetingMinutesRepository.findDeletedFlagByMeetingId(10L)).hasValue(false);
+        assertThat(meetingMinutesRepository.findDeletedFlagByMeetingId(20L)).hasValue(true);
+    }
 }
