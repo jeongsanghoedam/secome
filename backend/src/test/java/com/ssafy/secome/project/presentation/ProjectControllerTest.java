@@ -30,7 +30,9 @@ import com.ssafy.secome.project.application.NotProjectLeaderException;
 import com.ssafy.secome.project.application.ProjectCreationService;
 import com.ssafy.secome.project.application.ProjectDeletionService;
 import com.ssafy.secome.project.application.ProjectDetailResult;
+import com.ssafy.secome.project.application.InterviewAnswerLimitExceededException;
 import com.ssafy.secome.project.application.ProjectImageService;
+import com.ssafy.secome.project.application.ProjectInterviewAppendService;
 import com.ssafy.secome.project.application.ProjectInviteCodeService;
 import com.ssafy.secome.project.application.ProjectMemberLimitExceededException;
 import com.ssafy.secome.project.application.ProjectMemberNotFoundException;
@@ -87,6 +89,9 @@ class ProjectControllerTest {
 
     @MockitoBean
     private ProjectInviteCodeService projectInviteCodeService;
+
+    @MockitoBean
+    private ProjectInterviewAppendService projectInterviewAppendService;
 
     @MockitoBean
     private ProjectImageService projectImageService;
@@ -684,6 +689,108 @@ class ProjectControllerTest {
         doThrow(new ProjectNotFoundException(999L)).when(projectDeletionService).deleteProject(any(), any());
 
         mockMvc.perform(delete("/projects/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    private static final String APPEND_URL = "/projects/1/interview-answers";
+
+    private org.springframework.test.web.servlet.ResultActions 문답_추가(String body) throws Exception {
+        return mockMvc.perform(post(APPEND_URL).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 201 과 누적 개수를 반환한다")
+    void 문답_추가_201() throws Exception {
+        when(projectInterviewAppendService.appendAnswers(eq(1L), any(), any())).thenReturn(12);
+
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"타깃 사용자는?","answerText":"사내 협업 팀"}]}
+                """)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalCount").value(12));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 answerText 가 null 이어도 201 - 건너뜀 표시라 검증 실패가 아니다")
+    void 문답_추가_건너뜀_201() throws Exception {
+        when(projectInterviewAppendService.appendAnswers(any(), any(), any())).thenReturn(11);
+
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"타깃 사용자는?","answerText":null}]}
+                """)
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("문답 추가는 원소가 null 이면 400 - 500 이 아니다")
+    void 문답_추가_null_원소_400() throws Exception {
+        // 컨테이너 원소 cascade 가 없으면 [null] 이 통과해 변환에서 NPE(500)가 된다
+        문답_추가("""
+                {"interviewAnswers":[null]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+
+        verify(projectInterviewAppendService, org.mockito.Mockito.never())
+                .appendAnswers(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("문답 추가는 questionText 가 비면 400")
+    void 문답_추가_질문_공백_400() throws Exception {
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"  ","answerText":"답"}]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 빈 배열이면 400")
+    void 문답_추가_빈_배열_400() throws Exception {
+        문답_추가("""
+                {"interviewAnswers":[]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_001"));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 누적 상한을 넘으면 409 PROJECT_011")
+    void 문답_추가_상한_초과_409() throws Exception {
+        when(projectInterviewAppendService.appendAnswers(any(), any(), any()))
+                .thenThrow(new InterviewAnswerLimitExceededException(1L, 29, 2));
+
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"Q","answerText":"A"}]}
+                """)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PROJECT_011"));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 리더가 아니면 403 PROJECT_001")
+    void 문답_추가_리더_아님_403() throws Exception {
+        when(projectInterviewAppendService.appendAnswers(any(), any(), any()))
+                .thenThrow(new NotProjectLeaderException(99L));
+
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"Q","answerText":"A"}]}
+                """)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("PROJECT_001"));
+    }
+
+    @Test
+    @DisplayName("문답 추가는 없는 프로젝트면 404 PROJECT_007")
+    void 문답_추가_프로젝트_없음_404() throws Exception {
+        when(projectInterviewAppendService.appendAnswers(any(), any(), any()))
+                .thenThrow(new ProjectNotFoundException(1L));
+
+        문답_추가("""
+                {"interviewAnswers":[{"questionText":"Q","answerText":"A"}]}
+                """)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_007"));
     }
