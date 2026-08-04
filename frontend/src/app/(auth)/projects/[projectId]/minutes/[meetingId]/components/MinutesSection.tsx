@@ -1,53 +1,97 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { EditorContent, useEditor } from '@tiptap/react';
+import { Pencil, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 
 import { Button, Loader } from '@/components/common';
-import { useGenerateMinutes, useMinutes } from '@/hooks/useMinutes';
+import { Minutes, useGenerateMinutes, useMinutes } from '@/hooks/useMinutes';
 import { useTranscript } from '@/hooks/useTranscript';
+
+import { documentExtensions } from '../../../documents/editorExtensions';
+
+import { MinutesEditor } from './MinutesEditor';
+import { minutesContentToHtml } from './minutesHtml';
 
 const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
   dateStyle: 'long',
   timeStyle: 'short',
 });
 
-/** 회의록 본문 또는 생성 CTA. 생성은 서버 AI 호출이라 최대 3분 걸린다. */
+/** 읽기 전용 tiptap 렌더 — 문서 상세와 같은 방식. 스키마를 거치므로 저장된 HTML 을 그대로 주입하지 않는다 */
+function MinutesViewer({ minutes, onEdit }: { minutes: Minutes; onEdit: () => void }) {
+  const editor = useEditor(
+    {
+      immediatelyRender: false,
+      editable: false,
+      extensions: documentExtensions,
+      content: minutesContentToHtml(minutes.content),
+    },
+    // 수정 저장·충돌 재조회로 내용이 바뀌면 에디터를 다시 만든다
+    [minutes.updatedAt],
+  );
+
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <span className="text-text-muted text-xs">
+          {updatedAtFormat.format(new Date(minutes.updatedAt))} 갱신
+        </span>
+        <Button variant="secondary" size="sm" className="gap-1.5" onClick={onEdit}>
+          <Pencil size={14} /> 수정
+        </Button>
+      </div>
+      <EditorContent editor={editor} />
+    </section>
+  );
+}
+
+/** 회의록 본문(tiptap 보기/편집) 또는 생성 CTA. 생성은 서버 AI 호출이라 최대 3분 걸린다. */
 export function MinutesSection({ meetingId }: { meetingId: string }) {
-  const { data: minutes, isLoading } = useMinutes(meetingId);
+  const { data: minutes, isLoading, isError, refetch } = useMinutes(meetingId);
   const { data: transcript } = useTranscript(meetingId);
   const { mutate: generate, isPending } = useGenerateMinutes(meetingId);
+  const [isEditing, setIsEditing] = useState(false);
 
-  // 아래 대화 로그 섹션의 로더가 화면을 채우므로 여기선 이중 로더를 만들지 않는다.
-  if (isLoading) return null;
+  // 로딩 중에도 자리를 잡아 둔다 — 늦게 끼어들면 화면이 덜컹인다(layout shift)
+  if (isLoading) {
+    return (
+      <section>
+        <div className="bg-bg-active h-24 animate-pulse rounded-lg" />
+      </section>
+    );
+  }
+
+  // 404(아직 없음)가 아닌 실패 — 없음으로 위장하고 생성 버튼을 보여주면 안 된다
+  if (isError) {
+    return (
+      <section className="bg-bg-tertiary flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+        <p className="text-text-secondary text-sm">회의록을 불러오지 못했습니다.</p>
+        <Button variant="secondary" size="sm" className="shrink-0" onClick={() => refetch()}>
+          다시 시도
+        </Button>
+      </section>
+    );
+  }
 
   if (minutes) {
-    return (
-      <section className="border-border mb-8 border-b pb-8">
-        <div className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 className="text-lg font-semibold">회의록</h2>
-          <span className="text-text-muted shrink-0 text-xs">
-            {updatedAtFormat.format(new Date(minutes.updatedAt))} 갱신
-          </span>
-        </div>
-        <div className="chat-markdown text-text-primary text-sm leading-relaxed break-words">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{minutes.content}</ReactMarkdown>
-        </div>
-      </section>
+    return isEditing ? (
+      <MinutesEditor meetingId={meetingId} minutes={minutes} onClose={() => setIsEditing(false)} />
+    ) : (
+      <MinutesViewer minutes={minutes} onEdit={() => setIsEditing(true)} />
     );
   }
 
   // 안내 문구용일 뿐 버튼을 막지 않는다 — 대화 기록이 아직 없으면 서버가
   // MINUTES_004 로 거절하고 토스트가 안내한다 (판정은 서버가 진실).
+  const firstPage = transcript?.pages[0];
   const transcriptReady =
-    transcript !== undefined &&
-    (transcript.status === 'READY' || transcript.status === 'PARTIAL') &&
-    transcript.utterances.length > 0;
+    firstPage !== undefined &&
+    (firstPage.status === 'READY' || firstPage.status === 'PARTIAL') &&
+    firstPage.utterances.length > 0;
 
   return (
-    <section className="border-border mb-8 border-b pb-8">
-      <h2 className="mb-4 text-lg font-semibold">회의록</h2>
+    <section>
       {isPending ? (
         <div className="bg-bg-tertiary flex items-center gap-3 rounded-lg px-4 py-3">
           <Loader size={16} />

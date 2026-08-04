@@ -1,8 +1,8 @@
 'use client';
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
 
-import { Loader } from '@/components/common';
+import { Button, Loader } from '@/components/common';
 import { useMeetingSessions } from '@/hooks/useMeetingSessions';
 import { useTranscript } from '@/hooks/useTranscript';
 
@@ -14,14 +14,33 @@ const timeFormat = new Intl.DateTimeFormat('ko-KR', {
 
 /** 대화 로그 — 발언자 없음(방 전체를 한 트랙으로 녹음). 안건이 바뀌는 지점에 세션 제목을 단다. */
 export function TranscriptSection({ meetingId }: { meetingId: string }) {
-  const { data: transcript, isLoading } = useTranscript(meetingId);
+  const { data, isLoading, isRefetching, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useTranscript(meetingId);
   // 세션 조회는 회의 참가자 전용이라 비참가 팀원에게는 403 — 그때는 안건 제목 없이 로그만 보여준다.
   const { data: sessionsData } = useMeetingSessions(meetingId);
 
   const topicById = useMemo(() => {
     const sessions = sessionsData?.sessions ?? [];
-    return new Map(sessions.map((session, index) => [session.id, `${index + 1}. ${session.topic}`]));
+    return new Map(
+      sessions.map((session, index) => [session.id, `${index + 1}. ${session.topic}`]),
+    );
   }, [sessionsData]);
+
+  const utterances = useMemo(() => (data?.pages ?? []).flatMap((page) => page.utterances), [data]);
+  // 폴링으로 갱신되는 최신 상태는 마지막으로 받은 페이지가 안다
+  const status = data?.pages.at(-1)?.status;
+
+  // 바닥 감시 — 감시 요소가 보이면 다음 페이지를 당긴다
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !hasNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && !isFetchingNextPage) void fetchNextPage();
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   if (isLoading) {
     return (
@@ -31,20 +50,19 @@ export function TranscriptSection({ meetingId }: { meetingId: string }) {
     );
   }
 
-  if (!transcript) {
+  if (!data) {
     return (
-      <p className="text-text-secondary py-12 text-center text-sm">
-        대화 로그를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
-      </p>
+      <div className="flex flex-col items-center gap-3 py-12">
+        <p className="text-text-secondary text-sm">대화 로그를 불러오지 못했습니다.</p>
+        <Button variant="secondary" size="sm" isLoading={isRefetching} onClick={() => refetch()}>
+          다시 시도
+        </Button>
+      </div>
     );
   }
 
-  const { status, utterances } = transcript;
-
   return (
     <section>
-      <h2 className="mb-4 text-lg font-semibold">대화 로그</h2>
-
       {(status === 'PENDING' || status === 'PROCESSING') && (
         <div className="bg-bg-tertiary text-text-secondary mb-4 flex items-center gap-2 rounded-lg px-4 py-3 text-sm">
           <Loader size={14} />
@@ -90,6 +108,14 @@ export function TranscriptSection({ meetingId }: { meetingId: string }) {
           );
         })}
       </div>
+
+      {/* 무한 스크롤 감시 지점 + 다음 페이지 로딩 표시 */}
+      <div ref={sentinelRef} />
+      {isFetchingNextPage && (
+        <div className="flex justify-center py-4">
+          <Loader size={16} />
+        </div>
+      )}
     </section>
   );
 }

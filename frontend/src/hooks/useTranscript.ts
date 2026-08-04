@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { api } from '@/lib/api';
 
@@ -12,19 +12,14 @@ export interface Utterance {
   endedAt: string;
 }
 
-interface TranscriptPage {
+export interface TranscriptPage {
   status: TranscriptStatus;
   utterances: Utterance[];
   nextCursor: number | null;
   hasNext: boolean;
 }
 
-export interface Transcript {
-  status: TranscriptStatus;
-  utterances: Utterance[];
-}
-
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 200;
 
 export const TRANSCRIPT_QUERY_KEY = (meetingId: string | number) => [
   'transcript',
@@ -32,34 +27,24 @@ export const TRANSCRIPT_QUERY_KEY = (meetingId: string | number) => [
 ];
 
 /**
- * 회의 대화 로그 전량. 커서로 끝까지 당겨 한 덩어리로 준다 —
- * 읽는 화면이 전체 로그라서 페이지 UI 가 필요 없고, 회의 하나 분량이 상한이다.
- * ponytail: 수 시간짜리 회의에서 무거워지면 그때 무한 스크롤로 바꾼다.
+ * 회의 대화 로그 — 커서 기반 무한 스크롤. 화면이 바닥 근처에 닿을 때마다
+ * 다음 페이지를 당긴다. 전량 선로딩은 긴 회의에서 초기 진입을 무겁게 해 걷어냈다.
  */
 export const useTranscript = (meetingId: string | undefined) =>
-  useQuery({
+  useInfiniteQuery({
     queryKey: TRANSCRIPT_QUERY_KEY(meetingId ?? ''),
-    queryFn: async (): Promise<Transcript> => {
-      const utterances: Utterance[] = [];
-      let cursor: number | null = null;
-      let status: TranscriptStatus = 'PENDING';
-      for (;;) {
-        const query = cursor === null ? `size=${PAGE_SIZE}` : `cursor=${cursor}&size=${PAGE_SIZE}`;
-        const page: TranscriptPage = await api.get<TranscriptPage>(
-          `/api/meetings/${meetingId}/transcript?${query}`,
-        );
-        status = page.status;
-        utterances.push(...page.utterances);
-        if (!page.hasNext || page.nextCursor === null) break;
-        cursor = page.nextCursor;
-      }
-      return { status, utterances };
+    initialPageParam: null as number | null,
+    queryFn: async ({ pageParam }): Promise<TranscriptPage> => {
+      const query =
+        pageParam === null ? `size=${PAGE_SIZE}` : `cursor=${pageParam}&size=${PAGE_SIZE}`;
+      return api.get<TranscriptPage>(`/api/meetings/${meetingId}/transcript?${query}`);
     },
+    getNextPageParam: (last) => (last.hasNext ? last.nextCursor : null),
     enabled: !!meetingId,
     // PENDING/PROCESSING 은 배치 STT 가 진행 중 — 5초마다 다시 본다.
     // READY/PARTIAL/FAILED 는 최종 상태라 폴링을 멈춘다 (PARTIAL·FAILED 는 기다려도 안 바뀐다).
     refetchInterval: (query) => {
-      const status = query.state.data?.status;
+      const status = query.state.data?.pages.at(-1)?.status;
       return status === 'PENDING' || status === 'PROCESSING' ? 5_000 : false;
     },
   });
