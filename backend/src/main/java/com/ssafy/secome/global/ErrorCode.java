@@ -52,6 +52,8 @@ public enum ErrorCode {
     PROJECT_008(HttpStatus.NOT_FOUND, "PROJECT_008", "유효하지 않은 초대 코드입니다."),
     PROJECT_009(HttpStatus.BAD_REQUEST, "PROJECT_009", "png, jpeg, webp 이미지만 올릴 수 있습니다."),
     PROJECT_010(HttpStatus.PAYLOAD_TOO_LARGE, "PROJECT_010", "대표 이미지는 5MB를 넘을 수 없습니다."),
+    // 요청 형식이 틀린 게(400) 아니라 리소스의 현재 상태와 충돌하는 요청이다 — 정원 초과와 같은 계열
+    PROJECT_011(HttpStatus.CONFLICT, "PROJECT_011", "인터뷰 문답은 프로젝트당 최대 30개입니다."),
 
     FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
     FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),

@@ -21,6 +21,18 @@ public final class ProjectInterviewPolicy {
     // 싣는 경로가 열린다.
     public static final int ANSWER_TEXT_MAX_LENGTH = 1_000;
 
+    /**
+     * 프로젝트당 누적 문답 수. <b>건너뛴 문항도 함께 센다</b> — 그 행도 프롬프트에 실리는
+     * 슬롯이기 때문이다. 유효 문답만 세면 행 수에 상한이 없어져 프롬프트가 무한정 커진다.
+     *
+     * <p>기본 세트 ~10 에 추천 5개씩 3~4 라운드를 더할 수 있는 크기다. 세는 기준은 <b>물리 행
+     * 수 하나</b>로 단순하게 — 질문 문구가 없는 레거시 행도 포함한다. 페이로드 제외 여부로
+     * 기준을 가르기 시작하면 세는 식이 두 개가 된다.
+     *
+     * <p>DB 제약이 아니라 검증 상수라 조정 비용이 싸다.
+     */
+    public static final int MAX_ANSWER_COUNT = 30;
+
     private ProjectInterviewPolicy() {
     }
 }
