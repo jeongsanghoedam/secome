@@ -105,7 +105,7 @@ class DocumentDraftServiceTest {
     }
 
     @Test
-    @DisplayName("답을 건너뛴 문항과 질문 문구가 없는 옛 행은 페이로드에서 뺀다")
+    @DisplayName("질문 문구가 없는 옛 행만 페이로드에서 뺀다 - 건너뛴 문항은 빈 답변으로 실린다")
     void 답변_필터링() {
         프로젝트가_있고_멤버다("설명");
         given(projectInterviewQueryService.findAnswers(PROJECT_ID)).willReturn(List.of(
@@ -118,9 +118,11 @@ class DocumentDraftServiceTest {
 
         documentDraftService.recommendTemplates(PROJECT_ID, MEMBER_ID);
 
+        // 템플릿 추천 프롬프트는 qa.answer.strip() 으로 빈 답변을 자체 필터링하므로
+        // 더 실어 보내도 추천 결과는 달라지지 않는다 (template_recommend.py)
         assertThat(보낸_페이로드().interviewAnswers())
                 .extracting(InterviewQa::question)
-                .containsExactly("답한 질문");
+                .containsExactly("답한 질문", "답을 건너뛴 질문", "공백만 답한 질문");
     }
 
     @Test

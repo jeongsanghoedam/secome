@@ -2,6 +2,7 @@ package com.ssafy.secome.project.presentation;
 
 import com.ssafy.secome.project.application.CreateProjectCommand;
 import com.ssafy.secome.project.application.CreateProjectCommand.InterviewAnswerCommand;
+import com.ssafy.secome.project.application.ProjectInterviewPolicy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -16,10 +17,11 @@ public record CreateProjectRequest(
 ) {
 
     // 질문 문구는 프론트 상수라 원소가 있으면 문구도 반드시 온다.
+    // 상한은 ProjectInterviewPolicy 를 참조한다 — AI 페이로드를 다듬는 쪽과 같은 수여야
+    // "저장되는 것 = AI 가 쓰는 것"이 성립하는데, 리터럴로 두면 한쪽만 바뀔 수 있다.
     public record InterviewAnswerRequest(
-            @NotBlank @Size(max = 500) String questionText,
-            // AI 전송 절단값(1,000자)과 같은 수 — 저장되는 것과 AI 가 쓰는 것을 한 계약으로 묶는다
-            @Size(max = 1000) String answerText
+            @NotBlank @Size(max = ProjectInterviewPolicy.QUESTION_TEXT_MAX_LENGTH) String questionText,
+            @Size(max = ProjectInterviewPolicy.ANSWER_TEXT_MAX_LENGTH) String answerText
     ) {
     }
 
