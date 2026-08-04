@@ -24,8 +24,8 @@ export default function MeetingRoomPage() {
   const router = useRouter();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
 
-  // 회의가 끝나면 회의록 페이지로 — 대화 로그 확인과 AI 회의록 생성이 거기서 이어진다.
-  const minutesPath = `/projects/${projectId}/minutes/${meetingId}`;
+  // 회의가 끝나면 회의록 페이지로 — 방금 끝난 회의는 회의록이 아직 없으니 대화 로그 탭부터.
+  const minutesPath = `/projects/${projectId}/minutes/${meetingId}?tab=transcript`;
 
   const { isMicOn: initialMic, isCamOn: initialCam } = useMeetingSettingsStore();
 
