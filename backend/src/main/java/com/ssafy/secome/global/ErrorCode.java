@@ -60,6 +60,9 @@ public enum ErrorCode {
     MINUTES_004(HttpStatus.CONFLICT, "MINUTES_004", "대화 기록이 없어 회의록을 생성할 수 없습니다."),
 
     REVISION_001(HttpStatus.CONFLICT, "REVISION_001", "이 회의에 이미 진행 중인 갱신 잡이 있습니다."),
+    REVISION_002(HttpStatus.CONFLICT, "REVISION_002", "완료되지 않았거나 이미 처리된 제안입니다."),
+    REVISION_003(HttpStatus.CONFLICT, "REVISION_003", "문서가 그 사이 변경되어 적용할 수 없습니다."),
+    REVISION_004(HttpStatus.NOT_FOUND, "REVISION_004", "제안을 찾을 수 없습니다."),
 
     // STOMP 경로에서는 이 코드들이 JSON 으로 나가지 않는다 — 프레임 거부로만 나타난다.
     CHAT_001(HttpStatus.NOT_FOUND, "CHAT_001", "채팅방을 찾을 수 없습니다."),
