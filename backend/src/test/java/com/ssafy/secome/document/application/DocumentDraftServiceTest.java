@@ -273,8 +273,9 @@ class DocumentDraftServiceTest {
     @Test
     @DisplayName("멤버가 아니면 초안도 AI 를 부르지 않고 403 으로 끝낸다")
     void 초안_멤버_아님() {
-        given(projectQueryService.getProjectDetail(PROJECT_ID)).willReturn(
-                new ProjectDetailResult(PROJECT_ID, "세컴 회의 비서", "설명", 3L, 99L, Instant.now()));
+        // 프로젝트 상세는 헬퍼로 세팅하고 멤버십만 뒤집는다 — ProjectDetailResult 를 직접
+        // 만들면 record 필드가 늘 때마다 이 테스트가 같이 깨진다(생성은 헬퍼 한 곳만).
+        프로젝트가_있고_멤버다("설명");
         given(projectMembershipReader.isMember(PROJECT_ID, MEMBER_ID)).willReturn(false);
 
         assertThatThrownBy(() -> documentDraftService.createDraft(PROJECT_ID, MEMBER_ID, SPEC))
