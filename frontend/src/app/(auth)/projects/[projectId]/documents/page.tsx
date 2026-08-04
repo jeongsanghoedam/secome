@@ -4,7 +4,7 @@ import { FileText, Folder, FolderPlus, FolderUp, PenLine } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
-import { Button, dialog, Loader } from '@/components/common';
+import { Button, dialog, Loader, Tooltip } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import {
   MoveNodeInput,
@@ -98,8 +98,8 @@ function DocumentsExplorer() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      {/* 브레드크럼·액션은 전역 헤더 슬롯으로 올린다 — 페이지 자체 헤더 줄을 만들지 않는다 */}
+    <div className="relative flex h-full flex-col">
+      {/* 브레드크럼은 전역 헤더 슬롯으로 올린다 — 페이지 자체 헤더 줄을 만들지 않는다 */}
       <GlobalHeaderPortal slot="left">
         <PathBreadcrumb
           root={{ href: hrefOf(), current: !folderId }}
@@ -112,23 +112,10 @@ function DocumentsExplorer() {
           }))}
         />
       </GlobalHeaderPortal>
-      <GlobalHeaderPortal slot="actions">
-        {/* 헤더 안 버튼은 알림 벨과 같은 배경 없는(ghost) 스타일로 통일한다 */}
-        <Button size="sm" variant="ghost" className="flex gap-1.5" onClick={openNewFolder}>
-          <FolderPlus size={14} /> 새 폴더
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="flex gap-1.5"
-          onClick={() => router.push(`${basePath}/write`)}
-        >
-          <PenLine size={14} /> 새 문서
-        </Button>
-      </GlobalHeaderPortal>
-
-      {/* 아이콘 그리드 — 빈 폴더여도 '..' 타일은 첫 칸에 그대로 둔다 */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] content-start gap-1 overflow-y-auto p-4">
+      {/* 아이콘 그리드 — 빈 폴더여도 '..' 타일은 첫 칸에 그대로 둔다.
+          열 너비를 100px 로 고정한다(1fr 금지): 우측 패널이 열려 컨테이너 폭이 바뀌어도
+          타일 크기·간격이 그대로 유지되고 열 개수만 달라진다. */}
+      <div className="grid grid-cols-[repeat(auto-fill,100px)] content-start gap-1 overflow-y-auto p-4">
         {/* 폴더 안에서는 첫 칸에 '..' 타일을 상시로 둔다 — 클릭하면 위로 이동,
               드래그해 놓으면 부모로 꺼낸다. 드래그 때만 끼워 넣으면 아이템이 밀린다. */}
         {folderId && (
@@ -230,6 +217,31 @@ function DocumentsExplorer() {
           폴더가 비어 있습니다.
         </div>
       )}
+
+      {/* 우하단 플로팅 생성 버튼 — 스크롤은 그리드 안에서 일어나므로 페이지 기준 absolute 로
+          제자리에 남고, 우측 패널이 열려도 콘텐츠 영역 안에 머문다 (fixed 였다면 패널에 깔린다) */}
+      <div className="absolute right-6 bottom-6 z-30 flex gap-3">
+        <Tooltip content="새 폴더" position="top">
+          <button
+            type="button"
+            onClick={openNewFolder}
+            aria-label="새 폴더"
+            className="bg-bg-primary text-text-secondary border-border hover:bg-msg-hover hover:text-text-primary flex h-12 w-12 items-center justify-center rounded-full border transition-colors"
+          >
+            <FolderPlus size={18} />
+          </button>
+        </Tooltip>
+        <Tooltip content="새 문서" position="top">
+          <button
+            type="button"
+            onClick={() => router.push(`${basePath}/write`)}
+            aria-label="새 문서"
+            className="bg-btn-primary text-btn-primary-text flex h-12 w-12 items-center justify-center rounded-full transition-opacity hover:opacity-90"
+          >
+            <PenLine size={18} />
+          </button>
+        </Tooltip>
+      </div>
 
       {menu && (
         <NodeContextMenu

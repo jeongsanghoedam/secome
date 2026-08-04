@@ -28,6 +28,12 @@ export default function SidebarBody() {
       : (unread[chatRoom.chatRoomId] ?? chatRoom.unreadCount)
     : 0;
 
+  // 하위 경로(문서 상세, 회의록 상세 등)에서도 상위 메뉴가 켜져 보이도록 prefix 로 판정한다.
+  const isActive = (href: string | undefined) => !!href && pathname.startsWith(href);
+  // 회의 항목의 href 는 /entry 지만 회의방(/meetings/{id})에 있을 때도 같은 회의가 켜져야 한다.
+  const isMeetingActive = (meetingId: number) =>
+    pathname.startsWith(`/projects/${projectId}/meetings/${meetingId}`);
+
   return (
     <div className="custom-scrollbar flex flex-1 flex-col gap-2 overflow-y-auto px-2 py-3">
       <div className="flex flex-col gap-1">
@@ -36,18 +42,21 @@ export default function SidebarBody() {
           label="대시보드"
           iconColor="text-error"
           href={projectId ? `/projects/${projectId}/dashboard` : '/'}
+          isActive={isActive(projectId ? `/projects/${projectId}/dashboard` : undefined)}
         />
         <SidebarItem
           icon={FileText}
           label="문서"
           iconColor="text-[var(--color-badge)]"
           href={projectId ? `/projects/${projectId}/documents` : undefined}
+          isActive={isActive(projectId ? `/projects/${projectId}/documents` : undefined)}
         />
         <SidebarItem
           icon={ScrollText}
           label="회의록"
           iconColor="text-warning"
           href={projectId ? `/projects/${projectId}/minutes` : undefined}
+          isActive={isActive(projectId ? `/projects/${projectId}/minutes` : undefined)}
         />
       </div>
 
@@ -62,6 +71,7 @@ export default function SidebarBody() {
               label={m.title}
               isSubItem
               href={projectId ? `/projects/${projectId}/meetings/${m.id}/entry` : undefined}
+              isActive={isMeetingActive(m.id)}
             />
           ))
         )}
@@ -75,6 +85,7 @@ export default function SidebarBody() {
             isSubItem
             href={`/projects/${projectId}/chats/default`}
             badge={chatUnread > 0 ? chatUnread : undefined}
+            isActive={isActive(`/projects/${projectId}/chats`)}
           />
         ) : (
           <p className="text-text-muted py-1 pl-4 text-xs">채팅방 없음</p>

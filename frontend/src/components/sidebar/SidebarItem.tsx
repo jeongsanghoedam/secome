@@ -30,15 +30,20 @@ export default function SidebarItem({
       </div>
       {badge !== undefined && (
         <span className="bg-badge text-badge-text flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-bold">
-          {badge}
+          {badge > 99 ? '99+' : badge}
         </span>
       )}
     </>
   );
 
+  // 선택 상태는 사다리 04(bg-active) — hover(03)보다 한 단 진해야 "지금 여기"가 읽힌다.
   const className = `flex w-full items-center justify-between rounded-md py-2 transition-colors ${
     isSubItem ? 'pl-4 pr-2' : 'px-2'
-  } ${isActive ? 'text-text-active font-medium' : 'text-text-primary hover:bg-bg-hover'}`;
+  } ${
+    isActive
+      ? 'bg-bg-active text-text-primary font-medium'
+      : 'text-text-primary hover:bg-bg-hover'
+  }`;
 
   if (href) {
     return (

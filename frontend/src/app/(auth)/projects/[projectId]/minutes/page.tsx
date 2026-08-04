@@ -40,7 +40,7 @@ export default function MinutesListPage() {
                 <button
                   type="button"
                   onClick={() => router.push(`/projects/${projectId}/minutes/${meeting.id}`)}
-                  className="hover:bg-msg-hover border-border flex w-full items-center justify-between gap-4 rounded-md border-b px-2 py-4 text-left"
+                  className="hover:bg-msg-hover border-border flex w-full items-center justify-between gap-4 border-b px-2 py-4 text-left"
                 >
                   <div className="min-w-0">
                     <p className="text-text-primary truncate text-sm font-semibold">

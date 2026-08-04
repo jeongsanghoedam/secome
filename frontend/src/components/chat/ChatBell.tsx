@@ -4,6 +4,7 @@ import { Bell } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { Tooltip } from '@/components/common';
 import { useProjects } from '@/hooks/useProjects';
 import { useChatStore } from '@/store/useChatStore';
 
@@ -46,8 +47,15 @@ export default function ChatBell() {
     const onPointerDown = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   const goTo = (projectId: number) => {
@@ -89,19 +97,23 @@ export default function ChatBell() {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label="알림"
-        className="text-text-secondary hover:bg-bg-hover hover:text-text-primary relative flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
-      >
-        <Bell size={18} />
-        {total > 0 && (
-          <span className="bg-badge text-badge-text absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">
-            {total > 99 ? '99+' : total}
-          </span>
-        )}
-      </button>
+      <Tooltip content="알림" position="bottom">
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="알림"
+          aria-expanded={open}
+          aria-haspopup="true"
+          className="text-text-secondary hover:bg-bg-hover hover:text-text-primary relative flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
+        >
+          <Bell size={18} />
+          {total > 0 && (
+            <span className="bg-badge text-badge-text absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-semibold">
+              {total > 99 ? '99+' : total}
+            </span>
+          )}
+        </button>
+      </Tooltip>
     </div>
   );
 }

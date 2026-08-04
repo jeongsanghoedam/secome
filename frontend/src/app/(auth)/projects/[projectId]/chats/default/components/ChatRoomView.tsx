@@ -13,6 +13,7 @@ import type { ChatMessage } from '@/store/useChatStore';
 import { ChatComposer } from './ChatComposer';
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' });
 
 /** 같은 사람이 5분 안에 이어 보낸 메시지는 이름·시각을 다시 쓰지 않는다. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -88,17 +89,20 @@ export function ChatRoomView({ room }: { room: ChatRoomSummary }) {
     }
   };
 
-  // 작성자 표시 여부를 미리 계산한다. 구분선 바로 다음 메시지는 항상 작성자를 다시 보여준다.
+  // 작성자 표시·날짜 구분선을 미리 계산한다. 날짜가 바뀌거나 읽음 구분선 다음이면 작성자를 다시 보여준다.
   const rendered = useMemo(() => {
     let prev: ChatMessage | null = null;
     return messages.map((message) => {
+      const sentAt = new Date(message.sentAt);
+      const isNewDay = !prev || new Date(prev.sentAt).toDateString() !== sentAt.toDateString();
       const showAuthor =
+        isNewDay ||
         !prev ||
         prev.senderId !== message.senderId ||
-        new Date(message.sentAt).getTime() - new Date(prev.sentAt).getTime() > GROUP_WINDOW_MS ||
+        sentAt.getTime() - new Date(prev.sentAt).getTime() > GROUP_WINDOW_MS ||
         message.messageId === firstUnreadId;
       prev = message;
-      return { message, showAuthor };
+      return { message, showAuthor, dateLabel: isNewDay ? dateFormat.format(sentAt) : null };
     });
   }, [messages, firstUnreadId]);
 
@@ -129,8 +133,15 @@ export function ChatRoomView({ room }: { room: ChatRoomSummary }) {
             </p>
           )}
 
-          {rendered.map(({ message, showAuthor }) => (
+          {rendered.map(({ message, showAuthor, dateLabel }) => (
             <Fragment key={message.messageId}>
+              {dateLabel && (
+                <div className="text-text-secondary flex items-center gap-3 px-6 py-2 text-xs">
+                  <span className="bg-border h-px flex-1" />
+                  {dateLabel}
+                  <span className="bg-border h-px flex-1" />
+                </div>
+              )}
               {message.messageId === firstUnreadId && (
                 <div ref={dividerRef} className="flex items-center gap-3 px-6 py-2">
                   <span className="bg-badge h-px flex-1 opacity-40" />
