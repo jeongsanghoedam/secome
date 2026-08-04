@@ -31,6 +31,7 @@ MAX_TOOL_TURNS = 5
 
 # 출처 링크 경로. 프론트 라우팅이 바뀌면 여기만 고치면 된다.
 DOCUMENT_URL = "projects/{project_id}/documents/{document_id}"
+MINUTES_URL = "projects/{project_id}/minutes/{meeting_id}"
 
 # 답변에 박힌 인용 표시. `[1]` 또는 `[1][3]` 처럼 붙어 나오는 것을 한 덩어리로 잡는다.
 _CITATION_RUN = re.compile(r"(?:\[\d+\])+")
@@ -189,11 +190,14 @@ def link_citations(text: str, found: list[dict], project_id: int) -> str:
                 logger.warning("답변에 없는 출처 번호 [%d] 가 있어 제거함", i)
                 continue
             chunk = found[i - 1]
-            doc_id = chunk["documentId"]
-            if doc_id in seen:
+            key = (chunk["source"], chunk["sourceId"])
+            if key in seen:
                 continue
-            seen.add(doc_id)
-            url = DOCUMENT_URL.format(project_id=project_id, document_id=doc_id)
+            seen.add(key)
+            if chunk["source"] == "minutes":
+                url = MINUTES_URL.format(project_id=project_id, meeting_id=chunk["sourceId"])
+            else:
+                url = DOCUMENT_URL.format(project_id=project_id, document_id=chunk["sourceId"])
             links.append(f"[{chunk['title']}]({url})")
         return "".join(links)
 

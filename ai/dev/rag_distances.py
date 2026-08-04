@@ -41,7 +41,8 @@ async def probe(project_id: int, member_id: int, questions: list[str]):
             return
 
         total = await conn.fetchval(
-            "SELECT count(*) FROM document_chunks WHERE project_id = $1", project_id
+            "SELECT (SELECT count(*) FROM document_chunks WHERE project_id = $1)"
+            " + (SELECT count(*) FROM minutes_chunks WHERE project_id = $1)", project_id
         )
         print(f"프로젝트 {project_id} 조각 {total}개 | 현재 설정: "
               f"top_k={RAG_TOP_K} 절대={RAG_MAX_DISTANCE} 상대창={RAG_RELATIVE_WINDOW}")
