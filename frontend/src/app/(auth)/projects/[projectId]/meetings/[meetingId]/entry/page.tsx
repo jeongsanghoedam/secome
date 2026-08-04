@@ -1,5 +1,6 @@
 'use client';
 
+import { Video } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -52,6 +53,8 @@ export default function MeetingEntryPage() {
     <div className="flex h-full flex-col">
       {/* 회의 제목·시작 시각은 전역 헤더로 올린다 */}
       <GlobalHeaderPortal slot="left">
+        {/* 사이드바 회의 목록과 같은 아이콘 — 지금 보는 페이지가 회의임을 알린다 */}
+        <Video size={16} className="text-text-secondary shrink-0" />
         <h1 className="text-h3 min-w-0 truncate font-semibold">{meeting?.title ?? '회의 준비'}</h1>
         {meeting?.status === 'CANCELED' && (
           <span className="bg-error/10 text-error shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium">
@@ -111,7 +114,9 @@ export default function MeetingEntryPage() {
               <div id="session-action-portal" className="pb-3"></div>
             </div>
 
-            <div className="flex flex-1 flex-col overflow-y-auto p-6">
+            {/* min-h-0 이 없으면 flex 자식의 최소 크기가 콘텐츠 높이가 되어 overflow 가
+                안 걸리고, 탭마다 콘텐츠 높이만큼 패널이 늘었다 줄었다 한다 */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
               {activeTab === 'SESSION' ? (
                 <SessionPlanPanel meetingId={meetingId} readOnly={hasStarted} />
               ) : (

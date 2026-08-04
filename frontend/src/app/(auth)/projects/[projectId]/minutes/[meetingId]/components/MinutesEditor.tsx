@@ -43,7 +43,7 @@ export function MinutesEditor({
   };
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="relative flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <input
           value={title}
@@ -62,7 +62,12 @@ export function MinutesEditor({
         </div>
       </div>
 
-      <EditorToolbar editor={editor} />
+      {/* 툴바는 부유 요소다(lg 이상 세로·sticky) — 문서 작성 페이지와 같은 래퍼로
+          흐름에서 빼서 lg 미만은 하단 플로팅, lg 이상은 본문 오른쪽에 붙인다.
+          인라인으로 흐름에 두면 세로 툴바가 제목과 본문 사이에 끼어 레이아웃이 깨진다. */}
+      <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 lg:absolute lg:top-0 lg:bottom-auto lg:left-full lg:ml-6 lg:h-full lg:translate-x-0">
+        <EditorToolbar editor={editor} />
+      </div>
 
       <div className="border-border min-h-64 rounded-md border px-4 py-3">
         <EditorContent editor={editor} />
