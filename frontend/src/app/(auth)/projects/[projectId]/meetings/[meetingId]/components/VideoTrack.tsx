@@ -17,9 +17,12 @@ import { useEffect, useRef } from 'react';
 export function VideoTrack({
   publication,
   onAspectChange,
+  mirror = false,
 }: {
   publication: TrackPublication;
   onAspectChange?: (ratio: number) => void;
+  /** 좌우 반전(거울 모드). 내 카메라 전용 — 화면 공유·상대 영상에는 쓰지 않는다 */
+  mirror?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
 
@@ -52,5 +55,13 @@ export function VideoTrack({
     };
   }, [onAspectChange, publication.track]);
 
-  return <video ref={ref} autoPlay muted playsInline className="h-full w-full object-cover" />;
+  return (
+    <video
+      ref={ref}
+      autoPlay
+      muted
+      playsInline
+      className={`h-full w-full object-cover ${mirror ? '-scale-x-100' : ''}`}
+    />
+  );
 }

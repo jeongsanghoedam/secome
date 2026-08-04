@@ -95,7 +95,11 @@ export function ParticipantCard({
       >
         {/* 비디오 → 프로필 사진 → 이름 첫 글자 순으로 채운다 */}
         {hasCam && displayPub ? (
-          <VideoTrack publication={displayPub} />
+          // 내 카메라만 거울 모드 — 화면 공유(글자가 뒤집힌다)와 상대 영상은 그대로 둔다
+          <VideoTrack
+            publication={displayPub}
+            mirror={participant.isLocal && displayPub.source === Track.Source.Camera}
+          />
         ) : profileUrl ? (
           // 구글 프로필처럼 외부 호스트라 next/image 대신 img 를 쓴다 (도메인 설정 없이 동작)
           // eslint-disable-next-line @next/next/no-img-element
