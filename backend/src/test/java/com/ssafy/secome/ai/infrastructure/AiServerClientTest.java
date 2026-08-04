@@ -8,6 +8,8 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.ssafy.secome.ai.application.DraftSpec;
+import com.ssafy.secome.ai.application.GeneratedDraft;
 import com.ssafy.secome.ai.application.InterviewQa;
 import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.SectionSummaryData;
@@ -250,6 +252,122 @@ class AiServerClientTest {
 
         assertThatThrownBy(() -> client.recommendTemplates(
                 new ProjectBrief("세컴 회의 비서", "설명", List.of())))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    private static final ProjectBrief BRIEF = new ProjectBrief("세컴 회의 비서", "설명", List.of());
+    private static final DraftSpec SPEC = new DraftSpec("요구사항 명세서", "STT 요구정의.", List.of());
+
+    // 초안 응답이 어긋난 경우를 한 곳에 모은다. 어느 쪽이든 저장하지 않고 통신 실패로 올린다.
+    private void 초안_응답이(String json) {
+        server.expect(requestTo("http://ai-test/ai/documents/generate"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 프로젝트 설명과 서류 주문을 한 본문에 실어 보낸다")
+    void generateDraft_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/documents/generate"))
+                .andExpect(method(HttpMethod.POST))
+                // 본문 형태를 못 박는다. 키 하나만 어긋나도 AI 서버가 그 값을 통째로 무시한다.
+                .andExpect(content().json("""
+                        {"projectName": "세컴 회의 비서",
+                         "projectDescription": "회의 음성을 STT로 받는 협업 툴",
+                         "questions": [{"question": "팀 규모는?", "answer": "6명"}],
+                         "title": "요구사항 명세서",
+                         "description": "STT 요구정의.",
+                         "siblingTitles": ["프로젝트 기획서", "요구사항 명세서"]}
+                        """, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("""
+                        {"title": "요구사항 명세서", "content": "# 요구사항 명세서\\n\\n## 개요\\n내용"}
+                        """, MediaType.APPLICATION_JSON));
+
+        GeneratedDraft draft = client.generateDraft(
+                new ProjectBrief("세컴 회의 비서", "회의 음성을 STT로 받는 협업 툴",
+                        List.of(new InterviewQa("팀 규모는?", "6명"))),
+                new DraftSpec("요구사항 명세서", "STT 요구정의.",
+                        List.of("프로젝트 기획서", "요구사항 명세서")));
+
+        server.verify();
+        assertThat(draft.title()).isEqualTo("요구사항 명세서");
+        assertThat(draft.content()).isEqualTo("# 요구사항 명세서\n\n## 개요\n내용");
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 요청 제목과 다른 정규화된 제목을 그대로 받아 넘긴다")
+    void generateDraft_정규화된_제목() {
+        초안_응답이("""
+                {"title": "프로젝트 기획서", "content": "# 프로젝트 기획서\\n내용"}
+                """);
+
+        // 저장도 표시도 응답 제목을 따라야 표기가 흩어지지 않는다
+        GeneratedDraft draft = client.generateDraft(BRIEF, new DraftSpec("프로젝트기획서", null, null));
+
+        assertThat(draft.title()).isEqualTo("프로젝트 기획서");
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 제목이 정확히 300자면 통과시킨다")
+    void generateDraft_제목_경계() {
+        초안_응답이("""
+                {"title": "%s", "content": "본문"}
+                """.formatted("가".repeat(300)));
+
+        assertThat(client.generateDraft(BRIEF, SPEC).title()).hasSize(300);
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 제목이 300자를 넘으면 AiServerCommunicationException으로 변환한다")
+    void generateDraft_제목_초과() {
+        초안_응답이("""
+                {"title": "%s", "content": "본문"}
+                """.formatted("가".repeat(301)));
+
+        // 조용히 자르지 않는다 — documents.title 제한을 넘는 값을 저장할 수 없다
+        assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 제목이 비면 AiServerCommunicationException으로 변환한다")
+    void generateDraft_제목_없음() {
+        초안_응답이("""
+                {"title": "   ", "content": "본문"}
+                """);
+
+        assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 본문이 비면 AiServerCommunicationException으로 변환한다")
+    void generateDraft_본문_없음() {
+        초안_응답이("""
+                {"title": "요구사항 명세서", "content": ""}
+                """);
+
+        // 빈 문서를 남기느니 실패로 알린다
+        assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 응답 본문이 비면 AiServerCommunicationException으로 변환한다")
+    void generateDraft_빈_본문() {
+        server.expect(requestTo("http://ai-test/ai/documents/generate"))
+                .andRespond(withSuccess());
+
+        assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("generateDraft()는 AI 서버가 5xx를 주면 AiServerCommunicationException으로 변환한다")
+    void generateDraft_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/documents/generate"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
 }

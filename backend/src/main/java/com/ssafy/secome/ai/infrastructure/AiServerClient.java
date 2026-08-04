@@ -1,6 +1,8 @@
 package com.ssafy.secome.ai.infrastructure;
 
 import com.ssafy.secome.ai.application.DocumentDrafter;
+import com.ssafy.secome.ai.application.DraftSpec;
+import com.ssafy.secome.ai.application.GeneratedDraft;
 import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.TemplateRecommendation;
 import com.ssafy.secome.ai.application.TemplateSuggestion;
@@ -20,6 +22,9 @@ public class AiServerClient implements DocumentDrafter {
     // 초안 생성 요청의 description 상한과 같은 수. 추천 응답을 그대로 초안 요청에 실었는데
     // 우리 API 가 400 으로 거절하는 자기모순을 막는다. AI 실측 최대 38자라 실제로 잘릴 일은 없다.
     private static final int MAX_DESCRIPTION_LENGTH = 300;
+
+    // documents.title 컬럼 제한과 같은 수. 넘으면 저장이 DB 에서 깨지므로 경계에서 막는다.
+    private static final int MAX_TITLE_LENGTH = 300;
 
     private final RestClient restClient;
 
@@ -110,6 +115,48 @@ public class AiServerClient implements DocumentDrafter {
             return description;
         }
         return description.substring(0, MAX_DESCRIPTION_LENGTH);
+    }
+
+    // 서류 한 건의 초안을 받아온다(ai/docs/API.md 4.2). 여러 건은 부르는 쪽이 나눠 보낸다.
+    @Override
+    public GeneratedDraft generateDraft(ProjectBrief brief, DraftSpec spec) {
+        DocumentGenerateResponse response;
+        try {
+            response = restClient.post()
+                    .uri("/ai/documents/generate")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new DocumentGenerateRequest(
+                            brief.projectName(), brief.projectDescription(), brief.interviewAnswers(),
+                            spec.title(), spec.description(), spec.siblingTitles()))
+                    .retrieve()
+                    .body(DocumentGenerateResponse.class);
+        } catch (RestClientException e) {
+            throw new AiServerCommunicationException(e);
+        }
+        return validated(response);
+    }
+
+    /**
+     * 저장해도 되는 응답인지 경계에서 가린다. 어긋나면 통신 실패로 올려 저장하지 않는다 — 조용히
+     * 자르거나 채워 넣지 않는다는 뜻이다. 정규화된 제목은 실측이 전부 짧아서 합법적인 초과가 없고,
+     * 본문이 빈 초안은 사용자에게 빈 문서를 남기느니 실패로 알리는 편이 낫다.
+     */
+    private static GeneratedDraft validated(DocumentGenerateResponse response) {
+        if (response == null) {
+            throw new AiServerCommunicationException(new IllegalStateException("초안 생성 응답 본문이 비어 있다"));
+        }
+        String title = response.title();
+        if (title == null || title.isBlank()) {
+            throw new AiServerCommunicationException(new IllegalStateException("초안 제목이 비어 있다"));
+        }
+        if (title.length() > MAX_TITLE_LENGTH) {
+            throw new AiServerCommunicationException(
+                    new IllegalStateException("초안 제목이 " + MAX_TITLE_LENGTH + "자를 넘는다: " + title.length()));
+        }
+        if (response.content() == null || response.content().isBlank()) {
+            throw new AiServerCommunicationException(new IllegalStateException("초안 본문이 비어 있다"));
+        }
+        return new GeneratedDraft(title, response.content());
     }
 
     // 문서 1건을 회의록 근거로 고쳐 전문으로 돌려받는다(ai/docs/API.md 4.6).
