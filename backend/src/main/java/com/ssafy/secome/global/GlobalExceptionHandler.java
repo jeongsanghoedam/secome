@@ -84,9 +84,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (status.value() == 403) return ErrorCode.COMMON_003;
         if (status.value() == 404) return ErrorCode.COMMON_004;
         if (status.value() == 405) return ErrorCode.COMMON_005;
-        // multipart 상한(spring.servlet.multipart.max-file-size)을 넘으면
-        // ResponseEntityExceptionHandler 가 MaxUploadSizeExceededException 을 413 으로 바꿔
-        // 여기로 보낸다. 매핑이 없으면 우리 ErrorResponse 형식이 아닌 응답이 나간다.
         if (status.value() == 413) return ErrorCode.COMMON_006;
         if (status.value() == 500) return ErrorCode.COMMON_500;
         return null;

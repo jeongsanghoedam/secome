@@ -23,12 +23,6 @@ public class ProjectImageService {
     private final ProjectMemberService projectMemberService;
     private final FileStorage fileStorage;
 
-    /**
-     * 프로젝트 멤버가 대표 이미지를 올린다. 이미 있으면 새 파일로 바꾸고 옛 파일을 지운다.
-     *
-     * <p>프로젝트 존재 → 멤버 권한 순으로 검증한다. "없는 프로젝트"와 "권한 없음"을 구분해서
-     * 알려주려는 것으로, {@link ProjectUpdateService} 와 같은 순서다.
-     */
     @Transactional
     public URI changeImage(ChangeProjectImageCommand command) {
         Project project = projectRepository.findById(command.projectId())
@@ -40,11 +34,11 @@ public class ProjectImageService {
         String previousKey = project.getImageKey();
         String newKey = newObjectKey(command.projectId(), image.extension());
 
-        // 저장 → DB → 옛 파일 삭제 순서다. 저장이 먼저여야 DB 가 없는 파일을 가리키지 않고,
-        // 삭제가 마지막이어야 아직 참조 중인 파일을 지우지 않는다. 반대로 저장이 성공하고 DB 가
-        // 실패하면 새 파일이 고아로 남는데, 그건 받아들이기로 한 값이다(ADR 0016).
-        fileStorage.store(newKey, new FileContent(
-                new ByteArrayInputStream(image.bytes()), image.contentType(), image.size()));
+        //저장이 성공하고 DB 가 실패하면 새 파일이 고아로 남는데, 그건 받아들이기로 한 값이다(ADR 0016).
+        fileStorage.store(
+                newKey,
+                new FileContent(new ByteArrayInputStream(image.bytes()), image.contentType(), image.size())
+        );
         project.changeImage(newKey);
         deleteQuietly(previousKey);
 

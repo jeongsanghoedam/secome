@@ -39,8 +39,6 @@ public class Project {
     @Column(name = "invite_code", length = 8, unique = true)
     private String inviteCode;
 
-    // 저장소의 objectKey. 공개 주소가 아니다 — 주소를 만드는 일은 조회하는 쪽이 한다.
-    // null 은 "대표 이미지 미설정"이고, 폴백 이미지는 프론트가 처리한다.
     @Column(name = "image_key", length = 255)
     private String imageKey;
 
@@ -86,9 +84,6 @@ public class Project {
         this.inviteCode = inviteCode;
     }
 
-    // 대표 이미지를 새 파일로 바꾼다. 옛 파일을 지우는 것은 부르는 쪽의 일이라, 여기서는
-    // 바꾸기 전 키를 알 수 있게 두는 것으로 끝낸다(getImageKey).
-    //
     // 항상 새 키여야 한다. 저장된 파일에 무기한 캐시 헤더가 붙어 있어서, 같은 키에 덮어쓰면
     // 브라우저가 낡은 이미지를 계속 보여준다(ADR 0016).
     public void changeImage(String imageKey) {
