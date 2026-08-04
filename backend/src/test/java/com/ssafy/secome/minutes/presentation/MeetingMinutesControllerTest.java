@@ -2,7 +2,10 @@ package com.ssafy.secome.minutes.presentation;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -190,6 +193,70 @@ class MeetingMinutesControllerTest {
                 .thenThrow(new NotProjectMemberException(99L));
 
         mockMvc.perform(post("/meetings/10/minutes"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEETING_004"));
+    }
+
+    @Test
+    @DisplayName("DELETE 는 정상이면 204 와 빈 본문을 반환한다")
+    void 삭제_204() throws Exception {
+        mockMvc.perform(delete("/meetings/10/minutes"))
+                .andExpect(status().isNoContent());
+
+        verify(meetingMinutesService).deleteMinutes(eq(10L), any());
+    }
+
+    @Test
+    @DisplayName("DELETE 는 회의록이 없으면 404 MINUTES_001")
+    void 삭제_회의록없음_404() throws Exception {
+        doThrow(new MeetingMinutesNotFoundException(10L))
+                .when(meetingMinutesService).deleteMinutes(any(), any());
+
+        mockMvc.perform(delete("/meetings/10/minutes"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MINUTES_001"));
+    }
+
+    @Test
+    @DisplayName("DELETE 는 프로젝트 멤버가 아니면 403 MEETING_004")
+    void 삭제_권한없음_403() throws Exception {
+        doThrow(new NotProjectMemberException(99L))
+                .when(meetingMinutesService).deleteMinutes(any(), any());
+
+        mockMvc.perform(delete("/meetings/10/minutes"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MEETING_004"));
+    }
+
+    @Test
+    @DisplayName("복구는 200 과 되살린 회의록을 반환한다")
+    void 복구_200() throws Exception {
+        when(meetingMinutesService.restoreMinutes(eq(10L), any())).thenReturn(result());
+
+        mockMvc.perform(patch("/meetings/10/minutes/restore"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minutesId").value(21))
+                .andExpect(jsonPath("$.title").value("1차 회의록"));
+    }
+
+    @Test
+    @DisplayName("복구할 삭제된 회의록이 없으면 404 MINUTES_001")
+    void 복구_대상없음_404() throws Exception {
+        when(meetingMinutesService.restoreMinutes(any(), any()))
+                .thenThrow(new MeetingMinutesNotFoundException(10L));
+
+        mockMvc.perform(patch("/meetings/10/minutes/restore"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("MINUTES_001"));
+    }
+
+    @Test
+    @DisplayName("복구는 프로젝트 멤버가 아니면 403 MEETING_004")
+    void 복구_권한없음_403() throws Exception {
+        when(meetingMinutesService.restoreMinutes(any(), any()))
+                .thenThrow(new NotProjectMemberException(99L));
+
+        mockMvc.perform(patch("/meetings/10/minutes/restore"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MEETING_004"));
     }

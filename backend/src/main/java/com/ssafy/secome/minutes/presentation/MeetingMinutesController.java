@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,5 +51,24 @@ public class MeetingMinutesController {
             @Valid @RequestBody UpdateMeetingMinutesRequest request
     ) {
         return ResponseEntity.ok(meetingMinutesService.updateMinutes(request.toCommand(meetingId, requesterId)));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long meetingId
+    ) {
+        meetingMinutesService.deleteMinutes(meetingId, requesterId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // 상태 변경이라 PATCH + 동사 세그먼트 — 폴더 이동(/folders/{id}/move)과 같은 관례.
+    // 복구된 회의록을 그대로 돌려줘 프론트가 재조회 없이 그린다.
+    @PatchMapping("/restore")
+    public ResponseEntity<MeetingMinutesResult> restore(
+            @AuthenticationPrincipal Long requesterId,
+            @PathVariable Long meetingId
+    ) {
+        return ResponseEntity.ok(meetingMinutesService.restoreMinutes(meetingId, requesterId));
     }
 }

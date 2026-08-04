@@ -64,9 +64,14 @@ public class MeetingMinutesGenerationService {
         }
     }
 
+    // 지워진 회의록까지 본다(네이티브) — findByMeetingId 는 필터에 걸려 못 보고, 그러면
+    // AI 호출 3분을 마친 뒤에야 유니크 제약에 걸린다. gpt-5 토큰을 쓰기 전에 끊는다.
     private void requireNoExistingMinutes(Long meetingId) {
-        if (meetingMinutesRepository.findByMeetingId(meetingId).isPresent()) {
+        meetingMinutesRepository.findDeletedFlagByMeetingId(meetingId).ifPresent(deleted -> {
+            if (deleted) {
+                throw new MeetingMinutesDeletedException(meetingId);
+            }
             throw new MeetingMinutesAlreadyExistsException(meetingId);
-        }
+        });
     }
 }
