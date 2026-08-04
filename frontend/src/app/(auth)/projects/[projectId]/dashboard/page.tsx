@@ -1,12 +1,11 @@
 'use client';
 
 import { useMutation } from '@tanstack/react-query';
-import { Key, Plus, User, UserPlus } from 'lucide-react';
+import { Key, Plus, UserPlus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
 import { Button, dialog, Tooltip } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
-import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { api } from '@/lib/api';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
@@ -16,7 +15,6 @@ import { InviteCodeDialog } from './components/InviteCodeDialog';
 export default function DashboardPage() {
   const router = useRouter();
   const { projectId } = useParams<{ projectId: string }>();
-  const { data: members = [], isLoading: membersLoading } = useProjectMembers(projectId);
 
   const { mutate: logout } = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
@@ -50,44 +48,7 @@ export default function DashboardPage() {
       </GlobalHeaderPortal>
 
       <div className="w-full max-w-md text-center">
-        {/* 도착 전에는 자리 표시 아바타로 "불러오는 중"을 보여준다 — 뒤늦게 나타나면 화면이 덜컹인다 */}
-        {membersLoading && (
-          <div className="mb-8 flex justify-center -space-x-3">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="border-bg-primary bg-bg-active h-10 w-10 shrink-0 animate-pulse rounded-full border-2"
-              />
-            ))}
-          </div>
-        )}
-        {members.length > 0 && (
-          <div className="mb-8 flex justify-center -space-x-3">
-            {members.map((member) => {
-              const displayName = member.name || member.email || '이름 없음';
-              const tooltipContent = member.email
-                ? `${displayName} (${member.email})`
-                : displayName;
-
-              return (
-                <Tooltip key={member.memberId} content={tooltipContent} position="top">
-                  <div className="border-bg-primary bg-bg-tertiary text-text-primary flex h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-full border-2 text-sm font-bold transition-transform hover:z-10 hover:scale-110">
-                    {member.profileImageUrl ? (
-                      <img
-                        src={member.profileImageUrl}
-                        alt={displayName}
-                        className="h-full w-full rounded-full object-cover"
-                      />
-                    ) : (
-                      <User size={16} />
-                    )}
-                  </div>
-                </Tooltip>
-              );
-            })}
-          </div>
-        )}
-
+        {/* 멤버 프로필 스택은 전역 헤더로 옮겨졌다 (ProjectMemberStack) */}
         <Tooltip
           content="새로운 음성/화상 회의를 개설합니다"
           position="top"

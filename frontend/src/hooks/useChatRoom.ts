@@ -1,9 +1,10 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { toast } from '@/components/common';
-import type { ChatRoomSummary } from '@/hooks/useChatRooms';
+import { CHATROOMS_QUERY_KEY, type ChatRoomSummary } from '@/hooks/useChatRooms';
 import { api } from '@/lib/api';
 import { sendChatMessage } from '@/lib/chatSocket';
 import { useChatStore, type ChatMessage } from '@/store/useChatStore';
@@ -38,6 +39,8 @@ export function useChatRoom(room: ChatRoomSummary) {
   const pendingReadRef = useRef<number | null>(null);
   const readTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const queryClient = useQueryClient();
+
   const putRead = useCallback(
     (messageId: number) => {
       // 서버가 멱등·단조라 중복은 무해하지만, 요청 자체를 줄이기 위해 여기서도 거른다.
@@ -45,9 +48,12 @@ export function useChatRoom(room: ChatRoomSummary) {
       lastSentReadRef.current = messageId;
       void api
         .put(`/api/chatrooms/${roomId}/read`, { lastReadMessageId: messageId })
+        // 읽음 위치가 바뀌면 방 목록의 unreadCount·lastReadMessageId 가 낡는다 —
+        // 60초 폴링을 기다리지 않고 바로 되받아 사이드바 배지를 맞춘다.
+        .then(() => queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY }))
         .catch(() => {});
     },
-    [roomId],
+    [roomId, queryClient],
   );
 
   /** 초당 1회 스로틀(leading + trailing). 방을 보는 동안에만 불린다. */
@@ -72,6 +78,8 @@ export function useChatRoom(room: ChatRoomSummary) {
   // 이 시점까지가 "방을 보는 중"이므로 규약(닫힌 뒤 호출 금지)에 어긋나지 않는다.
   useEffect(() => {
     useChatStore.getState().openRoom(roomId);
+    // 들어오는 순간 방 목록(안 읽음 수·읽음 위치)을 서버에서 새로 받는다 — 폴링(60초)을 기다리지 않는다
+    void queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
     return () => {
       if (readTimerRef.current) clearTimeout(readTimerRef.current);
       readTimerRef.current = null;
@@ -79,7 +87,7 @@ export function useChatRoom(room: ChatRoomSummary) {
       if (buffered.length) putRead(buffered[buffered.length - 1].messageId);
       useChatStore.getState().closeRoom(roomId);
     };
-  }, [roomId, putRead]);
+  }, [roomId, putRead, queryClient]);
 
   /** fromId 이후를 빈 응답이 올 때까지 당긴다. 커서는 REST 응답으로만 전진한다 (계약). */
   const catchUp = useCallback(

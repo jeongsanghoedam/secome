@@ -12,6 +12,8 @@
   - siblingTitles 로 "함께 만들어지는 다른 서류"를 알려 내용 중복을 막는다.
     이걸 안 넘기면 서류끼리 같은 얘기를 반복하고 용어가 달라진다.
 """
+from pathlib import Path
+
 from documents.catalog import (
     DOCUMENT_OUTLINES,
     PRE_MEETING_MINUTES_TITLE,
@@ -20,7 +22,11 @@ from documents.catalog import (
 from documents.prompts.base import MARKDOWN_DEVELOPER_PROMPT
 from documents.schemas import DocumentGenerateRequest
 
-DEVELOPER_PROMPT = MARKDOWN_DEVELOPER_PROMPT
+# 문서 서식 규칙. 내용·수정 이력은 md 파일 쪽을 볼 것.
+# 생성 전용이다 — revision_suggest 에 넣으면 안 되는 이유도 md 상단에 있다.
+_FORMAT_RULES = (Path(__file__).parent / "document_format.md").read_text(encoding="utf-8")
+
+DEVELOPER_PROMPT = MARKDOWN_DEVELOPER_PROMPT + "\n\n" + _FORMAT_RULES
 
 
 def build(data: DocumentGenerateRequest, title: str) -> str:
@@ -67,8 +73,8 @@ def build(data: DocumentGenerateRequest, title: str) -> str:
 
     prompt += (
         "\n규칙:\n"
+        "- 형식·서식은 개발자 프롬프트의 '문서 마크다운 작성 규칙'을 그대로 따를 것.\n"
         "- 이 프로젝트에 맞는 구체적인 내용으로 채울 것. 'TBD'나 '(내용 입력)' 같은 빈칸을 남기지 말 것.\n"
-        "- 표로 정리하는 게 나은 항목은 마크다운 표를 쓸 것.\n"
         f"- 문서 최상단에 '# {title}' 제목을 넣을 것.\n"
     )
     return prompt

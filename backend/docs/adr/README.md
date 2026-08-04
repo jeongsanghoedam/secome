@@ -83,3 +83,4 @@
 | [0014](0014-thin-project-assistant-integration.md) | 챗봇(프로젝트 어시스턴트) 연동은 얇게 둔다 | Proposed |
 | [0015](0015-support-package-for-shared-technical-ports.md) | 도메인 둘 이상이 쓰는 기술 기능은 `support` 에 둔다 | Proposed |
 | [0016](0016-public-upload-bucket-without-access-control.md) | 업로드 파일은 익명 읽기 + 만료 없는 주소로 연다 | Proposed |
+| [0017](0017-markdown-as-single-content-format.md) | 본문 저장 포맷을 마크다운으로 통일한다 (WYSIWYG 입력은 유지) | Proposed |

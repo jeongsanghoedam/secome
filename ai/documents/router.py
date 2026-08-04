@@ -25,7 +25,7 @@ async def recommend_document_templates_endpoint(req: DocumentTemplateRecommendRe
 
 @router.post("/question-recommend", response_model=QuestionRecommendResponse)
 async def recommend_questions_endpoint(req: QuestionRecommendRequest):
-    """프로젝트 생성 시: 기존 인터뷰 문답을 보고 새 인터뷰 질문을 최대 5개 추천 (gpt-4.1-nano)"""
+    """프로젝트 생성 시: 기존 인터뷰 문답을 보고 새 인터뷰 질문을 최대 5개 추천 (gpt-4.1-mini)"""
     return await service.recommend_questions(req)
 
 
@@ -38,7 +38,7 @@ async def generate_document_endpoint(req: DocumentGenerateRequest):
 @router.post("/revision-document", response_model=RevisionDocumentResponse)
 async def select_revision_documents_endpoint(req: RevisionDocumentRequest):
     """
-    최종 회의록과 문서 제목 목록만 보고 고쳐야 할 문서 제목을 추린다 (gpt-4.1-nano).
+    최종 회의록과 문서 제목 목록만 보고 고쳐야 할 문서 제목을 추린다 (gpt-4.1-mini).
 
     본문도 DB 도 보지 않는다. 응답 `titles` 는 요청 `documentTitles` 의 부분집합이며,
     목록에 없던 제목은 서버가 걸러낸다. 무거운 revision-suggest 앞단에서 대상을 줄이는 용도.

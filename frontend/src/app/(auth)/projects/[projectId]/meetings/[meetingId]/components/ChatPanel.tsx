@@ -147,22 +147,34 @@ export function ChatPanel({
     }
   };
 
-  // 파티클을 붙일 대상 — 방금 내가 보낸 이모지 메시지의 항목 id
-  const [burst, setBurst] = useState<{ entryId: string; emoji: string } | null>(null);
+  // 파티클을 붙일 이모지 항목들. 내가 보낸 것만이 아니라 상대가 보낸 것도 —
+  // 스토어에 "새로" 들어온 단일 이모지 메시지를 감지해 터뜨린다.
+  const [bursts, setBursts] = useState<{ entryId: string; emoji: string }[]>([]);
+  // 이미 본 항목 id. 첫 렌더의 과거 로그와 백필(동기화)로 끼어든 옛 메시지는 터뜨리지 않는다.
+  const burstSeenRef = useRef<Set<string> | null>(null);
 
-  const sendEmoji = async (emoji: string) => {
-    const result = await onSend(emoji);
-    if (result === 'failed') {
-      toast.error('메시지를 보내지 못했습니다.');
+  useEffect(() => {
+    if (burstSeenRef.current === null) {
+      burstSeenRef.current = new Set(entries.map((entry) => entry.id));
       return;
     }
-    if (result !== 'sent') return; // throttled — 메시지가 안 갔으니 파티클도 없다
-    // 내 메시지는 send() 안에서 로그에 동기적으로 추가된다 — 방금 보낸 이모지 항목을 뒤에서 찾는다
-    const { entries: latest } = useMeetingChatStore.getState();
-    const mine = [...latest]
-      .reverse()
-      .find((e) => e.kind === 'chat' && e.senderId === localIdentity && e.body === emoji);
-    if (mine) setBurst({ entryId: mine.id, emoji });
+    const seen = burstSeenRef.current;
+    const fresh: { entryId: string; emoji: string }[] = [];
+    for (const entry of entries) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      // 동기화 중에 들어온 항목은 과거 대화의 백필이다 — 조용히 등록만 한다
+      if (!isSyncing && entry.kind === 'chat' && isEmojiOnly(entry.body)) {
+        fresh.push({ entryId: entry.id, emoji: entry.body });
+      }
+    }
+    if (fresh.length > 0) setBursts((prev) => [...prev, ...fresh]);
+  }, [entries, isSyncing]);
+
+  const sendEmoji = async (emoji: string) => {
+    // 파티클은 위 효과가 스토어에 추가된 내 메시지를 감지해 터뜨린다
+    const result = await onSend(emoji);
+    if (result === 'failed') toast.error('메시지를 보내지 못했습니다.');
   };
 
   return (
@@ -274,10 +286,18 @@ export function ChatPanel({
                   >
                     {entry.body}
                   </p>
-                  {/* 방금 보낸 이모지에서 같은 이모지가 솟아오른다 */}
-                  {burst?.entryId === entry.id && (
-                    <EmojiBurst emoji={burst.emoji} onDone={() => setBurst(null)} />
-                  )}
+                  {/* 방금 오간 이모지(보낸 것·받은 것 모두)에서 같은 이모지가 솟아오른다 */}
+                  {bursts
+                    .filter((b) => b.entryId === entry.id)
+                    .map((b) => (
+                      <EmojiBurst
+                        key={b.entryId}
+                        emoji={b.emoji}
+                        onDone={() =>
+                          setBursts((prev) => prev.filter((p) => p.entryId !== b.entryId))
+                        }
+                      />
+                    ))}
                 </div>
               );
             })}

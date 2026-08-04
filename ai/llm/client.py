@@ -39,7 +39,7 @@ TRANSCRIPTION_URL = GMS_TRANSCRIPTION_URL
 
 # gpt-5 추론은 지연이 길 수 있어 타임아웃을 넉넉히 둔다.
 SUMMARY_TIMEOUT_SECONDS = 180.0
-# 챗봇(nano)은 응답이 빠르다. 도구 호출 루프가 여러 번 돌아도 이 안에서 끝난다.
+# 챗봇(mini)은 응답이 빠르다. 도구 호출 루프가 여러 번 돌아도 이 안에서 끝난다.
 CHAT_TIMEOUT_SECONDS = 60.0
 # 긴 녹음은 변환에 수 분이 걸린다.
 TRANSCRIPTION_TIMEOUT_SECONDS = 300.0
@@ -79,7 +79,7 @@ async def call_summary_model(developer_prompt: str, user_prompt: str, json_mode:
 
 async def call_chat_model(system_prompt: str, user_prompt: str, json_mode: bool = False) -> str:
     """
-    Light 모델(gpt-4.1-nano) 단발 호출. 도구(Function Calling)는 붙이지 않는다.
+    Light 모델(gpt-4.1-mini) 단발 호출. 도구(Function Calling)는 붙이지 않는다.
 
     gpt-5 와 달리 'system' 역할을 쓰고 max_tokens/temperature 를 받는다.
     도구 루프가 필요한 챗봇은 chat/service.py 가 따로 돈다.
@@ -102,7 +102,7 @@ async def call_chat_model(system_prompt: str, user_prompt: str, json_mode: bool 
             resp.raise_for_status()
             data = resp.json()
         except Exception:
-            logger.exception("GMS API(nano) 호출 오류")
+            logger.exception("GMS API(mini) 호출 오류")
             raise HTTPException(status_code=502, detail="AI 응답 생성 중 오류가 발생했습니다.")
 
     choices = data.get("choices") or []
