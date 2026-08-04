@@ -354,4 +354,131 @@ class AiServerClientTest {
         assertThatThrownBy(() -> client.generateDraft(BRIEF, SPEC))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
+
+    private void 질문_추천_응답이(String json) {
+        server.expect(requestTo("http://ai-test/ai/documents/question-recommend"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 문답을 실어 보내고 recommendQuestion 껍데기를 벗겨 돌려준다")
+    void recommendQuestions_요청_응답() {
+        server.expect(requestTo("http://ai-test/ai/documents/question-recommend"))
+                .andExpect(method(HttpMethod.POST))
+                // 본문 형태를 못 박는다. 키가 어긋나면 AI 서버가 문답을 통째로 무시한다.
+                .andExpect(content().json("""
+                        {"projectName": "세컴 회의 비서",
+                         "projectDescription": "설명",
+                         "questions": [{"question": "팀 규모는?", "answer": "6명"}]}
+                        """, JsonCompareMode.STRICT))
+                .andRespond(withSuccess("""
+                        {"questions": [{"recommendQuestion": "타깃 사용자는 누구인가요?"},
+                                       {"recommendQuestion": "핵심 기능의 우선순위는?"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        List<String> questions = client.recommendQuestions(new ProjectBrief(
+                "세컴 회의 비서", "설명", List.of(new InterviewQa("팀 규모는?", "6명"))));
+
+        server.verify();
+        assertThat(questions).containsExactly("타깃 사용자는 누구인가요?", "핵심 기능의 우선순위는?");
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 빈 배열을 정상 응답으로 다룬다 - 더 물을 것 없음")
+    void recommendQuestions_빈_추천() {
+        질문_추천_응답이("""
+                {"questions": []}
+                """);
+
+        assertThat(client.recommendQuestions(BRIEF)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 쓸 수 없는 원소만 걸러 내고 나머지는 살린다")
+    void recommendQuestions_원소_필터() {
+        질문_추천_응답이("""
+                {"questions": [{"recommendQuestion": "  살아남는 질문  "},
+                               {"recommendQuestion": null},
+                               {"recommendQuestion": "   "},
+                               {"recommendQuestion": "%s"},
+                               {"recommendQuestion": "%s"}]}
+                """.formatted("길".repeat(501), "긴".repeat(500)));
+
+        // 하나가 이상하다고 전체를 실패로 다루지 않는다 - 추천은 서로 독립인 제안이다
+        List<String> questions = client.recommendQuestions(BRIEF);
+
+        assertThat(questions).hasSize(2);
+        assertThat(questions.getFirst()).isEqualTo("살아남는 질문");   // trim 됨
+        // 저장 상한과 계약을 맞춘다 - 501자는 빼고 정확히 500자는 통과
+        assertThat(questions.getLast()).hasSize(500);
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 같은 질문을 하나로 줄인다")
+    void recommendQuestions_중복_제거() {
+        질문_추천_응답이("""
+                {"questions": [{"recommendQuestion": "타깃 사용자는?"},
+                               {"recommendQuestion": "타깃 사용자는?"},
+                               {"recommendQuestion": "예산은?"}]}
+                """);
+
+        assertThat(client.recommendQuestions(BRIEF)).containsExactly("타깃 사용자는?", "예산은?");
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 5개를 넘게 오면 잘라 낸다")
+    void recommendQuestions_개수_절단() {
+        질문_추천_응답이("""
+                {"questions": [{"recommendQuestion": "질문1"}, {"recommendQuestion": "질문2"},
+                               {"recommendQuestion": "질문3"}, {"recommendQuestion": "질문4"},
+                               {"recommendQuestion": "질문5"}, {"recommendQuestion": "질문6"}]}
+                """);
+
+        // AI 명세도 최대 5개지만 저쪽 약속을 믿고 흘려보내지 않는다 - 곧 저장 슬롯을 차지하는 값이다
+        assertThat(client.recommendQuestions(BRIEF))
+                .containsExactly("질문1", "질문2", "질문3", "질문4", "질문5");
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 questions 필드가 없으면 AiServerCommunicationException으로 변환한다")
+    void recommendQuestions_필드_누락() {
+        질문_추천_응답이("""
+                {}
+                """);
+
+        assertThatThrownBy(() -> client.recommendQuestions(BRIEF))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 questions 가 명시적 null 이어도 AiServerCommunicationException으로 변환한다")
+    void recommendQuestions_명시적_null() {
+        질문_추천_응답이("""
+                {"questions": null}
+                """);
+
+        // 빈 배열(정상)과 달리 읽을 게 없다는 뜻이다
+        assertThatThrownBy(() -> client.recommendQuestions(BRIEF))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 응답 본문이 비면 AiServerCommunicationException으로 변환한다")
+    void recommendQuestions_빈_본문() {
+        server.expect(requestTo("http://ai-test/ai/documents/question-recommend"))
+                .andRespond(withSuccess());
+
+        assertThatThrownBy(() -> client.recommendQuestions(BRIEF))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("recommendQuestions()는 AI 서버가 non-2xx를 주면 AiServerCommunicationException으로 변환한다")
+    void recommendQuestions_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/documents/question-recommend"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.recommendQuestions(BRIEF))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
 }

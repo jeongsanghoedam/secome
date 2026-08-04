@@ -3,10 +3,13 @@ package com.ssafy.secome.ai.infrastructure;
 import com.ssafy.secome.ai.application.DocumentDrafter;
 import com.ssafy.secome.ai.application.DraftSpec;
 import com.ssafy.secome.ai.application.GeneratedDraft;
+import com.ssafy.secome.ai.application.InterviewAdvisor;
 import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.TemplateRecommendation;
 import com.ssafy.secome.ai.application.TemplateSuggestion;
+import com.ssafy.secome.project.application.ProjectInterviewPolicy;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -17,7 +20,11 @@ import org.springframework.web.client.RestClientException;
 // (ai/docs/API.md 6.2). 인증이 없는 서버라, memberId는 호출하는 쪽(application)이
 // @AuthenticationPrincipal에서 받은 값만 넣어야 한다 — 이 클래스는 그 값을 검증하지 않는다.
 @Component
-public class AiServerClient implements DocumentDrafter {
+public class AiServerClient implements DocumentDrafter, InterviewAdvisor {
+
+    // AI 명세도 최대 5개지만, 저쪽 약속을 믿고 그대로 흘려보내지 않는다 — 이 값들은
+    // 화면에 노출되고 곧 저장 슬롯을 차지한다.
+    private static final int MAX_RECOMMENDED_QUESTIONS = 5;
 
     // documents.title 컬럼 제한과 같은 수. 넘으면 저장이 DB 에서 깨지므로 경계에서 막는다.
     private static final int MAX_TITLE_LENGTH = 300;
@@ -103,6 +110,51 @@ public class AiServerClient implements DocumentDrafter {
         }
         return templates.stream()
                 .map(t -> new TemplateSuggestion(t.title(), t.description()))
+                .toList();
+    }
+
+    // 이미 물어본 것과 겹치지 않는 인터뷰 질문을 받아온다(ai/docs/API.md 질문 추천).
+    // 가벼운 모델이라 수 초 수준이고, 저장하는 것이 없어 재시도해도 남는 흔적이 없다.
+    @Override
+    public List<String> recommendQuestions(ProjectBrief brief) {
+        QuestionRecommendResponse response;
+        try {
+            response = restClient.post()
+                    .uri("/ai/documents/question-recommend")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new QuestionRecommendRequest(
+                            brief.projectName(), brief.projectDescription(), brief.interviewAnswers()))
+                    .retrieve()
+                    .body(QuestionRecommendResponse.class);
+        } catch (RestClientException e) {
+            throw new AiServerCommunicationException(e);
+        }
+        // 빈 배열은 "더 물을 것 없음"이라는 정상 응답이지만, 본문이 없거나 questions 자체가
+        // 없는 것은 읽을 게 없다는 뜻이라 통신 실패로 다룬다 — 둘이 구분되는 게 핵심이다.
+        if (response == null || response.questions() == null) {
+            throw new AiServerCommunicationException(new IllegalStateException("질문 추천 응답에 questions 가 없다"));
+        }
+        return cleanUp(response.questions());
+    }
+
+    /**
+     * 원소 단위로 걸러 낸다 — 추천은 서로 독립인 제안이라, 하나가 이상하다고 초안(전문 한 건)처럼
+     * 전체를 실패로 다룰 이유가 없다.
+     *
+     * <p>길이로 거르는 것은 <b>저장 상한과 계약을 맞추기 위해서</b>다. AI 질문 스키마에는 길이
+     * 제한이 없어서, 그냥 두면 상한을 넘는 질문을 화면에 보여준 뒤 사용자가 답했을 때 답변 추가가
+     * 400 으로 거절하는 모순이 생긴다.
+     */
+    private static List<String> cleanUp(List<QuestionRecommendResponse.Question> questions) {
+        return questions.stream()
+                .filter(Objects::nonNull)
+                .map(QuestionRecommendResponse.Question::recommendQuestion)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(question -> !question.isEmpty()
+                        && question.length() <= ProjectInterviewPolicy.QUESTION_TEXT_MAX_LENGTH)
+                .distinct()
+                .limit(MAX_RECOMMENDED_QUESTIONS)
                 .toList();
     }
 
