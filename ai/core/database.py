@@ -81,8 +81,34 @@ async def _ensure_vector_schema(pool: asyncpg.Pool):
                 "CREATE INDEX IF NOT EXISTS idx_document_chunks_vec "
                 "ON document_chunks USING hnsw (embedding vector_cosine_ops)"
             )
+            # 회의록(meeting_minutes) 조각. 회의록은 documents 가 아니라 별도 테이블에
+            # 저장되므로(회의당 1건, meeting_id 유일) 조각 테이블도 따로 둔다.
+            # 키가 UUID 가 아니라 meeting_id(BIGINT)인 것 말고는 document_chunks 와 같다.
+            await conn.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS minutes_chunks (
+                    meeting_id        BIGINT NOT NULL,
+                    chunk_index       INT NOT NULL,
+                    project_id        BIGINT NOT NULL,
+                    heading           TEXT NOT NULL,
+                    content           TEXT NOT NULL,
+                    source_updated_at TIMESTAMP NOT NULL,
+                    embedding         vector({EMBEDDING_DIM}) NOT NULL,
+                    embedded_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (meeting_id, chunk_index)
+                )
+                """
+            )
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_minutes_chunks_project "
+                "ON minutes_chunks (project_id)"
+            )
+            await conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_minutes_chunks_vec "
+                "ON minutes_chunks USING hnsw (embedding vector_cosine_ops)"
+            )
         VECTOR_READY = True
-        print("✅ pgvector 스키마 준비 완료 (document_chunks)")
+        print("✅ pgvector 스키마 준비 완료 (document_chunks, minutes_chunks)")
     except Exception as e:
         VECTOR_READY = False
         logger.warning("pgvector 스키마 준비 실패 → 키워드 검색으로 폴백: %s", e)
