@@ -41,7 +41,12 @@ function MarkdownLink({ href, children }: { href?: string; children?: ReactNode 
         </Link>
       );
     }
-    return <Link href={normalized}>{children}</Link>;
+    // 가로챌 곳이 없으면 새 탭 — 챗봇 대화는 컴포넌트 상태라 같은 탭으로 이동하면 사라진다
+    return (
+      <Link href={normalized} target="_blank" rel="noreferrer">
+        {children}
+      </Link>
+    );
   }
   return (
     <a href={normalized} target="_blank" rel="noreferrer">
