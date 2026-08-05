@@ -330,6 +330,29 @@ class ConnectedMemberServiceTest {
     }
 
     @Test
+    @DisplayName("녹화(EGRESS) 참가자는 결과에서 제외되고 회원 참가자만 남는다")
+    void 녹화_참가자는_제외() throws IOException {
+        stubMeeting(1L, 10L, 1L);
+        when(meetingParticipantRepository.findByMeetingId(1L))
+                .thenReturn(List.of(MeetingParticipant.host(1L, 5L)));
+
+        LivekitModels.ParticipantInfo egress = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("EG_oRzibqMSybUQ")
+                .setKind(LivekitModels.ParticipantInfo.Kind.EGRESS)
+                .build();
+        LivekitModels.ParticipantInfo member = LivekitModels.ParticipantInfo.newBuilder()
+                .setIdentity("5")
+                .build();
+        Call<List<LivekitModels.ParticipantInfo>> call = listParticipantsCall(ok(List.of(egress, member)));
+        when(roomServiceClient.listParticipants("1")).thenReturn(call);
+
+        List<ConnectedMember> result = connectedMemberService.list(1L, 1L);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).memberId()).isEqualTo(5L);
+    }
+
+    @Test
     @DisplayName("초대 명단에 동일 memberId 중복 레코드가 있으면 participantId가 더 작은 쪽으로 병합되고 예외 없이 처리된다")
     void 중복_memberId는_작은_ID로_병합() throws IOException {
         stubMeeting(1L, 10L, 1L);
