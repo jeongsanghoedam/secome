@@ -10,6 +10,15 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '20'))
         // 무언가 매달려 있을 때 executor 를 영원히 점유하지 않게 한다.
         timeout(time: 20, unit: 'MINUTES')
+        // 같은 브랜치의 빌드가 겹치면 배포가 시간을 역행할 수 있다 — 머지가 연달아
+        // 들어와 빌드 두 개가 동시에 돌면, 먼저 시작한(= 옛 소스) 빌드가 나중에
+        // 끝나면서 그게 최종 배포본이 된다. 각 빌드는 자기 workspace 소스로
+        // compose up 을 하므로 도착 순서가 아니라 완료 순서가 결과를 정한다.
+        //
+        // 이건 잡 단위 옵션이다. Multibranch 는 브랜치마다 별도 잡이라
+        // develop 잡과 main 잡이 겹치는 것은 이걸로 막지 못한다 — 그쪽은
+        // Frontend Build / AI Build 의 태그 분리로 막는다.
+        disableConcurrentBuilds()
         // 콘솔 로그에 타임스탬프. 어느 스테이지가 느린지 바로 보인다.
         timestamps()
     }
