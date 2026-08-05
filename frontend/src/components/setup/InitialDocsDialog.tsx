@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Badge, Button, Dialog, dialog, Loader, toast } from '@/components/common';
+import { useProjects } from '@/hooks/useProjects';
 import {
   InterviewAnswerInput,
   setupErrorMessage,
@@ -12,6 +13,7 @@ import {
   useInterviewQuestionRecommendations,
   useTemplateRecommendations,
 } from '@/hooks/useProjectSetup';
+import { ApiError } from '@/lib/api';
 
 type Step = 'intro' | 'interview' | 'template' | 'generate';
 type GenerateStatus = 'pending' | 'creating' | 'done' | 'failed';
@@ -60,6 +62,7 @@ function InterviewStep({
     mutate: recommend,
     data: recommendation,
     isPending: isRecommending,
+    isIdle: isRecommendIdle,
     isError,
     error,
   } = useInterviewQuestionRecommendations(projectId);
@@ -86,11 +89,17 @@ function InterviewStep({
         if (after === 'more') recommend();
         else onDone();
       },
-      onError: (err) => toast.error(setupErrorMessage(err)),
+      onError: (err) => {
+        toast.error(setupErrorMessage(err));
+        // 문답 상한 초과(409)는 재전송 금지 — 라운드를 끝내고 서류 추천으로 넘어간다 (스펙)
+        if (err instanceof ApiError && err.code === 'PROJECT_011') onDone();
+      },
     });
   };
 
-  if (isRecommending) {
+  // 추천은 마운트 직후 effect 에서 시작한다 — idle(첫 페인트)도 로딩으로 취급해야
+  // "질문 없음" 화면이 한 프레임 번쩍이지 않는다
+  if (isRecommending || isRecommendIdle) {
     return (
       <>
         <Dialog.Header>추가로 궁금한 것을 물어볼게요</Dialog.Header>
@@ -150,8 +159,9 @@ function InterviewStep({
           {recommendation?.totalCount}/{recommendation?.maxCount})
         </p>
         {questions.map((q) => (
-          <div key={q} className="flex flex-col gap-1">
-            <label className="text-text-primary text-sm font-medium">{q}</label>
+          // label 이 textarea 를 감싸 htmlFor 없이도 연결된다
+          <label key={q} className="flex flex-col gap-1">
+            <span className="text-text-primary text-sm font-medium">{q}</span>
             <textarea
               value={answers[q] ?? ''}
               onChange={(e) => setAnswers((prev) => ({ ...prev, [q]: e.target.value }))}
@@ -159,7 +169,7 @@ function InterviewStep({
               placeholder="건너뛰려면 비워두세요"
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted min-h-16 rounded-sm border px-3 py-2 text-sm focus:outline-none"
             />
-          </div>
+          </label>
         ))}
       </Dialog.Body>
       <Dialog.Footer>
@@ -187,7 +197,7 @@ function TemplateStep({
   onCancel: () => void;
   onSubmit: (items: DraftItem[]) => void;
 }) {
-  const { mutate: recommend, data, isPending, isError, error } = useTemplateRecommendations(projectId);
+  const { mutate: recommend, data, isPending, isIdle, isError, error } = useTemplateRecommendations(projectId);
   const startedRef = useRef(false);
   const [items, setItems] = useState<TemplateItem[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -217,6 +227,11 @@ function TemplateStep({
       toast.error('이미 목록에 있는 제목이에요.');
       return;
     }
+    // siblingTitles 상한(30)과 같은 계약 — 초과분은 서버가 400 으로 거절한다
+    if (items.length >= 30) {
+      toast.error('서류는 한 번에 최대 30개까지 만들 수 있어요.');
+      return;
+    }
     const description = customDescription.trim();
     setSelected((prev) => new Set(prev).add(items.length));
     setItems((prev) => [...prev, { title, description, source: 'custom' as const }]);
@@ -232,7 +247,8 @@ function TemplateStep({
       return next;
     });
 
-  if (isPending) {
+  // idle(마운트 첫 프레임)도 로딩으로 취급 — "추천 없음" 화면 번쩍임 방지
+  if (isPending || isIdle) {
     return (
       <>
         <Dialog.Header>어떤 서류가 필요한지 살펴볼게요</Dialog.Header>
@@ -405,6 +421,8 @@ function GenerateStep({
   const allSettled = statuses.every((s) => s === 'done' || s === 'failed');
   const doneCount = statuses.filter((s) => s === 'done').length;
   const failedCount = statuses.filter((s) => s === 'failed').length;
+  // 재시도는 풀 밖에서 나가므로, 진행 중인 요청이 상한을 채우고 있으면 잠근다 (동시 ≤5 계약)
+  const atCapacity = statuses.filter((s) => s === 'creating').length >= GENERATE_CONCURRENCY;
 
   return (
     <>
@@ -432,7 +450,12 @@ function GenerateStep({
               {statuses[i] === 'failed' && (
                 <>
                   <Badge variant="error">실패</Badge>
-                  <Button size="sm" variant="secondary" onClick={() => runItem(i)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={atCapacity}
+                    onClick={() => runItem(i)}
+                  >
                     재시도
                   </Button>
                 </>
@@ -462,28 +485,40 @@ function GenerateStep({
  */
 export function InitialDocsDialog({
   projectId,
-  isLeader,
   showIntro = false,
 }: {
   projectId: string;
-  isLeader: boolean;
   showIntro?: boolean;
 }) {
-  const [step, setStep] = useState<Step>(
-    showIntro ? 'intro' : isLeader ? 'interview' : 'template',
-  );
+  // 리더 판별은 열리는 시점이 아니라 여기서 산다 — 캐시가 아직일 때 열려도
+  // 인트로를 읽는 사이 로드돼, 리더가 인터뷰 단계를 잃지 않는다.
+  const { data: projects = [], isFetched } = useProjects();
+  const isLeader = projects.find((p) => p.projectId === Number(projectId))?.role === 'LEADER';
+
+  const [step, setStep] = useState<Step | 'entry'>(showIntro ? 'intro' : 'entry');
   const [draftItems, setDraftItems] = useState<DraftItem[]>([]);
 
   const goToTemplate = () => setStep('template');
+  // 인터뷰 문답 저장은 리더 전용 API 라, 리더가 아니면 그 단계를 건너뛴다
+  const startFlow = () => setStep(isLeader ? 'interview' : 'template');
+
+  // 인트로 없이 열린 경우(문서 페이지) — role 이 실리는 대로 시작 단계를 정한다.
+  // isFetched: 조회가 실패로 끝나도(멤버 취급 강등) 로더에 갇히지 않는다.
+  useEffect(() => {
+    if (step === 'entry' && (projects.length > 0 || isFetched)) startFlow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, projects.length, isFetched]);
 
   return (
     <Dialog>
-      {step === 'intro' && (
-        <IntroStep
-          onStart={() => setStep(isLeader ? 'interview' : 'template')}
-          onSkip={() => dialog.close()}
-        />
+      {step === 'entry' && (
+        <Dialog.Body>
+          <div className="flex justify-center py-10">
+            <Loader />
+          </div>
+        </Dialog.Body>
       )}
+      {step === 'intro' && <IntroStep onStart={startFlow} onSkip={() => dialog.close()} />}
       {step === 'interview' && (
         <InterviewStep projectId={projectId} onSkip={goToTemplate} onDone={goToTemplate} />
       )}
