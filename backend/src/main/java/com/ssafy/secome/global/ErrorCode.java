@@ -11,6 +11,7 @@ public enum ErrorCode {
     COMMON_003(HttpStatus.FORBIDDEN, "COMMON_003", "접근 권한이 없습니다."),
     COMMON_004(HttpStatus.NOT_FOUND, "COMMON_004", "요청한 리소스를 찾을 수 없습니다."),
     COMMON_005(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_005", "지원하지 않는 HTTP 메서드입니다."),
+    COMMON_006(HttpStatus.PAYLOAD_TOO_LARGE, "COMMON_006", "업로드할 수 있는 크기를 넘었습니다."),
     COMMON_500(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 오류가 발생했습니다."),
 
     AUTH_001(HttpStatus.UNAUTHORIZED, "AUTH_001", "Access Token이 유효하지 않거나 만료되었습니다."),
@@ -49,6 +50,10 @@ public enum ErrorCode {
     PROJECT_006(HttpStatus.FORBIDDEN, "PROJECT_006", "해당 프로젝트의 멤버가 아닙니다."),
     PROJECT_007(HttpStatus.NOT_FOUND, "PROJECT_007", "존재하지 않는 프로젝트입니다."),
     PROJECT_008(HttpStatus.NOT_FOUND, "PROJECT_008", "유효하지 않은 초대 코드입니다."),
+    PROJECT_009(HttpStatus.BAD_REQUEST, "PROJECT_009", "png, jpeg, webp 이미지만 올릴 수 있습니다."),
+    PROJECT_010(HttpStatus.PAYLOAD_TOO_LARGE, "PROJECT_010", "대표 이미지는 5MB를 넘을 수 없습니다."),
+    // 요청 형식이 틀린 게(400) 아니라 리소스의 현재 상태와 충돌하는 요청이다 — 정원 초과와 같은 계열
+    PROJECT_011(HttpStatus.CONFLICT, "PROJECT_011", "인터뷰 문답은 프로젝트당 최대 30개입니다."),
 
     FOLDER_001(HttpStatus.NOT_FOUND, "FOLDER_001", "폴더를 찾을 수 없습니다."),
     FOLDER_002(HttpStatus.FORBIDDEN, "FOLDER_002", "해당 프로젝트의 멤버가 아닙니다."),
@@ -58,6 +63,12 @@ public enum ErrorCode {
     MINUTES_002(HttpStatus.CONFLICT, "MINUTES_002", "다른 사용자가 먼저 수정했습니다. 새로고침 후 다시 시도해주세요."),
     MINUTES_003(HttpStatus.CONFLICT, "MINUTES_003", "이미 회의록이 생성된 회의입니다."),
     MINUTES_004(HttpStatus.CONFLICT, "MINUTES_004", "대화 기록이 없어 회의록을 생성할 수 없습니다."),
+    MINUTES_005(HttpStatus.CONFLICT, "MINUTES_005", "삭제된 회의록이 있습니다. 복구해서 사용해주세요."),
+
+    REVISION_001(HttpStatus.CONFLICT, "REVISION_001", "이 회의에 이미 진행 중인 갱신 잡이 있습니다."),
+    REVISION_002(HttpStatus.CONFLICT, "REVISION_002", "완료되지 않았거나 이미 처리된 제안입니다."),
+    REVISION_003(HttpStatus.CONFLICT, "REVISION_003", "문서가 그 사이 변경되어 적용할 수 없습니다."),
+    REVISION_004(HttpStatus.NOT_FOUND, "REVISION_004", "제안을 찾을 수 없습니다."),
 
     // STOMP 경로에서는 이 코드들이 JSON 으로 나가지 않는다 — 프레임 거부로만 나타난다.
     CHAT_001(HttpStatus.NOT_FOUND, "CHAT_001", "채팅방을 찾을 수 없습니다."),
@@ -66,7 +77,11 @@ public enum ErrorCode {
     AI_001(HttpStatus.SERVICE_UNAVAILABLE, "AI_001", "답변을 생성하지 못했습니다. 잠시 후 다시 시도해주세요."),
     AI_002(HttpStatus.GATEWAY_TIMEOUT, "AI_002", "답을 찾는 데 너무 오래 걸렸습니다. 질문을 더 구체적으로 해주세요."),
     AI_003(HttpStatus.FORBIDDEN, "AI_003", "해당 프로젝트의 멤버가 아닙니다."),
-    AI_004(HttpStatus.TOO_MANY_REQUESTS, "AI_004", "AI 요청이 너무 잦습니다. 잠시 후 다시 시도해주세요.");
+    AI_004(HttpStatus.TOO_MANY_REQUESTS, "AI_004", "AI 요청이 너무 잦습니다. 잠시 후 다시 시도해주세요."),
+
+    FILE_001(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 저장소에 접근하지 못했습니다."),
+
+    GRAPH_001(HttpStatus.FORBIDDEN, "GRAPH_001", "해당 프로젝트의 멤버가 아닙니다.");
 
     private final HttpStatus status;
     private final String code;

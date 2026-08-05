@@ -36,6 +36,25 @@ class DocumentTemplateRecommendResponse(BaseModel):
 
 
 # ---------------------------------------------------------
+# 사전 인터뷰 질문 추천
+#   입력은 template-recommend 와 동일하다. 이미 있는 질문·답변을 보고
+#   프로젝트를 구체화할 새 질문을 최대 5개 만들어 준다.
+# ---------------------------------------------------------
+
+class QuestionRecommendRequest(DocumentTemplateRecommendRequest):
+    pass
+
+
+class RecommendedQuestion(BaseModel):
+    recommendQuestion: str
+
+
+class QuestionRecommendResponse(BaseModel):
+    # 최대 5개. 추천할 것이 없으면 빈 배열.
+    questions: List[RecommendedQuestion] = []
+
+
+# ---------------------------------------------------------
 # 서류 생성
 #   서류 한 건당 요청 한 건. 여러 건을 만들 때는 백엔드가 병렬로 호출한다.
 #   한 요청에 여러 서류를 담으면 응답이 길어져 뒤쪽 서류가 껍데기가 되고,
@@ -67,7 +86,7 @@ class DocumentGenerateResponse(BaseModel):
 #   DB 를 보지 않는다 — 요청 본문만으로 완결된다. 저장은 백엔드가 한다.
 #
 #   여러 건은 백엔드가 병렬로 호출한다. 대상 문서를 고르는 일은
-#   revision-document(nano)가 앞단에서 맡는다.
+#   revision-document(mini)가 앞단에서 맡는다.
 # ---------------------------------------------------------
 
 class DocumentRevisionSuggestRequest(BaseModel):

@@ -9,6 +9,7 @@ import { useLiveKitRoom } from '@/hooks/useLiveKitRoom';
 import { useMeetingChat } from '@/hooks/useMeetingChat';
 import { useMeetings } from '@/hooks/useMeetings';
 import { ApiError } from '@/lib/api';
+import { useJobWatchStore } from '@/store/useJobWatchStore';
 import { useMeetingChatStore } from '@/store/useMeetingChatStore';
 import { useMeetingSettingsStore } from '@/store/useMeetingSettingsStore';
 
@@ -23,6 +24,9 @@ import { RoomAudio } from './components/RoomAudio';
 export default function MeetingRoomPage() {
   const router = useRouter();
   const { projectId, meetingId } = useParams<{ projectId: string; meetingId: string }>();
+
+  // 회의가 끝나면 회의록 페이지로 — 방금 끝난 회의는 회의록이 아직 없으니 대화 로그 탭부터.
+  const minutesPath = `/projects/${projectId}/minutes/${meetingId}?tab=transcript`;
 
   const { isMicOn: initialMic, isCamOn: initialCam } = useMeetingSettingsStore();
 
@@ -48,14 +52,22 @@ export default function MeetingRoomPage() {
     error,
     role,
   } = useLiveKitRoom(meetingId, {
+    projectId,
+    meetingTitle,
     initialMic,
     initialCam,
     onDisconnected: (reason) => {
       // 내가 건 disconnect(퇴장·회의 종료)는 각 핸들러가 목적지를 정한다 — 여기선 서버발 끊김만.
       if (reason === DisconnectReason.CLIENT_INITIATED) return;
-      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 결과 페이지로
+      // 호스트가 회의를 종료하면 서버가 LiveKit 방을 삭제한다 → 참가자는 회의록 페이지로
       if (reason === DisconnectReason.ROOM_DELETED) {
-        router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
+        // 대화 로그 변환은 참가자에게도 기다릴 일이다 — 호스트만 알림을 받으면
+        // 나머지는 로그가 준비된 걸 알 방법이 없다(호스트 쪽은 endMeeting 이 등록한다).
+        useJobWatchStore
+          .getState()
+          .watch({ type: 'transcript', projectId, meetingId, label: meetingTitle });
+        toast.info('호스트가 회의를 종료했어요. 대화 로그 변환이 끝나면 알려드릴게요.');
+        router.replace(minutesPath);
         return;
       }
       router.replace(`/projects/${projectId}/meetings/${meetingId}/entry`);
@@ -77,7 +89,9 @@ export default function MeetingRoomPage() {
   const handleEndMeeting = async () => {
     try {
       await endMeeting();
-      router.replace(`/projects/${projectId}/meetings/${meetingId}/result`);
+      // 종료 후 녹음 변환이 이어진다 — 얼마나 기다려야 하는지 알려 준다(완료는 벨로 온다)
+      toast.success('회의를 종료했어요. 대화 로그 변환이 끝나면 알려드릴게요.');
+      router.replace(minutesPath);
     } catch (error) {
       // 실패해도 나가버리면 호스트가 실패를 모르고, 그대로 아무도 재시도하지 않는다.
       // 종료는 멱등하므로(이미 선점된 회의는 곧바로 재시도된다) 방에 남겨 다시 누를 수 있게 한다.

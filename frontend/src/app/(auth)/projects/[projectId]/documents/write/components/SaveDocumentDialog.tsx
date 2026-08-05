@@ -12,7 +12,7 @@ import {
   DocumentCategory,
   DocumentDetail,
   FOLDER_NAME_HINT,
-  TREE_QUERY_KEY,
+  invalidateDocumentViews,
 } from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
@@ -53,14 +53,14 @@ export function SaveDocumentDialog({
     mutationFn: () => {
       const body = { category, title, content };
       return isEdit
-        ? api.put<DocumentSaveResponse>(`/api/projects/${projectId}/documents/${initial.id}`, body)
+        ? api.put<DocumentSaveResponse>(`/api/documents/${initial.id}`, body)
         : api.post<DocumentSaveResponse>(`/api/projects/${projectId}/documents`, {
             ...body,
             folderId: folderPath.at(-1)?.id,
           });
     },
     onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(initial.id) });
       }

@@ -24,6 +24,17 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:./.env[.properties]
 
+  # 기본값이 파일 1MB 라 안 올리면 업로드가 전부 막힌다.
+  #
+  # 이 상한은 프로퍼티 한 벌뿐이라 용처별로 나눌 수 없다. 그래서 가장 큰 용처(채팅 첨부)에
+  # 맞추고, 더 작아야 하는 것은 도메인이 검증한다 — 대표 이미지는 5MB
+  # (ProjectImage.MAX_BYTES). 여기를 넘으면 우리 코드에 닿기 전에 Spring 이 거부하므로
+  # 도메인 예외가 아니라 COMMON_006 이 나간다.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
   jpa:
     open-in-view: false
 

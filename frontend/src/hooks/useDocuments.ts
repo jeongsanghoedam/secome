@@ -1,7 +1,14 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { toast } from '@/components/common';
+import { ApiError, api } from '@/lib/api';
 
 export type DocumentCategory =
   | 'PLANNING'
@@ -57,6 +64,7 @@ export const DOC_ERROR_MESSAGES: Record<string, string> = {
   DOC_005: '회의 참고 문서로 등록되어 있어 삭제할 수 없습니다. 회의에서 먼저 제거해주세요.',
   FOLDER_001: '상위 폴더를 찾을 수 없습니다.',
   FOLDER_002: '프로젝트 멤버가 아닙니다.',
+  FOLDER_003: '자기 자신이나 하위 폴더로는 옮길 수 없습니다.',
   COMMON_001: '입력값이 올바르지 않습니다.',
 };
 
@@ -191,13 +199,34 @@ export function folderChain(
 }
 
 export const TREE_QUERY_KEY = (projectId: string | number) => ['project', projectId, 'tree'];
+export const DOCUMENT_LIST_QUERY_KEY = (projectId: string | number) => [
+  'project',
+  projectId,
+  'documents',
+];
 export const DOCUMENT_QUERY_KEY = (documentId: string) => ['document', documentId];
+/**
+ * 모든 문서 상세 캐시의 공통 접두사. 폴더를 옮기거나 이름을 바꾸면 그 아래 모든 문서의
+ * folderPath(브레드크럼)가 한꺼번에 낡는데, 어느 문서가 영향받는지 세는 것보다 통째로
+ * 무효화하는 편이 싸다.
+ */
+export const ALL_DOCUMENTS_QUERY_KEY = ['document'];
 /** 폴더 검색 캐시의 공통 접두사. 폴더가 바뀌면 이 아래를 통째로 무효화한다. */
 export const FOLDER_SEARCH_QUERY_KEY = (projectId: string | number) => [
   'project',
   projectId,
   'folders',
 ];
+
+/**
+ * 문서가 생기거나 바뀌거나 사라지면 **트리와 목록이 함께** 낡는다 — 둘은 같은 문서
+ * 집합을 다르게 보여주는 화면이다(탐색기 트리 / 대시보드·회의 패널 목록·차트).
+ * 하나만 무효화하면 다른 쪽이 조용히 낡으므로 항상 짝으로 부른다.
+ */
+export function invalidateDocumentViews(queryClient: QueryClient, projectId: string) {
+  queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+  queryClient.invalidateQueries({ queryKey: DOCUMENT_LIST_QUERY_KEY(projectId) });
+}
 
 export const useProjectTree = (projectId: string | undefined) => {
   return useQuery({
@@ -207,6 +236,72 @@ export const useProjectTree = (projectId: string | undefined) => {
       return Array.isArray(data) ? data : [];
     },
     enabled: !!projectId,
+  });
+};
+
+/** 문서 목록의 한 항목. 트리(TreeNode)와 달리 시각·작성자·카테고리를 갖고 본문은 없다. */
+export interface DocumentSummary {
+  id: string;
+  projectId: number;
+  category: DocumentCategory;
+  title: string;
+  authorId: number;
+  folderId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * 프로젝트 문서 목록. 서버는 항상 createdAt 내림차순으로 주고 sort·limit 파라미터가 없다 —
+ * "최근 갱신" 같은 다른 정렬은 호출부가 이 한 벌을 받아 정렬해 쓴다(요청을 늘리지 않는다).
+ */
+export const useProjectDocuments = (projectId: string | undefined) => {
+  return useQuery({
+    queryKey: DOCUMENT_LIST_QUERY_KEY(projectId ?? ''),
+    queryFn: async () => {
+      const data = await api.get<DocumentSummary[]>(`/api/projects/${projectId}/documents`);
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: !!projectId,
+  });
+};
+
+/** 이동 대상을 가리키는 최소 정보. 탐색기 타일·DnD 페이로드가 공유한다. */
+export interface MoveNodeInput {
+  node: { type: 'FOLDER' | 'DOCUMENT'; id: string; title: string };
+  /** 옮겨 넣을 폴더 ID. null 이면 최상위 */
+  targetId: string | null;
+}
+
+/**
+ * 폴더/문서 이동. 이동 다이얼로그와 드래그 앤 드롭이 함께 쓴다.
+ * 폴더를 자기 하위로 옮기는 순환은 서버가 409(FOLDER_003)로 거른다 — 클라이언트 검사 없음.
+ */
+export const useMoveNode = (projectId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ node, targetId }: MoveNodeInput) =>
+      node.type === 'FOLDER'
+        ? api.patch(`/api/folders/${node.id}/move`, { parentId: targetId })
+        : api.patch(`/api/documents/${node.id}/move`, { folderId: targetId }),
+    onSuccess: (_, { node }) => {
+      invalidateDocumentViews(queryClient, projectId);
+      // 폴더 검색 결과의 path 도 함께 낡는다
+      queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
+      if (node.type === 'DOCUMENT') {
+        // 문서 상세의 브레드크럼(folderPath)이 낡는다
+        queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(node.id) });
+      } else {
+        // 폴더가 움직이면 하위 모든 문서 상세의 folderPath 가 낡는다
+        queryClient.invalidateQueries({ queryKey: ALL_DOCUMENTS_QUERY_KEY });
+      }
+      toast.success(`'${node.title}' 을(를) 이동했습니다.`);
+    },
+    onError: (error) => {
+      const code = error instanceof ApiError ? (error.code ?? '') : '';
+      toast.error(DOC_ERROR_MESSAGES[code] ?? '이동에 실패했습니다.');
+    },
   });
 };
 

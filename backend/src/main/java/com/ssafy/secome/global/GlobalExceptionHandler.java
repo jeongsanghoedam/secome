@@ -104,6 +104,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (status.value() == 403) return ErrorCode.COMMON_003;
         if (status.value() == 404) return ErrorCode.COMMON_004;
         if (status.value() == 405) return ErrorCode.COMMON_005;
+        if (status.value() == 413) return ErrorCode.COMMON_006;
         if (status.value() == 500) return ErrorCode.COMMON_500;
         return null;
     }

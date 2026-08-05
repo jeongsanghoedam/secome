@@ -1,5 +1,6 @@
 package com.ssafy.secome.document.presentation;
 
+import com.ssafy.secome.document.application.DocumentDraftService;
 import com.ssafy.secome.document.application.DocumentResult;
 import com.ssafy.secome.document.application.DocumentService;
 import com.ssafy.secome.document.domain.DocumentCategory;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final DocumentDraftService documentDraftService;
 
     @Operation(
             summary = "문서 생성",
@@ -96,5 +98,99 @@ public class DocumentController {
     ) {
         List<DocumentResult> documents = documentService.getDocuments(projectId, memberId, category);
         return ResponseEntity.ok(documents.stream().map(DocumentListResponse::from).toList());
+    }
+
+    @Operation(
+            summary = "문서 템플릿 추천",
+            description = """
+                    프로젝트 이름·설명과 인터뷰 문답을 근거로 만들면 좋을 서류를 AI 가 추천합니다. 요청 본문은 없습니다.
+
+                    **응답까지 36~62초 걸립니다.** 로딩 UI 가 필요하고, 자동 재시도는 하지 마세요(사용자 액션으로만).
+                    두 목록이 모두 빈 200 도 정상 응답이니 "추천 없음 — 직접 입력으로 진행"으로 처리하세요.
+
+                    저장하는 것이 없어 여러 번 불러도 남는 흔적이 없습니다. 200 인 것도 그래서입니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "추천 성공 (빈 목록 포함)",
+                    content = @Content(schema = @Schema(implementation = TemplateRecommendationsResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "PROJECT_007: 해당 projectId의 프로젝트를 찾을 수 없음"
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "COMMON_500: AI 서버 호출 실패(연결·타임아웃·5xx)"
+            )
+    })
+    @PostMapping("/{projectId}/documents/template-recommendations")
+    public ResponseEntity<TemplateRecommendationsResponse> recommendTemplates(
+            @Parameter(description = "프로젝트 ID", required = true)
+            @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId
+    ) {
+        // 저장하지 않으니 201 이 아니라 200 이다. 그럼에도 POST 인 것은 비싸고(수십 초·LLM 과금)
+        // 멱등하지 않은 계산이라, GET 으로 두면 캐싱·중복 프리페치가 오히려 해롭기 때문이다.
+        return ResponseEntity.ok(
+                TemplateRecommendationsResponse.from(documentDraftService.recommendTemplates(projectId, memberId)));
+    }
+
+    @Operation(
+            summary = "AI 문서 초안 생성",
+            description = """
+                    서류 한 건의 초안을 AI 가 쓰고, 변환해 문서로 저장합니다. **여러 건을 만들 땐 이 API 를
+                    서류마다 한 번씩 호출**하세요 — 한 요청에 여러 서류를 담으면 뒤쪽이 껍데기가 됩니다.
+
+                    **동시 호출은 5건까지**로 제한해 주세요. 한 건이 실패해도 나머지와 독립이라 실패한
+                    건만 다시 부르면 됩니다. 응답까지 수십 초 걸리니 로딩 UI 가 필요합니다.
+
+                    `siblingTitles` 에는 이번에 만드는 전체 제목을 모든 호출에 똑같이 넣습니다
+                    (자기 자신이 들어 있어도 됩니다). 내용이 겹치지 않게 하는 데 쓰입니다.
+
+                    **응답의 `title` 은 요청과 다를 수 있습니다** — 아는 서류면 AI 가 표준 표기로
+                    고칩니다("프로젝트기획서" → "프로젝트 기획서"). 화면 표시는 응답 값을 쓰세요.
+                    초안은 폴더를 지정하지 않아 루트에 만들어집니다.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "초안 생성·저장 성공",
+                    content = @Content(schema = @Schema(implementation = AiDraftResponse.class))
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "COMMON_001: title 누락·300자 초과, description 300자 초과, "
+                            + "siblingTitles 30건 초과 또는 원소가 비어 있음·300자 초과"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "DOC_004: 해당 프로젝트의 멤버가 아님"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "PROJECT_007: 해당 projectId의 프로젝트를 찾을 수 없음"
+            ),
+            @ApiResponse(
+                    responseCode = "500",
+                    description = "COMMON_500: AI 서버 호출 실패, 또는 AI 가 제목만 돌려줘 저장할 본문이 없음"
+            )
+    })
+    @PostMapping("/{projectId}/documents/ai-drafts")
+    public ResponseEntity<AiDraftResponse> createAiDraft(
+            @Parameter(description = "프로젝트 ID", required = true)
+            @PathVariable("projectId") Long projectId,
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody AiDraftRequest request
+    ) {
+        DocumentResult document = documentDraftService.createDraft(projectId, memberId, request.toSpec());
+        return ResponseEntity.status(HttpStatus.CREATED).body(AiDraftResponse.from(document));
     }
 }

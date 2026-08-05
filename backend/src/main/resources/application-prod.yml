@@ -56,6 +56,15 @@ recording:
     access-key: ${RECORDING_S3_ACCESS_KEY}
     secret-key: ${RECORDING_S3_SECRET_KEY}
 
+file:
+  # endpoint 는 공개 HTTPS 주소, bucket 은 리버스 프록시에 등록된 경로 prefix 와 같은 이름이어야
+  # 한다. dev 와 prod 의 bucket 이 서로 달라야 하는 이유는 infra/README.md 를 볼 것.
+  storage:
+    endpoint: ${FILE_S3_ENDPOINT}
+    bucket: ${FILE_S3_BUCKET}
+    access-key: ${FILE_S3_ACCESS_KEY}
+    secret-key: ${FILE_S3_SECRET_KEY}
+
 frontend:
   redirect-url: ${FRONTEND_REDIRECT_URL}
   failure-url: ${FRONTEND_FAILURE_URL}

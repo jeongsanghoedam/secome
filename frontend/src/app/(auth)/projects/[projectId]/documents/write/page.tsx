@@ -7,6 +7,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 
 import { Button, dialog, Loader, toast, Tooltip } from '@/components/common';
 import { DOCUMENT_TITLE_MAX_LENGTH, DocumentDetail, useDocument } from '@/hooks/useDocuments';
+import { markdownToEditorHtml, serializeDocumentMarkdown } from '@/lib/documentMarkdown';
 
 import { documentExtensions } from '../editorExtensions';
 
@@ -27,7 +28,8 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
   const editor = useEditor({
     immediatelyRender: false,
     extensions: documentExtensions,
-    content: initial?.content ?? '<p></p>',
+    // 저장 포맷은 마크다운(ADR 0017) — 에디터에 넣기 전에 HTML 로 바꾼다
+    content: initial ? markdownToEditorHtml(initial.content) : '',
     onUpdate: () => setDirty(true),
     editorProps: {
       attributes: {
@@ -74,7 +76,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
         projectId={projectId}
         initial={initial}
         title={title.trim()}
-        content={editor.getHTML()}
+        content={serializeDocumentMarkdown(editor.state.doc)}
         onSaved={() => setDirty(false)}
       />,
     );

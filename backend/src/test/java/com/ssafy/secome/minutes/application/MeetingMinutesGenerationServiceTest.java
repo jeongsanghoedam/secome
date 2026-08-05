@@ -62,7 +62,7 @@ class MeetingMinutesGenerationServiceTest {
     void 생성_성공() {
         List<TranscribedUtterance> utterances = utterances();
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
-        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
         given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances);
         given(meetingSummaryService.generateFinalSummary(any(), any())).willReturn("# 최종 회의록\n내용");
@@ -82,7 +82,7 @@ class MeetingMinutesGenerationServiceTest {
     @DisplayName("변환된 발화가 하나도 없으면 MeetingTranscriptEmptyException, AI 호출은 안 한다")
     void 대화기록_없음() {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
-        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
         given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(List.of());
 
@@ -94,11 +94,24 @@ class MeetingMinutesGenerationServiceTest {
     }
 
     @Test
+    @DisplayName("지워진 회의록이 있으면 MeetingMinutesDeletedException — AI 를 부르기 전에 끊는다")
+    void 삭제된_회의록_존재() {
+        given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.of(true));
+
+        assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
+                .isInstanceOf(MeetingMinutesDeletedException.class);
+
+        // 재생성해도 같은 발화에 같은 프롬프트라 결과가 같다 — gpt-5 토큰을 태우지 않는 것이 핵심
+        verify(meetingSummaryService, never()).generateFinalSummary(any(), any());
+        verify(meetingMinutesRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("이미 회의록이 있으면 MeetingMinutesAlreadyExistsException, AI 호출은 안 한다")
     void 이미_존재() {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
-        given(meetingMinutesRepository.findByMeetingId(1L))
-                .willReturn(Optional.of(MeetingMinutes.create(1L, "킥오프", "기존 내용", 10L)));
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.of(false));
 
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
@@ -110,7 +123,7 @@ class MeetingMinutesGenerationServiceTest {
     @DisplayName("존재 확인 통과 후 동시 요청으로 먼저 저장되면 500 대신 MeetingMinutesAlreadyExistsException")
     void 동시_생성_경합() {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
-        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
         given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances());
         given(meetingSummaryService.generateFinalSummary(any(), any())).willReturn("# 최종 회의록\n내용");
@@ -129,14 +142,14 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 99L))
                 .isInstanceOf(NotProjectMemberException.class);
 
-        verify(meetingMinutesRepository, never()).findByMeetingId(any());
+        verify(meetingMinutesRepository, never()).findDeletedFlagByMeetingId(any());
     }
 
     @Test
     @DisplayName("존재하지 않는 회의면 MeetingNotFoundException")
     void 회의_없음() {
         given(meetingParticipationReader.isProjectMember(1L, 10L)).willReturn(true);
-        given(meetingMinutesRepository.findByMeetingId(1L)).willReturn(Optional.empty());
+        given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))

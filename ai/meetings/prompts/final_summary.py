@@ -16,10 +16,15 @@
     넣었지만 제거했다. 회의록은 그 회의에서 실제로 나온 말만 근거로 삼는다. 기존 문서와
     부딪히는 지점을 찾는 일은 revision-suggest 엔드포인트가 따로 담당한다.
 """
+from pathlib import Path
+
 from meetings.prompts.base import MARKDOWN_DEVELOPER_PROMPT
 from meetings.schemas import FinalMeetingSummaryRequest
 
-DEVELOPER_PROMPT = MARKDOWN_DEVELOPER_PROMPT
+# 회의록 형식 규칙. 내용·수정 이력은 md 파일 쪽을 볼 것.
+_FORMAT_RULES = (Path(__file__).parent / "minutes_format.md").read_text(encoding="utf-8")
+
+DEVELOPER_PROMPT = MARKDOWN_DEVELOPER_PROMPT + "\n\n" + _FORMAT_RULES
 
 # 프롬프트에 실을 최대 길이.
 #
@@ -69,21 +74,10 @@ def build(data: FinalMeetingSummaryRequest) -> str:
 
     prompt += (
         "\n작성 규칙:\n"
+        "- 형식·구조는 개발자 프롬프트의 '회의록 마크다운 작성 규칙'을 그대로 따를 것.\n"
         "- **근거는 위 대화 기록뿐이다.** 대화에 없는 내용을 채워 넣지 말 것. "
         "프로젝트 문서나 지난 회의 기록은 주어지지 않았으므로 추측하지 말 것.\n"
-        "- 첫 줄은 대화에서 파악한 회의 주제를 제목(`# ...`)으로 쓸 것. "
-        "주제를 특정할 수 없으면 `# 회의록` 으로 둘 것.\n"
-        "- 회의 목적과 의결 목표도 주어지지 않았다. 대화에서 드러나면 적고, "
-        "드러나지 않으면 그 항목을 만들지 말 것.\n"
-        "- 대화에서 확정되지 않은 것을 결정 사항으로 쓰지 말 것. 논의만 있었다면 "
-        "'논의'로 남기고, 미결이면 미결로 적을 것.\n"
-        "- **화자를 지어내지 말 것.** 대화 기록에 화자 정보가 없으므로 사람 이름이나 "
-        "'A 참석자' 같은 표기를 만들어 붙이지 말고, 논의된 내용 중심으로 서술할 것. "
-        "대화 안에서 이름이 직접 불린 경우에만 그 이름을 쓸 수 있다.\n"
-        "- 담당자와 기한은 **대화에서 명시된 경우에만** 후속 작업에 적을 것. "
-        "누가 맡을지 드러나지 않으면 담당자를 비워 두고 '담당 미정'으로 남길 것.\n"
-        "- 대립하는 의견이 있었다면 누가 말했는지가 아니라 **어떤 입장들이 있었는지**로 정리할 것.\n"
         "- 시각([mm:ss])은 근거 위치를 밝힐 때만 인용하고, 회의록 본문을 시간순 나열로 "
-        "만들지 말 것. 주제별로 묶을 것.\n"
+        "만들지 말 것.\n"
     )
     return prompt

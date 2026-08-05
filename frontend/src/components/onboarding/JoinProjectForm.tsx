@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, toast } from '@/components/common';
+import { CHATROOMS_QUERY_KEY } from '@/hooks/useChatRooms';
+import { PROJECTS_QUERY_KEY } from '@/hooks/useProjects';
 import { api, ApiError } from '@/lib/api';
 
 /** POST /projects/join 응답(ProjectMemberResponse) 중 여기서 쓰는 것 */
@@ -34,7 +36,11 @@ export default function JoinProjectForm({ onBack, onSuccess }: JoinProjectFormPr
       api.post<JoinProjectResponse>('/api/projects/join', { inviteCode: code }),
     onSuccess: async (joined) => {
       // 사이드바 프로젝트 목록이 새 프로젝트를 알게 한다
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+      // 참가하면 그 프로젝트의 채팅방이 내 목록에 생긴다 — 60초 폴링을 기다리지 않는다
+      queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
+      // 이제 내가 멤버다 — 멤버 목록(헤더 아바타 스택)도 낡았다
+      queryClient.invalidateQueries({ queryKey: ['project', String(joined.projectId), 'members'] });
       toast.success('프로젝트에 참가했습니다.');
       if (onSuccess) {
         onSuccess(joined.projectId);

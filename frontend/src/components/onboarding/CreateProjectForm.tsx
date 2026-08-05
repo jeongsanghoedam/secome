@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, toast } from '@/components/common';
+import { CHATROOMS_QUERY_KEY } from '@/hooks/useChatRooms';
+import { PROJECTS_QUERY_KEY } from '@/hooks/useProjects';
 import { api } from '@/lib/api';
 
 interface CreateProjectFormProps {
@@ -39,7 +41,10 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
     mutationFn: (data: { projectName: string; description?: string; interviewAnswers: any[] }) =>
       api.post('/api/projects', data),
     onSuccess: async (createdProject: any) => {
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast.success('프로젝트를 만들었어요.');
+      await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+      // 프로젝트에 들어가면 기본 채팅방이 함께 생긴다 — 목록의 60초 폴링을 기다리지 않는다
+      queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
 
       if (onSuccess) {
         onSuccess(createdProject?.projectId);
@@ -47,14 +52,15 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
       }
 
       if (createdProject?.projectId) {
-        router.push(`/projects/${createdProject.projectId}/dashboard`);
+        // ?setup=1 — 대시보드가 이 플래그를 보고 초기 문서 생성 다이얼로그를 1회 띄운다
+        router.push(`/projects/${createdProject.projectId}/dashboard?setup=1`);
         return;
       }
 
       try {
         const projects = await api.get<any[]>('/api/projects/me');
         if (Array.isArray(projects) && projects.length > 0) {
-          router.push(`/projects/${projects[0].projectId}/dashboard`);
+          router.push(`/projects/${projects[0].projectId}/dashboard?setup=1`);
           return;
         }
       } catch (err) {
@@ -70,14 +76,15 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const answers = [];
-    if (goal) answers.push({ questionKey: 'goal', answerText: goal });
-    if (target) answers.push({ questionKey: 'target', answerText: target });
-
+    // 건너뛴 질문도 answerText: null 로 실어 보낸다 — 그래야 [인터뷰 추천 질문] 이
+    // 이미 노출된 질문을 다시 추천하지 않는다.
     createProject({
       projectName: name,
       description: description || undefined,
-      interviewAnswers: answers,
+      interviewAnswers: [
+        { questionText: '프로젝트의 목표는 무엇인가요?', answerText: goal.trim() || null },
+        { questionText: '프로젝트의 타겟은 누구인가요?', answerText: target.trim() || null },
+      ],
     });
   };
 
@@ -170,6 +177,7 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder="예: 사내 협업 팀"
+              maxLength={1000}
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />
@@ -188,6 +196,7 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
               placeholder="예: AI 기반 회의 자동 문서화"
+              maxLength={1000}
               className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted focus:border-text-primary focus:ring-text-primary rounded-sm border px-3 py-2 text-sm focus:ring-1 focus:outline-none"
               disabled={isCreating}
             />

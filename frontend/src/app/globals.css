@@ -13,6 +13,10 @@
    빌드가 깨진 적이 있다 — 문서는 스캔에서 뺀다. */
 @source not '../../**/*.md';
 
+/* 조건부 className 의 거짓 분기('hidden')를 스캐너가 놓쳐 CSS 에서 빠진 적이 있다 —
+   탭처럼 마운트를 유지한 채 숨기는 UI 가 기대는 유틸이라 명시적으로 생성을 보장한다. */
+@source inline('hidden');
+
 @theme inline {
   /* ════════════════════════════════════════════════
      BASE COLORS — 표면 사다리 (AGENTS.md § 색·표면 규칙)
@@ -457,4 +461,25 @@ pre {
 .chat-markdown td {
   border: 1px solid var(--color-border);
   padding: var(--spacing-1) var(--spacing-2);
+}
+
+/* 이모지 전송 파티클 — 보낸 이모지 메시지에서 솟아오르며 사라진다.
+   fill-mode 는 반드시 both: backwards 로 delay 동안 0%(투명)를 유지하고,
+   forwards 로 끝난 뒤에도 100%(투명)에 머문다 — forwards 가 빠지면 먼저 끝난
+   파티클이 DOM 정리 전까지 원위치에 불투명하게 되살아난다. */
+@keyframes emoji-burst {
+  0% {
+    transform: translate(-50%, 0) scale(0.5);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--burst-x, 0px)), -72px) scale(1.2);
+    opacity: 0;
+  }
+}
+.emoji-burst {
+  animation: emoji-burst 900ms ease-out both;
 }

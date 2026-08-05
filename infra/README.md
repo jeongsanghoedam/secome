@@ -76,7 +76,9 @@ AI 서버는 백엔드와 **같은 PostgreSQL** 을 쓴다. 백엔드 테이블�
 | `/dev/api*` | `127.0.0.1:13000` | Spring Boot (dev) | `/dev` 만 뗀다 |
 | `/dev*` | `127.0.0.1:18080` | Next.js (dev) | **떼지 않음** |
 | `/rec-dev`, `/rec-dev/*` | `127.0.0.1:19000` | MinIO (dev 녹음) | **떼지 않음** |
-| `/rec`, `/rec/*` | `127.0.0.1:9000` | MinIO (prod 녹음) | **떼지 않음** — 아직 없다 |
+| `/rec`, `/rec/*` | `127.0.0.1:9000` | MinIO (prod 녹음) | **떼지 않음** |
+| `/upload-dev`, `/upload-dev/*` | `127.0.0.1:19000` | MinIO (dev 업로드 파일) | **떼지 않음** |
+| `/upload`, `/upload/*` | `127.0.0.1:9000` | MinIO (prod 업로드 파일) | **떼지 않음** |
 | 나머지 (`/` 포함) | `127.0.0.1:3000` | Next.js (prod) | — |
 
 dev 백엔드는 프론트엔드(Next.js)의 rewrites 를 거치지 않고 Caddy 에서 바로 간다. `/dev` 만
@@ -102,6 +104,31 @@ handle @devApi {
 handle @recDev {
     reverse_proxy 127.0.0.1:19000
 }
+
+@recProd path /rec /rec/*
+handle @recProd {
+    reverse_proxy 127.0.0.1:9000
+}
+```
+
+### 라우트가 없으면 404 가 나고, 그 404 는 MinIO 가 낸 것이 아니다
+
+`@recProd` 를 빠뜨린 채 prod 를 돌린 적이 있다. MinIO 도 버킷도 크리덴셜도 다 준비돼 있었지만
+Caddy 에 `/rec` 라우트가 없어서 요청이 catch-all 로 흘러 **prod 프론트엔드(Next.js)** 에 닿았고,
+Next.js 가 모르는 경로라 404 를 돌려줬다. LiveKit 로그에는 이렇게 찍힌다.
+
+```
+S3 upload failed: ... StatusCode: 404, RequestID: , HostID: , api error NotFound: Not Found
+```
+
+**`RequestID` 와 `HostID` 가 비어 있으면 MinIO 는 그 요청을 본 적도 없다.** MinIO 가 낸 응답에는
+`x-amz-request-id` 가 반드시 붙는다. 권한 문제라면 404 가 아니라 403 `AccessDenied` 다.
+
+라우트가 살아 있는지는 아래로 확인한다. `server: MinIO` 헤더가 붙은 403 이 정상이다 —
+버킷 목록 조회를 익명으로 막아 둔 결과라 라우팅은 맞다는 뜻이다.
+
+```bash
+curl -sI https://i15e105.p.ssafy.io/rec | grep -iE '^(HTTP|server)'
 ```
 
 ### 녹음 저장소는 경로가 곧 버킷 이름이다
@@ -125,6 +152,37 @@ handle @recDev {
 업로드(LiveKit Cloud → MinIO)도 같은 주소를 쓴다. 그쪽은 서명을 LiveKit 이 직접 만들지만
 경로 규칙은 동일하다. **업로드는 웹훅과 무관하다** — LiveKit 이 MinIO 에 직접 올리고,
 웹훅은 "끝났다"는 통보만 따로 온다. 그래서 이 라우트가 없으면 웹훅과 상관없이 업로드가 실패한다.
+
+### 업로드 파일 저장소 라우트
+
+```caddyfile
+# 사용자가 올린 파일. 녹음과 같은 MinIO 지만 버킷이 다르다.
+#
+# @recDev 와 같은 이유로 `reverse_proxy /upload* ...` 로 쓰면 안 된다. /upload 는
+# /upload-dev 의 prefix 라서 dev 요청까지 삼키고, 그때 dev 파일이 prod MinIO 로 간다.
+@uploadDev path /upload-dev /upload-dev/*
+handle @uploadDev {
+    reverse_proxy 127.0.0.1:19000
+}
+
+@uploadProd path /upload /upload/*
+handle @uploadProd {
+    reverse_proxy 127.0.0.1:9000
+}
+```
+
+prefix 를 떼지 않는 이유는 녹음과 다르다. 이쪽 주소는 **서명하지 않으므로** 경로를 손대도
+403 이 나지 않는다. 그래도 떼면 안 되는 건 MinIO 가 path-style 이라서다 — `/<버킷>/<키>` 를
+그대로 받아야 버킷을 찾는다. `handle_path` 로 `/upload` 를 자르면 버킷 없는 요청이 되어 404 다.
+
+서명이 없으니 원한다면 dev 를 `/dev/upload/*` 로 두고 `uri strip_prefix /dev` 를 걸어 dev·prod
+버킷 이름을 둘 다 `upload` 로 통일할 수도 있다. 그렇게 하지 않은 이유는 녹음(`rec`/`rec-dev`)과
+방식을 하나로 두는 편이 판단할 것이 적기 때문이다.
+
+**버킷 이름을 `upload` 로 고른 이유.** 내용이 아니라 출처를 말하는 이름이라, 허용 파일 타입이
+늘거나 줄어도 계속 맞는다. `/img` 는 프론트엔드가 `public/img/` 로 쓰고 싶어할 경로여서
+피했다 — 나중에 누가 그 폴더를 만들면 요청이 catch-all 대신 이 라우트에 걸려 404 가 되고,
+증상이 "이미지 하나가 안 뜬다"라서 Caddy 를 의심하기까지 오래 걸린다.
 
 ### prefix 를 떼지 않는 이유
 
@@ -299,7 +357,13 @@ Jenkins 는 `docker inspect` 로 그 상태가 `healthy` 가 될 때까지 기�
 
 - 50000 포트 바인딩 제거
 - 29418 / 8988 / 8989 에서 도는 프로세스의 정체 확인
-- prod 녹음 저장소 (`rec` 버킷 + `@recProd` 라우트 + `secome-minio` 기동). 녹음 기능이
-  main 에 들어갈 때 같이 한다 — 지금은 prod 크리덴셜에 `RECORDING_S3_*` 가 아예 없다
+- **업로드 파일 저장소의 버킷 이름이 Caddy 라우트와 어긋나 있다.** 크리덴셜의
+  `FILE_S3_BUCKET` 이 prod `files` / dev `files-dev` 인데, Caddy 에 열린 prefix 는
+  `/upload` / `/upload-dev` 다. `MinioFileStorage.publicUrl()` 이 만드는 주소
+  (`<endpoint>/<버킷>/<키>`)가 라우트에 안 걸려 catch-all 로 새고, 업로드도 같은 공개
+  endpoint 를 지나므로 **저장 자체가 실패한다** (dev·prod 둘 다).
+  크리덴셜의 `FILE_S3_BUCKET` 을 `upload` / `upload-dev` 로 고치는 쪽으로 맞춘다 —
+  두 버킷 모두 비어 있어 옮길 데이터가 없고, `.env.example` 과 `docker-compose*.yml` 기본값이
+  이미 `upload` 다. 반대로 Caddy 를 `/files` 로 바꾸면 그 세 곳이 전부 어긋난다.
 - LiveKit dev 프로젝트 분리 (지금 dev·prod 가 같은 프로젝트를 쓴다. 위 "외부 서비스에
   등록해야 하는 값" 참고)

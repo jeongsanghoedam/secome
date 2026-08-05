@@ -1,5 +1,5 @@
 """
-실시간 챗봇 (gpt-4.1-nano + Function Calling).
+실시간 챗봇 (gpt-4.1-mini + Function Calling).
 
 의미 검색(RAG)은 **LLM 호출 전에 여기서 먼저 돌린다.** 찾은 조각을 시스템 프롬프트에
 실어 보내므로, 모델이 DB 를 안 보고 프로젝트 사실을 단언하는 일이 구조적으로 불가능하다.
@@ -31,6 +31,7 @@ MAX_TOOL_TURNS = 5
 
 # 출처 링크 경로. 프론트 라우팅이 바뀌면 여기만 고치면 된다.
 DOCUMENT_URL = "projects/{project_id}/documents/{document_id}"
+MINUTES_URL = "projects/{project_id}/minutes/{meeting_id}"
 
 # 답변에 박힌 인용 표시. `[1]` 또는 `[1][3]` 처럼 붙어 나오는 것을 한 덩어리로 잡는다.
 _CITATION_RUN = re.compile(r"(?:\[\d+\])+")
@@ -43,7 +44,7 @@ async def run_agentic_chat(
     project_id: int = None,
 ) -> dict:
     """
-    RAG 선조회 + Function Calling 질의응답. (gpt-4.1-nano)
+    RAG 선조회 + Function Calling 질의응답. (gpt-4.1-mini)
 
     **의미 검색은 LLM 에게 맡기지 않고 여기서 먼저 돌린다.** 찾은 조각을 시스템 프롬프트에
     실어 첫 호출부터 함께 보낸다. 그래서 모델이 DB 를 안 보고 답하는 경로가 아예 없다.
@@ -53,7 +54,7 @@ async def run_agentic_chat(
 
     member_id와 project_id가 모두 주어졌을 때만 DB 접근이 활성화된다.
     """
-    print(f"\n▶️ [챗봇(nano) 연산 시작] 입력 프롬프트: {user_prompt}")
+    print(f"\n▶️ [챗봇(mini) 연산 시작] 입력 프롬프트: {user_prompt}")
 
     # 인증된 요청 컨텍스트가 있을 때만 DB(검색·도구)를 활성화한다.
     tools_enabled = member_id is not None and project_id is not None
@@ -189,11 +190,14 @@ def link_citations(text: str, found: list[dict], project_id: int) -> str:
                 logger.warning("답변에 없는 출처 번호 [%d] 가 있어 제거함", i)
                 continue
             chunk = found[i - 1]
-            doc_id = chunk["documentId"]
-            if doc_id in seen:
+            key = (chunk["source"], chunk["sourceId"])
+            if key in seen:
                 continue
-            seen.add(doc_id)
-            url = DOCUMENT_URL.format(project_id=project_id, document_id=doc_id)
+            seen.add(key)
+            if chunk["source"] == "minutes":
+                url = MINUTES_URL.format(project_id=project_id, meeting_id=chunk["sourceId"])
+            else:
+                url = DOCUMENT_URL.format(project_id=project_id, document_id=chunk["sourceId"])
             links.append(f"[{chunk['title']}]({url})")
         return "".join(links)
 

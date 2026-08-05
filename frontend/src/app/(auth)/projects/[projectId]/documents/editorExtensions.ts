@@ -1,6 +1,5 @@
 import { Extension, textblockTypeInputRule } from '@tiptap/core';
 import Link from '@tiptap/extension-link';
-import Underline from '@tiptap/extension-underline';
 import StarterKit from '@tiptap/starter-kit';
 
 // 문서 제목이 h1 자리를 쓰므로 본문 제목은 h2 부터 시작한다.
@@ -23,13 +22,19 @@ const ShiftedHeadingInput = Extension.create({
   },
 });
 
-// 작성 에디터와 읽기 전용 뷰어가 같은 스키마를 써야 저장한 내용이 그대로 렌더된다
+// 작성 에디터와 읽기 전용 뷰어가 같은 스키마를 써야 저장한 내용이 그대로 렌더된다.
+// 밑줄은 뺐다 — 본문 저장 포맷이 마크다운이라(ADR 0017) 표현할 수 없다.
+// 새 노드/마크를 넣을 때는 마크다운 표현이 있는지 먼저 확인하고,
+// documentMarkdown.ts 의 직렬화 스펙·왕복 테스트를 함께 늘린다.
 export const documentExtensions = [
   StarterKit.configure({
     heading: { levels: [...HEADING_LEVELS] },
+    // StarterKit 3.x 는 underline·link 를 내장한다 — 명시적으로 꺼야 스키마에서 빠진다.
+    // (underline 을 스키마에 남기면 Ctrl+U 가 동작해 직렬화가 던진다)
+    underline: false,
+    link: false,
   }),
   ShiftedHeadingInput,
-  Underline,
   Link.configure({
     openOnClick: false,
     autolink: true,

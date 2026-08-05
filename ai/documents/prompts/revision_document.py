@@ -2,12 +2,12 @@
 갱신 대상 문서 선별 프롬프트.
 
 사용처 : POST /ai/documents/revision-document  →  documents/service.py 의 select_revision_documents()
-모델   : gpt-4.1-nano, json_mode=True (응답을 JSON 객체로 강제)
+모델   : gpt-4.1-mini, json_mode=True (응답을 JSON 객체로 강제)
 입력   : 최종 회의록 전문 + 프로젝트 문서 제목 목록
 출력   : {"titles": ["...", ...]}
 
 본문을 보지 않고 **제목만** 보고 고른다. revision-suggest(gpt-5)가 문서 본문을 전부
-읽는 무거운 작업이라, 그 앞단에서 대상을 줄이는 용도다. 그래서 모델도 nano 다.
+읽는 무거운 작업이라, 그 앞단에서 대상을 줄이는 용도다. 그래서 모델도 경량(mini)이다.
 
 목록 밖 제목이 와도 service.py 의 _pick_known_titles() 가 걸러낸다.
 """

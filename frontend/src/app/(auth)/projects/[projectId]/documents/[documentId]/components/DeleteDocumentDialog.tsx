@@ -8,7 +8,7 @@ import {
   DOC_ERROR_MESSAGES,
   DOCUMENT_QUERY_KEY,
   DocumentDetail,
-  TREE_QUERY_KEY,
+  invalidateDocumentViews,
 } from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
@@ -20,7 +20,7 @@ export function DeleteDocumentDialog({ doc }: { doc: DocumentDetail }) {
   const { mutate: deleteDocument, isPending: loading } = useMutation({
     mutationFn: () => api.delete(`/api/documents/${doc.id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(doc.id) });
       toast.success('문서를 삭제했습니다.');
       dialog.close();

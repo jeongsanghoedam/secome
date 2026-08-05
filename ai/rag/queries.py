@@ -40,7 +40,7 @@ async def get_project_details(project_id: int, requester_id: int):
         if not project_row:
             return None
 
-        answers_query = "SELECT question_key, answer_text, sort_order FROM project_interview_answer WHERE project_id = $1 ORDER BY sort_order"
+        answers_query = "SELECT question_text, answer_text, sort_order FROM project_interview_answer WHERE project_id = $1 ORDER BY sort_order"
         answers = await conn.fetch(answers_query, project_id)
 
         members_query = "SELECT member_id, role, joined_at FROM project_member WHERE project_id = $1"
@@ -162,6 +162,7 @@ async def search_documents(project_id: int, keyword: str, requester_id: int):
             SELECT id, category, title
             FROM documents
             WHERE project_id = $1
+              AND deleted_at IS NULL
               AND (title ILIKE $2 ESCAPE '\' OR content ILIKE $2 ESCAPE '\')
             ORDER BY created_at DESC
             LIMIT 20
@@ -178,7 +179,7 @@ async def get_document_content(document_id: str, requester_id: int):
     """
     async with get_db_connection() as conn:
         try:
-            query = "SELECT id, project_id, category, title, content, author_id, created_at FROM documents WHERE id = $1::uuid"
+            query = "SELECT id, project_id, category, title, content, author_id, created_at FROM documents WHERE id = $1::uuid AND deleted_at IS NULL"
             row = await conn.fetchrow(query, document_id)
         except Exception as e:
             # 잘못된 UUID 형식 등
@@ -211,7 +212,7 @@ async def fetch_latest_meeting_note(conn, project_id: int):
     query = """
         SELECT id, title, content, created_at
         FROM documents
-        WHERE project_id = $1 AND category = $2
+        WHERE project_id = $1 AND category = $2 AND deleted_at IS NULL
         ORDER BY created_at DESC
         LIMIT 1
     """
@@ -228,7 +229,7 @@ async def fetch_revisable_documents(conn, project_id: int):
     query = """
         SELECT id, category, title, content, author_id, updated_at
         FROM documents
-        WHERE project_id = $1 AND category <> $2
+        WHERE project_id = $1 AND category <> $2 AND deleted_at IS NULL
         ORDER BY created_at
     """
     return await conn.fetch(query, project_id, MEETING_NOTE_CATEGORY)
@@ -251,6 +252,7 @@ async def fetch_stale_documents(conn, project_id: int):
         SELECT d.id, d.category, d.title, d.content, d.updated_at
         FROM documents d
         WHERE d.project_id = $1
+          AND d.deleted_at IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM document_chunks c
               WHERE c.document_id = d.id
@@ -267,12 +269,18 @@ async def delete_orphan_chunks(conn, project_id: int) -> int:
     document_chunks 는 documents 로 FK 를 걸지 않아(백엔드 스키마 의존 회피)
     문서를 지워도 조각이 남는다. 검색은 documents 조인이라 결과엔 안 나오지만,
     남겨두면 테이블만 계속 커지므로 동기화 때마다 여기서 청소한다.
+
+    soft delete(deleted_at)된 문서의 조각도 지운다 — 복구되면 다음 동기화 때
+    stale 로 잡혀 다시 임베딩된다.
     """
     result = await conn.execute(
         """
         DELETE FROM document_chunks c
         WHERE c.project_id = $1
-          AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = c.document_id)
+          AND NOT EXISTS (
+              SELECT 1 FROM documents d
+              WHERE d.id = c.document_id AND d.deleted_at IS NULL
+          )
         """,
         project_id,
     )
@@ -310,24 +318,122 @@ async def vector_search_chunks(
     conn, project_id: int, query_vector_literal: str, top_k: int, max_distance: float
 ):
     """
-    프로젝트 내 문서 조각을 코사인 유사도로 검색해 가까운 순 top_k개를 반환한다.
+    프로젝트 내 문서·회의록 조각을 코사인 유사도로 검색해 가까운 순 top_k개를 반환한다.
+    반환 행: {"source"('document'|'minutes'), "source_id", "heading", "content",
+             "title", "category", "distance"}
+
+    source_id 는 문서면 documents.id(UUID), 회의록이면 meeting_id 다 — 출처 링크의
+    URL 이 서로 다르기 때문에 종류(source)를 함께 돌려준다.
 
     max_distance 보다 먼 조각은 아예 후보에서 뺀다(절대 바닥). 상대 창 필터는 거리 값이
     있어야 계산되므로 호출자(retrieval.py)가 이 결과를 받아서 한 번 더 거른다.
 
     본문은 조각에 저장된 것을 쓴다(원문 어디를 잘랐는지 추적하지 않아 되살릴 수 없다).
-    제목·분류는 documents 조인으로 가져와 항상 최신을 쓴다.
+    제목·분류는 원본 테이블 조인으로 가져와 항상 최신을 쓴다.
     """
     query = """
-        SELECT c.document_id, c.heading, c.content,
-               d.title, d.category,
+        SELECT 'document' AS source, c.document_id::text AS source_id,
+               c.heading, c.content, d.title, d.category,
                (c.embedding <=> $2::vector) AS distance
         FROM document_chunks c
-        JOIN documents d ON d.id = c.document_id
+        JOIN documents d ON d.id = c.document_id AND d.deleted_at IS NULL
         WHERE c.project_id = $1
           AND (c.embedding <=> $2::vector) <= $4
-        ORDER BY c.embedding <=> $2::vector
+        UNION ALL
+        SELECT 'minutes', c.meeting_id::text,
+               c.heading, c.content, mm.title, '회의록',
+               (c.embedding <=> $2::vector)
+        FROM minutes_chunks c
+        JOIN meeting_minutes mm ON mm.meeting_id = c.meeting_id
+        WHERE c.project_id = $1
+          AND (c.embedding <=> $2::vector) <= $4
+        ORDER BY distance
         LIMIT $3
     """
     rows = await conn.fetch(query, project_id, query_vector_literal, top_k, max_distance)
     return [dict(r) for r in rows]
+
+
+async def fetch_document_paths(conn, document_ids: list[str]) -> dict[str, str]:
+    """
+    문서들의 폴더 경로를 한 번에 계산한다. 반환: {문서ID: "상위폴더 > 하위폴더"}.
+    폴더에 속하지 않은 최상위 문서는 결과에 없다 — 호출자가 빈 값으로 취급하면 된다.
+
+    "이 문서 어디 있어?" 에 답하려면 경로가 프롬프트에 있어야 한다. 조각 전체가 아니라
+    검색에 뽑힌 문서들만 대상이라, 재귀 CTE 로 부모를 거슬러 올라가도 비용이 미미하다.
+    """
+    if not document_ids:
+        return {}
+    query = """
+        WITH RECURSIVE up AS (
+            SELECT d.id AS document_id, f.parent_id, f.name::text AS path
+            FROM documents d
+            JOIN folders f ON f.id = d.folder_id
+            WHERE d.id = ANY($1::uuid[])
+            UNION ALL
+            SELECT u.document_id, f.parent_id, f.name || ' > ' || u.path
+            FROM folders f
+            JOIN up u ON f.id = u.parent_id
+        )
+        SELECT document_id, path FROM up WHERE parent_id IS NULL
+    """
+    rows = await conn.fetch(query, document_ids)
+    return {str(r["document_id"]): r["path"] for r in rows}
+
+
+# =========================================================
+# RAG 회의록(minutes_chunks) 동기화 쿼리 — document_chunks 와 규칙이 같다.
+#   회의록은 documents 가 아니라 meeting_minutes(회의당 1건)에 저장되므로 따로 다룬다.
+# =========================================================
+
+async def fetch_stale_minutes(conn, project_id: int):
+    """
+    조각이 아직 없거나 본문이 수정된 회의록을 가져온다.
+    meeting_minutes 에는 project_id 가 없어 meeting 을 조인해 거른다.
+    """
+    query = """
+        SELECT mm.meeting_id, mm.title, mm.content, mm.updated_at
+        FROM meeting_minutes mm
+        JOIN meeting m ON m.id = mm.meeting_id
+        WHERE m.project_id = $1
+          AND NOT EXISTS (
+              SELECT 1 FROM minutes_chunks c
+              WHERE c.meeting_id = mm.meeting_id
+                AND c.source_updated_at >= mm.updated_at
+          )
+    """
+    return await conn.fetch(query, project_id)
+
+
+async def delete_orphan_minutes_chunks(conn, project_id: int) -> int:
+    """원본 회의록이 삭제된 조각을 지운다. 반환값은 지운 조각 수."""
+    result = await conn.execute(
+        """
+        DELETE FROM minutes_chunks c
+        WHERE c.project_id = $1
+          AND NOT EXISTS (SELECT 1 FROM meeting_minutes mm WHERE mm.meeting_id = c.meeting_id)
+        """,
+        project_id,
+    )
+    return int(result.split()[-1])
+
+
+async def replace_minutes_chunks(conn, meeting_id: int, project_id: int, source_updated_at, chunks: list[dict]):
+    """한 회의록의 조각을 통째로 교체한다. delete+insert 인 이유는 replace_document_chunks 참고."""
+    async with conn.transaction():
+        await conn.execute("DELETE FROM minutes_chunks WHERE meeting_id = $1", meeting_id)
+        if not chunks:
+            return
+        await conn.executemany(
+            """
+            INSERT INTO minutes_chunks
+                (meeting_id, chunk_index, project_id, heading, content,
+                 source_updated_at, embedding, embedded_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::vector, now())
+            """,
+            [
+                (meeting_id, i, project_id, c["heading"], c["content"],
+                 source_updated_at, c["vector_literal"])
+                for i, c in enumerate(chunks)
+            ],
+        )

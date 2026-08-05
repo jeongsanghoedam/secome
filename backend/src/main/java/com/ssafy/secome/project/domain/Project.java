@@ -39,6 +39,9 @@ public class Project {
     @Column(name = "invite_code", length = 8, unique = true)
     private String inviteCode;
 
+    @Column(name = "image_key", length = 255)
+    private String imageKey;
+
     private Project(Long createdBy, String projectName, String description) {
         this.createdBy = createdBy;
         this.projectName = projectName;
@@ -79,6 +82,15 @@ public class Project {
             throw new IllegalArgumentException("초대 코드는 비어 있을 수 없습니다.");
         }
         this.inviteCode = inviteCode;
+    }
+
+    // 항상 새 키여야 한다. 저장된 파일에 무기한 캐시 헤더가 붙어 있어서, 같은 키에 덮어쓰면
+    // 브라우저가 낡은 이미지를 계속 보여준다(ADR 0016).
+    public void changeImage(String imageKey) {
+        if (imageKey == null || imageKey.isBlank()) {
+            throw new IllegalArgumentException("이미지 키는 비어 있을 수 없습니다.");
+        }
+        this.imageKey = imageKey;
     }
 
     @PrePersist

@@ -15,7 +15,8 @@ com.ssafy.secome
 │  ├─ presentation/
 │  └─ infrastructure/
 ├─ auth/
-└─ global/          ← 도메인에 속하지 않는 설정 (SecurityConfig 등)
+├─ global/          ← Spring 설정과 횡단 관심사 (SecurityConfig, 예외 응답 체계)
+└─ support/         ← 도메인 언어가 없는 기술 기능 (support/storage 등)
 ```
 
 `controller/`, `service/`, `dto/` 처럼 **레이어를 최상위로 두지 않는다.** 그렇게 나누면
@@ -27,6 +28,28 @@ com.ssafy.secome
 | `application` | 도메인 객체를 조합해 하나의 유스케이스를 완성한다 | `member/application/MemberRegistrationService.java` |
 | `presentation` | HTTP 를 도메인 요청으로 번역한다 | `auth/presentation/JwtAuthenticationFilter.java` |
 | `infrastructure` | 바깥 세계(외부 API, 라이브러리) 연결 | `auth/infrastructure/JwtProvider.java` |
+
+### `global` 과 `support` 가르는 기준
+
+둘 다 도메인이 아니지만 하는 일이 다르다. **`global` 은 Spring 에게 하는 말이고, `support` 는
+우리가 부르는 기능이다.**
+
+| | `global` | `support` |
+| --- | --- | --- |
+| 무엇이 있나 | 설정, 빈 생성, 횡단 관심사 | 기능 구현 (부를 메서드가 있다) |
+| 누가 부르나 | 아무도 — Spring 이 읽는다 | 도메인의 `application` |
+| 예 | `SecurityConfig`, `LiveKitConfig`, `GlobalExceptionHandler` | `support/storage/FileStorage` |
+
+`support` 에 무엇을 넣기 전에 **어느 도메인의 일도 아닌지 먼저 확인한다.** 한 도메인만 쓰는
+것이면 그 도메인의 `infrastructure` 로 간다 — `support` 는 도메인 둘 이상이 같은 기술 기능을
+필요로 할 때만 쓴다. 그렇지 않으면 `support` 가 잡동사니가 된다.
+
+`support` 는 도메인이 아니라서 그 안에 `application` / `infrastructure` 를 두지 않는다. 대신
+**바깥 이름이 새어 나가지 않게 인터페이스를 앞에 둔다** — 부르는 쪽은 `FileStorage` 만 보고,
+벤더 이름은 구현 파일 안에만 있다. 여기서는 컴파일러가 방향을 막아 주지 않으므로 이 규율은
+사람이 지킨다.
+
+`support` 는 도메인을 **import 하지 않는다.** 하면 규칙 3(순환 금지)이 무너진다.
 
 ## 규칙
 
@@ -75,6 +98,10 @@ private SocialMemberRegisterCommand toCommand(OAuthUserInfo userInfo) {
 2. **의존 방향을 뒤집어야 한다.** `application` 이 바깥(외부 API, 메시징 등)을 불러야 할 때,
    규칙 1을 지키려면 `application` 이 인터페이스를 선언하고 `infrastructure` 가 구현하는 수밖에
    없다. **이때는 구현체가 하나여도 만든다.**
+
+> 2번의 인터페이스는 부르는 쪽 `application` 에 둔다. 도메인 둘 이상이 같은 바깥을 부를 때만
+> `support` 로 올린다 — 위 "`global` 과 `support` 가르는 기준" 참고. 위치는 달라도 근거는
+> 2번 그대로다: 도메인이 벤더 이름에 의존하지 않게 한다.
 
 2번은 개수가 아니라 **방향**의 문제다. "구현체가 하나뿐이니 지우자"가 성립하지 않는다.
 인터페이스는 부르는 쪽에 두고 **우리 언어로** 이름 짓는다 — `RoomRecorder` 이지

@@ -51,12 +51,13 @@ AI 서버는 백엔드(Spring Boot)와 연동됩니다. 모든 엔드포인트�
 
 | 경로 | 모델 | `memberId`/`projectId` | 역할 |
 | --- | --- | --- | --- |
-| `/ai/chat/completions` | gpt-4.1-nano | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 문서 링크 인용**) |
+| `/ai/chat/completions` | gpt-4.1-mini | 필수 | 실시간 챗봇 Q&A (Function Calling, **의미 검색 + 문서 링크 인용**) |
 | `/ai/meetings/session-transcribe` | whisper-1 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
 | `/ai/meetings/final-summary` | gpt-5 | **불필요** | 최종 회의록 생성 (`utterances` **하나만** 받는다. DB 미접근) |
 | `/ai/documents/template-recommend` | gpt-5 | 불필요 | 프로젝트 개요·인터뷰 문답 기반 맞춤형 문서 템플릿 추천 |
+| `/ai/documents/question-recommend` | gpt-4.1-mini | 불필요 | 기존 인터뷰 문답을 보고 새 인터뷰 질문 최대 5개 추천 |
 | `/ai/documents/generate` | gpt-5 | 불필요 | 서류 1건 생성 (여러 건은 백엔드가 병렬 호출) |
-| `/ai/documents/revision-document` | gpt-4.1-nano | 불필요 | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 (revision-suggest 앞단) |
+| `/ai/documents/revision-document` | gpt-4.1-mini | 불필요 | 회의록 + 문서 제목 목록만 보고 고칠 문서를 추린다 (revision-suggest 앞단) |
 | `/ai/documents/revision-suggest` | gpt-5 | 불필요 | 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 |
 
 `memberId` 가 필요한 엔드포인트는 내부에서 `project_member` 로 프로젝트 멤버십을 검증합니다. AI 서버에는 인증 필터가 없으므로 **백엔드가 인증 정보에서 채운 값만** 넣어야 합니다.
@@ -93,7 +94,7 @@ ai/
   │
   ├ chat/                       # /ai/chat/completions
   │   ├ router.py  schemas.py
-  │   ├ service.py              # 도구 호출 루프 (nano)
+  │   ├ service.py              # 도구 호출 루프 (mini)
   │   ├ tools.py                # Function Calling 도구 정의·실행
   │   └ prompts/system.py
   │
@@ -243,7 +244,7 @@ docker exec secome-ai curl -fsS http://localhost:7777/health   # {"status":"ok"}
 project name 이 달라 각자의 네트워크에서 자기 스택 DB 로 해석됩니다. dev 데이터는 prod 에 영향이 없고,
 반대로 dev 에는 prod 데이터가 없습니다.
 
-요약 모델만 다르게 둡니다 — dev 는 품질보다 토큰 단가가 중요해서 `gpt-5-nano` 를 씁니다. 챗봇(`gpt-4.1-nano`),
+요약 모델만 다르게 둡니다 — dev 는 품질보다 토큰 단가가 중요해서 `gpt-5-nano` 를 씁니다. 챗봇(`gpt-4.1-mini`),
 임베딩(`text-embedding-3-small`), STT(`whisper-1`) 는 양쪽 같습니다.
 
 dev 는 `127.0.0.1:17777` 이 열려 있어 SSH 터널로 Swagger 를 볼 수 있습니다.
