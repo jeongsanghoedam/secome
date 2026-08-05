@@ -193,6 +193,11 @@ export function folderChain(
 }
 
 export const TREE_QUERY_KEY = (projectId: string | number) => ['project', projectId, 'tree'];
+export const DOCUMENT_LIST_QUERY_KEY = (projectId: string | number) => [
+  'project',
+  projectId,
+  'documents',
+];
 export const DOCUMENT_QUERY_KEY = (documentId: string) => ['document', documentId];
 /**
  * 모든 문서 상세 캐시의 공통 접두사. 폴더를 옮기거나 이름을 바꾸면 그 아래 모든 문서의
@@ -212,6 +217,33 @@ export const useProjectTree = (projectId: string | undefined) => {
     queryKey: TREE_QUERY_KEY(projectId ?? ''),
     queryFn: async () => {
       const data = await api.get<TreeNode[]>(`/api/projects/${projectId}/tree`);
+      return Array.isArray(data) ? data : [];
+    },
+    enabled: !!projectId,
+  });
+};
+
+/** 문서 목록의 한 항목. 트리(TreeNode)와 달리 시각·작성자·카테고리를 갖고 본문은 없다. */
+export interface DocumentSummary {
+  id: string;
+  projectId: number;
+  category: DocumentCategory;
+  title: string;
+  authorId: number;
+  folderId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * 프로젝트 문서 목록. 서버는 항상 createdAt 내림차순으로 주고 sort·limit 파라미터가 없다 —
+ * "최근 갱신" 같은 다른 정렬은 호출부가 이 한 벌을 받아 정렬해 쓴다(요청을 늘리지 않는다).
+ */
+export const useProjectDocuments = (projectId: string | undefined) => {
+  return useQuery({
+    queryKey: DOCUMENT_LIST_QUERY_KEY(projectId ?? ''),
+    queryFn: async () => {
+      const data = await api.get<DocumentSummary[]>(`/api/projects/${projectId}/documents`);
       return Array.isArray(data) ? data : [];
     },
     enabled: !!projectId,
