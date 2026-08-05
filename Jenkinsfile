@@ -10,6 +10,15 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '20'))
         // 무언가 매달려 있을 때 executor 를 영원히 점유하지 않게 한다.
         timeout(time: 20, unit: 'MINUTES')
+        // 같은 브랜치의 빌드가 겹치면 배포가 시간을 역행할 수 있다 — 머지가 연달아
+        // 들어와 빌드 두 개가 동시에 돌면, 먼저 시작한(= 옛 소스) 빌드가 나중에
+        // 끝나면서 그게 최종 배포본이 된다. 각 빌드는 자기 workspace 소스로
+        // compose up 을 하므로 도착 순서가 아니라 완료 순서가 결과를 정한다.
+        //
+        // 이건 잡 단위 옵션이다. Multibranch 는 브랜치마다 별도 잡이라
+        // develop 잡과 main 잡이 겹치는 것은 이걸로 막지 못한다 — 그쪽은
+        // Frontend Build / AI Build 의 태그 분리로 막는다.
+        disableConcurrentBuilds()
         // 콘솔 로그에 타임스탬프. 어느 스테이지가 느린지 바로 보인다.
         timestamps()
     }
@@ -59,7 +68,19 @@ pipeline {
                 // 직접 빌드할 수 없다. 대신 이미지 빌드 자체(pnpm install → pnpm build)가
                 // Dockerfile 안에서 일어나므로, 여기서 미리 이미지를 만들어 실패 지점을
                 // Deploy 단계와 분리한다. 실행(pnpm start)은 Deploy 의 docker compose 가 담당한다.
-                sh 'docker build -t secome-web:latest ./frontend'
+                //
+                // 태그가 :latest 가 아니라 :ci 인 이유 — secome-web:latest 는
+                // docker-compose.prod.yml 이 web 컨테이너를 만들 때 해석하는 이름이다.
+                // 이 스테이지는 when 이 없어서 모든 브랜치에서 도는데(머지 전에 프론트
+                // 빌드가 깨진 걸 잡는 게 목적이라 그래야 한다), 그러면 develop 빌드가
+                // prod 배포 이름표를 자기 이미지로 옮겨 버린다. 이름표만 옮기는 것이라
+                // 그 순간 prod 는 멀쩡하지만, 다음에 그 이름이 해석될 때
+                // (--build 없는 compose up, 또는 main Deploy 의 빌드~컨테이너 생성 사이)
+                // develop 빌드가 그대로 prod 에 올라간다.
+                //
+                // :ci 는 아무도 배포하지 않는 검증 전용 이름이라 브랜치끼리 겹쳐 써도
+                // 무해하다. 여기서 확인하려는 건 "빌드가 되느냐" 하나뿐이다.
+                sh 'docker build -t secome-web:ci ./frontend'
             }
         }
 
@@ -70,7 +91,10 @@ pipeline {
                 //
                 // 임베딩을 GMS API 로만 처리해서 의존성이 가볍다(torch 없음).
                 // 여기 빌드가 갑자기 몇 분씩 길어지면 무거운 ML 패키지가 딸려온 것이니 확인할 것.
-                sh 'docker build -t secome-ai:latest ./ai'
+                //
+                // :latest 를 쓰지 않는 이유는 Frontend Build 와 같다 —
+                // secome-ai:latest 는 prod 배포 이름이라 여기서 건드리면 안 된다.
+                sh 'docker build -t secome-ai:ci ./ai'
             }
         }
 

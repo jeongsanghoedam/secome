@@ -40,7 +40,8 @@ public class DocumentRevisionRecommendationService {
 
         List<String> recommendedTitles = documentRevisionAiService.recommendTitlesToRevise(
                 minutes.content(),
-                candidates.stream().map(Document::getTitle).toList());
+                candidates.stream().map(Document::getTitle).toList(),
+                requesterId);
 
         return candidates.stream()
                 .filter(document -> recommendedTitles.contains(document.getTitle()))

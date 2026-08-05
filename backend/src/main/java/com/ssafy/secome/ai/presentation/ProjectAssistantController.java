@@ -44,6 +44,13 @@ public class ProjectAssistantController {
             ),
             @ApiResponse(responseCode = "400", description = "COMMON_001: 질문이 비었거나 1000자를 넘음"),
             @ApiResponse(responseCode = "403", description = "AI_003: 해당 프로젝트의 멤버가 아님"),
+            @ApiResponse(
+                    responseCode = "429",
+                    description = """
+                            AI_004: AI 호출 한도 초과. **자동 재시도를 붙이면 안 됩니다** — 한도만 더 깎습니다.
+                            `Retry-After` 헤더(초)만큼 기다린 뒤 사용자가 다시 시도해야 합니다.
+                            """
+            ),
             @ApiResponse(responseCode = "503", description = "AI_001: 답변 생성 실패. 다시 시도할 수 있음"),
             @ApiResponse(responseCode = "504", description = "AI_002: 검색이 길어져 중단. 질문을 좁혀야 함")
     })

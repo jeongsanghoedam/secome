@@ -65,15 +65,16 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
         given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances);
-        given(meetingSummaryService.generateFinalSummary(any())).willReturn("# 최종 회의록\n내용");
+        given(meetingSummaryService.generateFinalSummary(any(), any())).willReturn("# 최종 회의록\n내용");
 
         MeetingMinutesResult result = meetingMinutesGenerationService.generate(1L, 10L);
 
         assertThat(result.meetingId()).isEqualTo(1L);
         assertThat(result.title()).isEqualTo("킥오프");
         assertThat(result.content()).isEqualTo("# 최종 회의록\n내용");
-        // 회의 제목은 회의록 제목으로만 쓰고 AI에는 보내지 않는다 — 넘기는 건 발화뿐이다.
-        verify(meetingSummaryService).generateFinalSummary(utterances);
+        // 회의 제목은 회의록 제목으로만 쓰고 AI에는 보내지 않는다 — 넘기는 건 발화와,
+        // 한도를 세는 데만 쓰는 요청자뿐이다.
+        verify(meetingSummaryService).generateFinalSummary(utterances, 10L);
         verify(meetingMinutesRepository).save(any(MeetingMinutes.class));
     }
 
@@ -88,7 +89,7 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingTranscriptEmptyException.class);
 
-        verify(meetingSummaryService, never()).generateFinalSummary(any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any(), any());
         verify(meetingMinutesRepository, never()).save(any());
     }
 
@@ -102,7 +103,7 @@ class MeetingMinutesGenerationServiceTest {
                 .isInstanceOf(MeetingMinutesDeletedException.class);
 
         // 재생성해도 같은 발화에 같은 프롬프트라 결과가 같다 — gpt-5 토큰을 태우지 않는 것이 핵심
-        verify(meetingSummaryService, never()).generateFinalSummary(any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any(), any());
         verify(meetingMinutesRepository, never()).save(any());
     }
 
@@ -115,7 +116,7 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingMinutesAlreadyExistsException.class);
 
-        verify(meetingSummaryService, never()).generateFinalSummary(any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any(), any());
     }
 
     @Test
@@ -125,7 +126,7 @@ class MeetingMinutesGenerationServiceTest {
         given(meetingMinutesRepository.findDeletedFlagByMeetingId(1L)).willReturn(Optional.empty());
         given(meetingRepository.findById(1L)).willReturn(Optional.of(meeting()));
         given(meetingTranscriptReader.readByMeetingId(1L)).willReturn(utterances());
-        given(meetingSummaryService.generateFinalSummary(any())).willReturn("# 최종 회의록\n내용");
+        given(meetingSummaryService.generateFinalSummary(any(), any())).willReturn("# 최종 회의록\n내용");
         given(meetingMinutesRepository.save(any(MeetingMinutes.class)))
                 .willThrow(new DataIntegrityViolationException("uk_meeting_minutes_meeting_id"));
 
@@ -154,6 +155,6 @@ class MeetingMinutesGenerationServiceTest {
         assertThatThrownBy(() -> meetingMinutesGenerationService.generate(1L, 10L))
                 .isInstanceOf(MeetingNotFoundException.class);
 
-        verify(meetingSummaryService, never()).generateFinalSummary(any());
+        verify(meetingSummaryService, never()).generateFinalSummary(any(), any());
     }
 }
