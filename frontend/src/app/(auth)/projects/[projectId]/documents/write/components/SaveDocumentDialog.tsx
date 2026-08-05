@@ -12,7 +12,7 @@ import {
   DocumentCategory,
   DocumentDetail,
   FOLDER_NAME_HINT,
-  TREE_QUERY_KEY,
+  invalidateDocumentViews,
 } from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
@@ -60,7 +60,7 @@ export function SaveDocumentDialog({
           });
     },
     onSuccess: (saved) => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       if (isEdit) {
         queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(initial.id) });
       }

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, toast } from '@/components/common';
+import { CHATROOMS_QUERY_KEY } from '@/hooks/useChatRooms';
+import { PROJECTS_QUERY_KEY } from '@/hooks/useProjects';
 import { api } from '@/lib/api';
 
 interface CreateProjectFormProps {
@@ -39,7 +41,10 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
     mutationFn: (data: { projectName: string; description?: string; interviewAnswers: any[] }) =>
       api.post('/api/projects', data),
     onSuccess: async (createdProject: any) => {
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast.success('프로젝트를 만들었어요.');
+      await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+      // 프로젝트에 들어가면 기본 채팅방이 함께 생긴다 — 목록의 60초 폴링을 기다리지 않는다
+      queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
 
       if (onSuccess) {
         onSuccess(createdProject?.projectId);

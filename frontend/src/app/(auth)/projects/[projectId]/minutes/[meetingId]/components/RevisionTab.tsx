@@ -20,7 +20,7 @@ import {
 import { DOCUMENT_CATEGORY_LABELS } from '@/hooks/useDocuments';
 import { useMinutes } from '@/hooks/useMinutes';
 import { DiffLine, diffLines } from '@/lib/lineDiff';
-import { useRevisionWatchStore } from '@/store/useRevisionWatchStore';
+import { requestNotificationPermission, useJobWatchStore } from '@/store/useJobWatchStore';
 
 const STATUS_BADGE: Record<
   RevisionStatus,
@@ -107,10 +107,12 @@ function RecommendationPicker({
   meetingId: string;
   onDone: () => void;
 }) {
-  const { data: recommendations, isLoading, isError, error } = useRevisionRecommendations(
-    projectId,
-    meetingId,
-  );
+  const {
+    data: recommendations,
+    isLoading,
+    isError,
+    error,
+  } = useRevisionRecommendations(projectId, meetingId);
   const { mutate: createJob, isPending } = useCreateRevisionJob(projectId, meetingId);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -137,13 +139,11 @@ function RecommendationPicker({
 
   const submit = () => {
     // 요청 버튼 클릭 = 사용자 제스처 — 완료 알림용 권한을 여기서만 물을 수 있다
-    if ('Notification' in window && Notification.permission === 'default') {
-      void Notification.requestPermission();
-    }
+    requestNotificationPermission();
     createJob([...selected], {
       onSuccess: () => {
         // 다른 페이지에 가 있어도 전역 워처가 폴링을 이어가 완료를 알린다
-        useRevisionWatchStore.getState().watch({ projectId, meetingId });
+        useJobWatchStore.getState().watch({ type: 'revision', projectId, meetingId });
         onDone();
       },
     });
@@ -253,9 +253,7 @@ export function RevisionTab({ projectId, meetingId }: { projectId: string; meeti
     );
   };
 
-  const inProgress = suggestions.filter(
-    (s) => s.status === 'PENDING' || s.status === 'PROCESSING',
-  );
+  const inProgress = suggestions.filter((s) => s.status === 'PENDING' || s.status === 'PROCESSING');
   const applied = suggestions.filter((s) => s.status === 'APPLIED');
   // 진행 중인 잡이 있으면 서버가 새 잡을 409 로 거절한다 — 버튼도 같은 기준으로 잠근다
   const canStart = inProgress.length === 0;
@@ -320,7 +318,8 @@ export function RevisionTab({ projectId, meetingId }: { projectId: string; meeti
             disabled={!canStart}
             onClick={() => setSelecting(true)}
           >
-            <FilePen size={14} /> {suggestions.length === 0 ? '갱신 문서 추천받기' : '다시 추천받기'}
+            <FilePen size={14} />{' '}
+            {suggestions.length === 0 ? '갱신 문서 추천받기' : '다시 추천받기'}
           </Button>
         </div>
       )}

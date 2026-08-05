@@ -1,6 +1,13 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { api } from '@/lib/api';
+import { toast } from '@/components/common';
+import { ApiError, api } from '@/lib/api';
+
+/**
+ * 회의는 남이 만들고 취소하고 끝낸다 — 전역 포커스 갱신만으로는 화면을 켜 둔 채
+ * 회의 시작을 기다리는 동안(엔트리 페이지) 상태 변화를 놓친다.
+ */
+const MEETING_POLL_MS = 30_000;
 
 // 백엔드 meeting/domain/ParticipantRole.java 와 1:1 대응
 export type MeetingRole = 'HOST' | 'PARTICIPANT';
@@ -26,6 +33,7 @@ export const useMeetings = (projectId: string | undefined) => {
     queryKey: MEETINGS_QUERY_KEY(projectId ?? ''),
     queryFn: () => api.get<Meeting[]>(`/api/projects/${projectId}/meetings`),
     enabled: !!projectId,
+    refetchInterval: MEETING_POLL_MS,
   });
 };
 
@@ -48,17 +56,55 @@ export interface MeetingDetail {
   participants: MeetingParticipant[];
 }
 
+export const MEETING_DETAIL_QUERY_KEY = (meetingId: string | number) => [
+  'meeting',
+  String(meetingId),
+];
+
 export const useMeetingDetail = (meetingId: string | undefined) => {
   return useQuery({
-    queryKey: ['meeting', meetingId],
+    queryKey: MEETING_DETAIL_QUERY_KEY(meetingId ?? ''),
     queryFn: () => api.get<MeetingDetail>(`/api/meetings/${meetingId}`),
     enabled: !!meetingId,
+    // status(SCHEDULED→ENDING→ENDED→CANCELED)와 참가자가 남의 손에 바뀐다
+    refetchInterval: MEETING_POLL_MS,
   });
 };
 
-export const useCancelMeeting = () => {
+function cancelErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return '회의 취소에 실패했습니다.';
+  switch (error.status) {
+    case 403:
+      return '호스트만 회의를 취소할 수 있습니다.';
+    case 409:
+      return '이미 종료 절차가 시작되었거나 종료/취소된 회의입니다.';
+    case 412:
+      return '다른 요청과 충돌했습니다. 새로고침 후 다시 시도해주세요.';
+    default:
+      return '회의 취소에 실패했습니다.';
+  }
+}
+
+/**
+ * 회의 취소. 캐시 무효화와 오류 안내를 훅이 책임진다 —
+ * 호출부에 맡기면 두 번째 호출부가 조용히 누락된다.
+ */
+export const useCancelMeeting = (projectId: string | undefined) => {
+  const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: (meetingId: string | number) => 
-      api.post<{ meetingId: number; status: string; canceledAt: string }>(`/api/meetings/${meetingId}/cancel`),
+    mutationFn: (meetingId: string | number) =>
+      api.post<{ meetingId: number; status: string; canceledAt: string }>(
+        `/api/meetings/${meetingId}/cancel`,
+      ),
+    onSuccess: (_, meetingId) => {
+      // 상세(취소 배지)와 목록을 함께 무효화해 화면 상태를 즉시 맞춘다
+      queryClient.invalidateQueries({ queryKey: MEETING_DETAIL_QUERY_KEY(meetingId) });
+      if (projectId) {
+        queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
+      }
+      toast.success('회의가 취소되었습니다.');
+    },
+    onError: (error) => toast.error(cancelErrorMessage(error)),
   });
 };

@@ -36,7 +36,8 @@ function MemberAvatar({ member, size = 'h-7 w-7' }: { member: ProjectMember; siz
  * +N 을 누르면 전체 멤버 목록이 드롭다운으로 열린다.
  */
 export default function ProjectMemberStack({ projectId }: { projectId: string }) {
-  const { data: members = [] } = useProjectMembers(projectId);
+  // 온라인 점을 보여주는 유일한 화면 — 프레즌스 폴링은 여기서만 켠다
+  const { data: members = [] } = useProjectMembers(projectId, { live: true });
   const [isOpen, setIsOpen] = useState(false);
 
   // 접속자를 앞에 세운다 — 5명만 펼치므로 "지금 누가 있나"가 먼저 보여야 한다.

@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertCircle, CheckCircle, Info, X } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 
@@ -8,40 +9,67 @@ import { useDialogStore } from './Dialog';
 
 export type ToastVariant = 'info' | 'success' | 'error';
 
-interface ToastItem {
+/** 화면에 한 번에 유지하는 최대 개수. 넘으면 가장 오래된 것을 밀어낸다 */
+const MAX_TOASTS = 5;
+/** 기본 표시 시간. 오류는 읽는 데 더 걸려서 길게 잡는다 */
+const DEFAULT_DURATION_MS = 3000;
+const ERROR_DURATION_MS = 6000;
+
+export interface ToastOptions {
+  /** 같은 id 로 다시 띄우면 교체된다 — 반복 동작이 토스트를 쌓지 않게 한다 */
+  id?: string;
+  /** 표시 시간(ms). 생략하면 오류는 6초, 그 밖에는 3초 */
+  duration?: number;
+  /** 결과 화면으로 보내는 링크. actionLabel 과 함께 쓴다 */
+  href?: string;
+  actionLabel?: string;
+}
+
+interface ToastItem extends ToastOptions {
   id: string;
   message: string;
-  variant?: ToastVariant;
+  variant: ToastVariant;
 }
 
 interface ToastStore {
   toasts: ToastItem[];
-  addToast: (message: string, variant?: ToastVariant) => void;
+  addToast: (message: string, variant?: ToastVariant, options?: ToastOptions) => void;
   removeToast: (id: string) => void;
 }
 
 // Ponytail: Leverage existing zustand dependency for minimal global state
 export const useToastStore = create<ToastStore>((set) => ({
   toasts: [],
-  addToast: (message, variant = 'info') => {
-    const id = Math.random().toString(36).substring(2, 9);
-    set((state) => ({ toasts: [...state.toasts, { id, message, variant }] }));
+  addToast: (message, variant = 'info', options = {}) => {
+    const id = options.id ?? Math.random().toString(36).substring(2, 9);
+    const item: ToastItem = { ...options, id, message, variant };
+    set((state) => {
+      // 같은 id 는 교체하고, 총량은 MAX_TOASTS 로 자른다(오래된 것부터 밀려난다)
+      const kept = state.toasts.filter((t) => t.id !== id);
+      return { toasts: [...kept, item].slice(-MAX_TOASTS) };
+    });
   },
   removeToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
 }));
 
 // Exposed simple toast trigger
 export const toast = {
-  info: (msg: string) => useToastStore.getState().addToast(msg, 'info'),
-  success: (msg: string) => useToastStore.getState().addToast(msg, 'success'),
-  error: (msg: string) => useToastStore.getState().addToast(msg, 'error'),
+  info: (msg: string, options?: ToastOptions) =>
+    useToastStore.getState().addToast(msg, 'info', options),
+  success: (msg: string, options?: ToastOptions) =>
+    useToastStore.getState().addToast(msg, 'success', options),
+  error: (msg: string, options?: ToastOptions) =>
+    useToastStore.getState().addToast(msg, 'error', options),
 };
 
 function ToastMessage({ toast, onRemove }: { toast: ToastItem; onRemove: () => void }) {
+  const duration =
+    toast.duration ?? (toast.variant === 'error' ? ERROR_DURATION_MS : DEFAULT_DURATION_MS);
+
   useEffect(() => {
-    const timer = setTimeout(onRemove, 3000);
+    const timer = setTimeout(onRemove, duration);
     return () => clearTimeout(timer);
-  }, [onRemove]);
+  }, [onRemove, duration]);
 
   const variants = {
     info: { icon: <Info className="text-(--color-text-primary)" size={20} /> },
@@ -50,17 +78,29 @@ function ToastMessage({ toast, onRemove }: { toast: ToastItem; onRemove: () => v
   };
 
   return (
-    <div className="animate-fade-slide pointer-events-auto flex w-full max-w-sm min-w-75 items-center justify-between overflow-hidden rounded-(--radius-md) bg-(--color-bg-primary) p-4 shadow-(--shadow-dropdown)">
-      <div className="flex items-center gap-3">
-        {variants[toast.variant || 'info'].icon}
+    <div className="animate-fade-slide pointer-events-auto flex w-full max-w-sm min-w-75 items-center justify-between gap-3 overflow-hidden rounded-(--radius-md) bg-(--color-bg-primary) p-4 shadow-(--shadow-dropdown)">
+      <div className="flex min-w-0 items-center gap-3">
+        {variants[toast.variant].icon}
         <span className="text-sm font-medium text-(--color-text-primary)">{toast.message}</span>
       </div>
-      <button
-        onClick={onRemove}
-        className="inline-flex shrink-0 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) opacity-50 transition-opacity hover:text-(--color-text-primary) hover:opacity-100 focus:ring-2 focus:ring-(--color-border) focus:ring-offset-2 focus:outline-none"
-      >
-        <X size={16} />
-      </button>
+      <div className="flex shrink-0 items-center gap-2">
+        {toast.href && (
+          <Link
+            href={toast.href}
+            onClick={onRemove}
+            className="text-sm font-medium text-(--color-text-primary) underline underline-offset-2"
+          >
+            {toast.actionLabel ?? '보기'}
+          </Link>
+        )}
+        <button
+          onClick={onRemove}
+          aria-label="알림 닫기"
+          className="inline-flex shrink-0 items-center justify-center rounded-(--radius-md) text-(--color-text-secondary) opacity-50 transition-opacity hover:text-(--color-text-primary) hover:opacity-100 focus:ring-2 focus:ring-(--color-border) focus:ring-offset-2 focus:outline-none"
+        >
+          <X size={16} />
+        </button>
+      </div>
     </div>
   );
 }
