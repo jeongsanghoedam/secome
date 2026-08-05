@@ -46,6 +46,33 @@ class MeetingReferenceDocumentRepositoryTest {
     }
 
     @Test
+    @DisplayName("여러 회의의 연관 문서를 한 번에 조회한다")
+    void 여러_회의_한번에_조회() {
+        UUID docA = UUID.randomUUID();
+        UUID docB = UUID.randomUUID();
+        UUID docC = UUID.randomUUID();
+        referenceDocumentRepository.saveAll(List.of(
+                MeetingReferenceDocument.create(10L, docA),
+                MeetingReferenceDocument.create(11L, docB),
+                MeetingReferenceDocument.create(12L, docC)));
+
+        List<MeetingReferenceDocument> found =
+                referenceDocumentRepository.findByMeetingIdIn(List.of(10L, 12L));
+
+        assertThat(found)
+                .extracting(MeetingReferenceDocument::getDocumentId)
+                .containsExactlyInAnyOrder(docA, docC);
+    }
+
+    @Test
+    @DisplayName("없는 회의 id 만 넘기면 빈 목록이다")
+    void 여러_회의_조회_결과없음() {
+        referenceDocumentRepository.save(MeetingReferenceDocument.create(10L, UUID.randomUUID()));
+
+        assertThat(referenceDocumentRepository.findByMeetingIdIn(List.of(99L))).isEmpty();
+    }
+
+    @Test
     @DisplayName("저장한 documentId(UUID)가 그대로 조회된다")
     void UUID_왕복() {
         UUID documentId = UUID.randomUUID();
