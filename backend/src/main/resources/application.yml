@@ -63,6 +63,23 @@ jwt:
   access-token-expiry: ${JWT_ACCESS_TOKEN_EXPIRY:1800000}      # 30분
   refresh-token-expiry: ${JWT_REFRESH_TOKEN_EXPIRY:1209600000} # 14일
 
+# 회원 한 명이 AI 를 얼마나 자주 부를 수 있는지. 아래 기본값이 운영 값이다.
+#
+# 환경 변수로 연 이유는 dev 배포에서 한도를 사실상 풀어야 하기 때문이다. dev 와 prod 는 같은
+# prod 프로파일로 뜨므로(docker-compose.dev.yml) 프로파일로는 갈릴 수 없다. dev 값은 Jenkins
+# Credential(secome-dev-env)이 배포 때 만드는 .env.dev 에 있다. prod 에 변수가 없으면 아래
+# 기본값을 그대로 쓴다.
+#
+# 분 한도가 10 인 근거: 회의 종료 직후가 세 기능(회의록 → 문서 갱신 추천 → 어시스턴트 질문)을
+# 연달아 쓰는 시점이라, 낮게 잡으면 악용자가 아니라 성실한 사용자가 걸린다. 막으려는 건 무한
+# 재시도와 스크립트 남용이고 그건 분당 수십 회부터라, 10 회로 둬도 방어력은 그대로다.
+#
+# 시간 한도는 분 한도의 짝이다 — 이유는 AiCallQuota 주석에 있다.
+ai:
+  rate-limit:
+    per-minute: ${AI_RATE_LIMIT_PER_MINUTE:10}
+    per-hour: ${AI_RATE_LIMIT_PER_HOUR:30}
+
 management:
   endpoints:
     web:

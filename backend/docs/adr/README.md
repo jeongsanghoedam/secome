@@ -84,3 +84,4 @@
 | [0015](0015-support-package-for-shared-technical-ports.md) | 도메인 둘 이상이 쓰는 기술 기능은 `support` 에 둔다 | Proposed |
 | [0016](0016-public-upload-bucket-without-access-control.md) | 업로드 파일은 익명 읽기 + 만료 없는 주소로 연다 | Proposed |
 | [0017](0017-markdown-as-single-content-format.md) | 본문 저장 포맷을 마크다운으로 통일한다 (WYSIWYG 입력은 유지) | Proposed |
+| [0018](0018-ai-call-rate-limit.md) | AI 호출 제한은 회원별 요청 횟수를 고정 윈도로 세고, 메모리에 둔다 | Proposed |
