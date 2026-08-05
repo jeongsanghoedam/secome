@@ -71,6 +71,7 @@ export function PathBreadcrumb({
   }`;
   const rootContent = (
     <>
+      {/* 사이드바의 '문서' 항목과 같은 아이콘. 색은 지정하지 않아 옆 텍스트를 따라간다 */}
       <Folder size={14} className="shrink-0" />
       문서
     </>
