@@ -1,11 +1,12 @@
 'use client';
 
-import { FileText, Folder, FolderPlus, FolderUp, PenLine } from 'lucide-react';
+import { FileText, Folder, FolderPlus, FolderUp, PenLine, Sparkles } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 import { Button, dialog, Loader, Tooltip } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
 import {
   MoveNodeInput,
   TreeNode,
@@ -80,6 +81,9 @@ function DocumentsExplorer() {
       />,
     );
 
+  const openInitialDocs = () =>
+    dialog.open(<InitialDocsDialog projectId={projectId} />, { className: 'max-w-xl' });
+
   if (tree.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
@@ -91,6 +95,9 @@ function DocumentsExplorer() {
           </Button>
           <Button onClick={() => router.push(`${basePath}/write`)} className="flex gap-2">
             <PenLine size={16} /> 문서 작성하기
+          </Button>
+          <Button variant="secondary" onClick={openInitialDocs} className="flex gap-2">
+            <Sparkles size={16} /> AI 초기 문서 생성
           </Button>
         </div>
       </div>
