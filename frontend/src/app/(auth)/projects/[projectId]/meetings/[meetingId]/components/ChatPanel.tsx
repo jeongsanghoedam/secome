@@ -233,10 +233,11 @@ export function ChatPanel({
       {/* 패널 안 마크다운(챗봇 답변·문서·회의록 본문)의 내부 문서/회의록 링크는
           페이지 이동 없이 이 패널의 리더로 열린다 */}
       <MarkdownLinkInterceptContext.Provider value={{ openInternal }}>
+      {/* 회의 헤더(흰색·h-16)와 이어지는 한 장의 흰 표면 — 상단이 두 톤으로 갈라지지 않는다 */}
       <div
         ref={panelRef}
         style={{ width }}
-        className="bg-bg-secondary border-border relative flex h-full flex-col border-l"
+        className="bg-bg-primary border-border relative flex h-full flex-col border-l"
       >
         {/* 좌측 외곽선 리사이즈 핸들 */}
         <div
@@ -344,7 +345,8 @@ export function ChatPanel({
 
           <div className="border-border shrink-0 border-t p-3">
             <div className="flex items-end gap-2">
-              {/* 잘라내지 않는다 — 말없이 사라지면 보낸 줄 안다. 넘친 걸 보여주고 전송만 막는다. */}
+              {/* 잘라내지 않는다 — 말없이 사라지면 보낸 줄 안다. 넘친 걸 보여주고 전송만 막는다.
+                  fill 이 02 인 것은 패널이 흰 표면이라서다 — 흰 배경에 흰 입력은 경계가 사라진다 */}
               <textarea
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -353,7 +355,7 @@ export function ChatPanel({
                 disabled={!canChat}
                 aria-invalid={isTooLong}
                 placeholder={canChat ? '메시지 입력' : '메시지를 보낼 수 없습니다'}
-                className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none disabled:opacity-50 ${
+                className={`bg-bg-tertiary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none disabled:opacity-50 ${
                   isTooLong ? 'border-error' : 'border-border'
                 }`}
               />
