@@ -4,13 +4,14 @@ import { X } from 'lucide-react';
 import { KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { ChatbotConversation } from '@/components/chatbot/ChatbotConversation';
-import { toast } from '@/components/common';
+import { MarkdownLinkInterceptContext, toast } from '@/components/common';
 import { SendResult } from '@/hooks/useMeetingChat';
 import { useMemberNames } from '@/hooks/useMemberNames';
 import { MAX_BODY_LENGTH } from '@/lib/meetingChatProtocol';
 import { MeetingChatEntry, useMeetingChatStore } from '@/store/useMeetingChatStore';
 
 import { EmojiBurst, EmojiSendButton, isEmojiOnly } from './EmojiSendButton';
+import { DocumentsTab, MinutesTab, OpenItem } from './PanelResourceTabs';
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
@@ -19,8 +20,17 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 /** 패널 기본·최소 너비. 기존 고정 너비(w-80)와 같다 */
 const MIN_PANEL_WIDTH = 320;
-/** 리사이즈 상한 — 스테이지(영상)를 지나치게 잠식하지 않는 선 */
-const MAX_PANEL_WIDTH = 560;
+/** 리사이즈 상한 — 문서·회의록 본문을 읽을 만한 너비까지 열어 준다 */
+const MAX_PANEL_WIDTH = 720;
+
+const TABS = [
+  { key: 'CHAT', label: '메시지' },
+  { key: 'BOT', label: '챗봇' },
+  { key: 'DOCS', label: '문서' },
+  { key: 'MINUTES', label: '회의록' },
+] as const;
+
+type Tab = (typeof TABS)[number]['key'];
 
 function showsAuthor(entry: MeetingChatEntry, previous: MeetingChatEntry | undefined): boolean {
   if (entry.kind !== 'chat') return false;
@@ -46,8 +56,41 @@ export function ChatPanel({
   onClose: () => void;
 }) {
   const entries = useMeetingChatStore((state) => state.entries);
-  // 챗봇 대화는 나에게만 보인다 — 공개 메시지와 타임라인을 섞지 않고 탭으로 가른다
-  const [tab, setTab] = useState<'CHAT' | 'BOT'>('CHAT');
+  // 챗봇 대화는 나에게만 보인다 — 공개 메시지와 타임라인을 섞지 않고 탭으로 가른다.
+  // 문서·회의록도 같은 패널의 탭이다 — 회의방을 떠나지 않고 참고할 수 있어야 한다.
+  const [tab, setTab] = useState<Tab>('CHAT');
+  // 한 번이라도 연 탭만 마운트한다 — 회의에 들어오기만 해도 문서·회의록을 조회하지 않게
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(['CHAT', 'BOT']));
+  const selectTab = (next: Tab) => {
+    setTab(next);
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
+  };
+
+  // 리더에 열린 항목은 패널이 든다 — 챗봇 답변 속 문서·회의록 링크가 목록을 거치지 않고
+  // 바로 리더를 열어야 해서, 탭 컴포넌트의 지역 상태로는 안 된다
+  const [openDocument, setOpenDocument] = useState<OpenItem | null>(null);
+  const [openMinutes, setOpenMinutes] = useState<OpenItem | null>(null);
+
+  // 이 프로젝트의 문서·회의록 링크만 패널 안 리더로 가로챈다. 그 외(다른 프로젝트,
+  // 폴더 경로 등)는 false — 링크 기본 동작(새 탭)으로 넘긴다.
+  const openInternal = (path: string): boolean => {
+    const pathname = path.split(/[?#]/)[0];
+    const documentMatch = pathname.match(
+      new RegExp(`^/projects/${projectId}/documents/([0-9a-fA-F-]{36})$`),
+    );
+    if (documentMatch) {
+      setOpenDocument({ id: documentMatch[1], title: '문서' });
+      selectTab('DOCS');
+      return true;
+    }
+    const minutesMatch = pathname.match(new RegExp(`^/projects/${projectId}/minutes/(\\d+)$`));
+    if (minutesMatch) {
+      setOpenMinutes({ id: minutesMatch[1], title: '회의록' });
+      selectTab('MINUTES');
+      return true;
+    }
+    return false;
+  };
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   // 위로 올려 과거 대화를 보는 중이면 새 메시지가 와도 끌어내리지 않는다
@@ -187,6 +230,9 @@ export function ChatPanel({
       style={{ width: isOpen ? width : 0 }}
       className={`shrink-0 overflow-hidden ${isResizing ? '' : 'transition-[width] duration-300'}`}
     >
+      {/* 패널 안 마크다운(챗봇 답변·문서·회의록 본문)의 내부 문서/회의록 링크는
+          페이지 이동 없이 이 패널의 리더로 열린다 */}
+      <MarkdownLinkInterceptContext.Provider value={{ openInternal }}>
       <div
         ref={panelRef}
         style={{ width }}
@@ -207,26 +253,19 @@ export function ChatPanel({
         <div className="border-border flex h-16 shrink-0 items-center justify-between border-b px-4">
           {/* 엔트리 페이지 탭과 같은 밑줄 탭 — 밑줄이 헤더 하단 구분선에 맞닿는다 */}
           <div className="flex h-full items-end">
-            <button
-              className={`border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
-                tab === 'CHAT'
-                  ? 'border-text-primary text-text-primary'
-                  : 'text-text-muted hover:text-text-secondary border-transparent'
-              }`}
-              onClick={() => setTab('CHAT')}
-            >
-              메시지
-            </button>
-            <button
-              className={`ml-2 border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
-                tab === 'BOT'
-                  ? 'border-text-primary text-text-primary'
-                  : 'text-text-muted hover:text-text-secondary border-transparent'
-              }`}
-              onClick={() => setTab('BOT')}
-            >
-              챗봇
-            </button>
+            {TABS.map(({ key, label }) => (
+              <button
+                key={key}
+                className={`border-b-2 px-1.5 pb-3 text-sm font-medium transition-colors ${
+                  tab === key
+                    ? 'border-text-primary text-text-primary'
+                    : 'text-text-muted hover:text-text-secondary border-transparent'
+                }`}
+                onClick={() => selectTab(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <button
             onClick={onClose}
@@ -338,7 +377,21 @@ export function ChatPanel({
         <div className={tab === 'BOT' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
           <ChatbotConversation projectId={projectId} active={isOpen && tab === 'BOT'} />
         </div>
+
+        {/* 문서·회의록 탭 — 열어 본 뒤에만 마운트한 채 남긴다. 회의 시작만으로 조회를 부르지
+            않으면서, 한 번 본 뒤에는 목록 스크롤과 열어 둔 항목이 탭 전환에도 남는다. */}
+        {visited.has('DOCS') && (
+          <div className={tab === 'DOCS' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <DocumentsTab projectId={projectId} open={openDocument} onOpen={setOpenDocument} />
+          </div>
+        )}
+        {visited.has('MINUTES') && (
+          <div className={tab === 'MINUTES' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <MinutesTab projectId={projectId} open={openMinutes} onOpen={setOpenMinutes} />
+          </div>
+        )}
       </div>
+      </MarkdownLinkInterceptContext.Provider>
     </aside>
   );
 }
