@@ -71,6 +71,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
   const hasPositionedRef = useRef(false);
+  const starsAddedRef = useRef(false);
   // 노드별 구 메시의 머티리얼 — 호버 시 전체 리렌더 없이 opacity 만 바꾸려고 직접 들고 있는다
   const materialsRef = useRef(new Map<string, THREE.MeshLambertMaterial>());
 
@@ -126,6 +127,34 @@ export default function GraphView({ projectId }: { projectId: string }) {
       material.opacity = highlighted ? 1 : 0.15;
     });
   }, [hoverNode, neighbors]);
+
+  // 별배경 — 마운트 시 한 번만 심는다. 데이터 리페치돼도 다시 만들지 않는다.
+  useEffect(() => {
+    const fg = fgRef.current;
+    if (!fg || starsAddedRef.current) return;
+    starsAddedRef.current = true;
+
+    const STAR_COUNT = 2000;
+    const STAR_FIELD_RADIUS = 4000;
+    const positions = new Float32Array(STAR_COUNT * 3);
+    for (let i = 0; i < STAR_COUNT; i++) {
+      // 반지름 방향으로 균일 분포시키려고 세제곱근을 쓴다 — 안 쓰면 중심 쪽이 성기고 바깥이 빽빽해진다
+      const radius = STAR_FIELD_RADIUS * Math.cbrt(Math.random());
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+      positions[i * 3 + 2] = radius * Math.cos(phi);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({
+      color: 0xbfd4ff,
+      size: 2,
+      sizeAttenuation: true,
+    });
+    fg.scene().add(new THREE.Points(geometry, material));
+  }, []);
 
   // react-force-graph-3d(react-kapsule)는 각 accessor prop 을 참조 동일성으로 diff 한다 —
   // 매 렌더마다 새 함수 리터럴을 넘기면 nodeThreeObject/link* 가 "바뀐 것"으로 잡혀 노드·링크
