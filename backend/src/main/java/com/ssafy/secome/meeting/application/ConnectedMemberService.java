@@ -43,6 +43,7 @@ public class ConnectedMemberService {
                         MeetingParticipant::getMemberId, Function.identity(), this::selectLowerId));
 
         List<ConnectedMember> connectedMembers = listLiveParticipants(meetingId.toString()).stream()
+                .filter(this::isMemberParticipant)
                 .map(p -> toStatus(p, invited))
                 .filter(Objects::nonNull) // identity 파싱 실패 또는 초대 명단에 없는 경우(데이터 불일치) 방어적으로 제외
                 .toList();
@@ -53,6 +54,12 @@ public class ConnectedMemberService {
         return connectedMembers.stream()
                 .map(cm -> withProfile(cm, profiles.get(cm.memberId())))
                 .toList();
+    }
+
+    private boolean isMemberParticipant(LivekitModels.ParticipantInfo p) {
+        // 녹화(EGRESS) 등 LiveKit이 직접 붙인 참가자는 identity가 회원 ID가 아니다.
+        // 정상 상황이므로 경고 없이 뺀다 — 여기서 안 거르면 폴링마다 파싱 실패 WARN이 쌓인다.
+        return p.getKind() == LivekitModels.ParticipantInfo.Kind.STANDARD;
     }
 
     private ConnectedMember toStatus(LivekitModels.ParticipantInfo p, Map<Long, MeetingParticipant> invited) {
