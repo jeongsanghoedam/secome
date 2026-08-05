@@ -1,11 +1,12 @@
 'use client';
 
-import { FileText, Folder, FolderPlus, FolderUp, PenLine } from 'lucide-react';
+import { FileText, Folder, FolderPlus, FolderUp, PenLine, Sparkles } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 import { Button, dialog, Loader, Tooltip } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
 import {
   MoveNodeInput,
   TreeNode,
@@ -14,6 +15,7 @@ import {
   useMoveNode,
   useProjectTree,
 } from '@/hooks/useDocuments';
+import { useProjects } from '@/hooks/useProjects';
 
 import { DeleteNodeDialog } from './components/DeleteNodeDialog';
 import { MoveNodeDialog } from './components/MoveNodeDialog';
@@ -41,6 +43,8 @@ function DocumentsExplorer() {
   const router = useRouter();
   const { projectId } = useParams<{ projectId: string }>();
   const { data: tree = [], isLoading } = useProjectTree(projectId);
+  const { data: projects = [] } = useProjects();
+  const isLeader = projects.find((p) => p.projectId === Number(projectId))?.role === 'LEADER';
 
   // 지금 위치는 URL 하나가 정한다 — 뒤로가기·새로고침·링크 공유가 그대로 동작하고,
   // 트리가 갱신돼도 화면 상태와 어긋날 여지가 없다.
@@ -80,6 +84,11 @@ function DocumentsExplorer() {
       />,
     );
 
+  const openInitialDocs = () =>
+    dialog.open(<InitialDocsDialog projectId={projectId} isLeader={isLeader} />, {
+      className: 'max-w-xl',
+    });
+
   if (tree.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
@@ -91,6 +100,9 @@ function DocumentsExplorer() {
           </Button>
           <Button onClick={() => router.push(`${basePath}/write`)} className="flex gap-2">
             <PenLine size={16} /> 문서 작성하기
+          </Button>
+          <Button variant="secondary" onClick={openInitialDocs} className="flex gap-2">
+            <Sparkles size={16} /> AI 초기 문서 생성
           </Button>
         </div>
       </div>

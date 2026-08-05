@@ -2,19 +2,38 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { Key, Plus, UserPlus } from 'lucide-react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef } from 'react';
 
 import { Button, dialog, Tooltip } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
+import { useProjects } from '@/hooks/useProjects';
 import { api } from '@/lib/api';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
 import { CreateMeetingDialog } from './components/CreateMeetingDialog';
 import { InviteCodeDialog } from './components/InviteCodeDialog';
 
-export default function DashboardPage() {
+function DashboardContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const { projectId } = useParams<{ projectId: string }>();
+  const { data: projects = [], isLoading: projectsLoading } = useProjects();
+
+  // 프로젝트 생성 직후 리다이렉트에만 붙는 1회성 플래그 — 열자마자 지워서
+  // 새로고침·재방문에는 다시 뜨지 않는다. role 판별을 위해 목록 로딩까지는 기다린다.
+  const showSetup = useSearchParams().get('setup') === '1';
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (!showSetup || openedRef.current || projectsLoading) return;
+    openedRef.current = true;
+    router.replace(pathname);
+    const isLeader = projects.find((p) => p.projectId === Number(projectId))?.role === 'LEADER';
+    dialog.open(<InitialDocsDialog projectId={projectId} isLeader={isLeader} showIntro />, {
+      className: 'max-w-xl',
+    });
+  }, [showSetup, projectsLoading, projects, projectId, router, pathname]);
 
   const { mutate: logout } = useMutation({
     mutationFn: () => api.post('/api/auth/logout'),
@@ -98,5 +117,14 @@ export default function DashboardPage() {
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  // useSearchParams 는 Suspense 경계가 필요하다 (문서 탐색기와 같은 패턴)
+  return (
+    <Suspense fallback={null}>
+      <DashboardContent />
+    </Suspense>
   );
 }
