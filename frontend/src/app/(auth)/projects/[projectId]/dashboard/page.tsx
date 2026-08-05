@@ -12,11 +12,12 @@ import {
   Users,
   Video,
 } from 'lucide-react';
-import { useParams } from 'next/navigation';
-import { useMemo } from 'react';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 
 import { Badge, Button, dialog } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
 import {
   DOCUMENT_CATEGORY_LABELS,
   useProjectDocuments,
@@ -76,10 +77,25 @@ function meetingBadge(meeting: Meeting) {
   return undefined;
 }
 
-export default function DashboardPage() {
+function DashboardContent() {
+  const router = useRouter();
+  const pathname = usePathname();
   const { projectId } = useParams<{ projectId: string }>();
   const isLeader = useMyProjectRole(projectId) === 'LEADER';
   const basePath = `/projects/${projectId}`;
+
+  // 프로젝트 생성 직후 리다이렉트에만 붙는 1회성 플래그 — 열자마자 지워서
+  // 새로고침·재방문에는 다시 뜨지 않는다. 리더 판별은 다이얼로그가 스스로 한다.
+  const showSetup = useSearchParams().get('setup') === '1';
+  const openedRef = useRef(false);
+  useEffect(() => {
+    if (!showSetup || openedRef.current) return;
+    openedRef.current = true;
+    router.replace(pathname);
+    dialog.open(<InitialDocsDialog projectId={projectId} showIntro />, {
+      className: 'max-w-xl',
+    });
+  }, [showSetup, projectId, router, pathname]);
 
   // 목록 API 는 종료·취소된 회의를 이미 걸러 준다. 정렬은 서버가 하지 않는다 — 시간순으로 세운다.
   const { data: meetings = [], isLoading: meetingsLoading } = useMeetings(projectId);
@@ -300,5 +316,14 @@ export default function DashboardPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  // useSearchParams 는 Suspense 경계가 필요하다 (문서 탐색기와 같은 패턴)
+  return (
+    <Suspense fallback={null}>
+      <DashboardContent />
+    </Suspense>
   );
 }
