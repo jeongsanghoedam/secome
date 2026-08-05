@@ -1,23 +1,89 @@
 'use client';
 
-import { useMutation } from '@tanstack/react-query';
-import { Key, Plus, UserPlus } from 'lucide-react';
+import {
+  Activity,
+  FileText,
+  Key,
+  PenLine,
+  Plus,
+  ScrollText,
+  Tags,
+  UserPlus,
+  Users,
+  Video,
+} from 'lucide-react';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 
-import { Button, dialog, Tooltip } from '@/components/common';
+import { Badge, Button, dialog } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
-import { api } from '@/lib/api';
+import {
+  DOCUMENT_CATEGORY_LABELS,
+  useProjectDocuments,
+  type DocumentSummary,
+} from '@/hooks/useDocuments';
+import { useLatestMinutes } from '@/hooks/useLatestMinutes';
+import { useMeetings, type Meeting } from '@/hooks/useMeetings';
+import { useMyProjectRole } from '@/hooks/useProjects';
+import { formatRelativeTime } from '@/lib/utils';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
+import { CategoryChart, CATEGORY_COLORS } from './components/CategoryChart';
 import { CreateMeetingDialog } from './components/CreateMeetingDialog';
+import { DashboardRow, DashboardSection } from './components/DashboardSection';
 import { InviteCodeDialog } from './components/InviteCodeDialog';
+import { StatTiles } from './components/StatTiles';
+import { WeeklyActivityChart } from './components/WeeklyActivityChart';
+
+/** 섹션마다 보여줄 최대 행 수. 넘는 것은 '전체 보기'로 넘긴다. */
+const ROWS_PER_SECTION = 5;
+/** 이 시간 안에 시작하는 회의에 '곧 시작' 배지를 단다 */
+const SOON_MS = 30 * 60 * 1000;
+
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const dateTimeFormat = new Intl.DateTimeFormat('ko-KR', {
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function isToday(iso: string): boolean {
+  const date = new Date(iso);
+  const now = new Date();
+  return (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  );
+}
+
+/** 회의록 미리보기용 — 마크다운 기호·HTML 태그(수정 후 본문)를 걷어낸 앞부분만 남긴다 */
+function stripToPreview(content: string): string {
+  return content
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*`_~|[\]()-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+function meetingBadge(meeting: Meeting) {
+  const diff = Date.parse(meeting.startAt) - Date.now();
+  if (diff <= 0) return <Badge variant="success">진행 중</Badge>;
+  if (diff <= SOON_MS) return <Badge variant="warning">곧 시작</Badge>;
+  return undefined;
+}
 
 function DashboardContent() {
   const router = useRouter();
   const pathname = usePathname();
   const { projectId } = useParams<{ projectId: string }>();
+  const isLeader = useMyProjectRole(projectId) === 'LEADER';
+  const basePath = `/projects/${projectId}`;
+
   // 프로젝트 생성 직후 리다이렉트에만 붙는 1회성 플래그 — 열자마자 지워서
   // 새로고침·재방문에는 다시 뜨지 않는다. 리더 판별은 다이얼로그가 스스로 한다.
   const showSetup = useSearchParams().get('setup') === '1';
@@ -31,86 +97,223 @@ function DashboardContent() {
     });
   }, [showSetup, projectId, router, pathname]);
 
-  const { mutate: logout } = useMutation({
-    mutationFn: () => api.post('/api/auth/logout'),
-    onSettled: () => {
-      document.cookie = 'accessToken=; Max-Age=0; path=/';
-      router.push('/login');
-    },
-  });
+  // 목록 API 는 종료·취소된 회의를 이미 걸러 준다. 정렬은 서버가 하지 않는다 — 시간순으로 세운다.
+  const { data: meetings = [], isLoading: meetingsLoading } = useMeetings(projectId);
+  const { todayMeetings, upcomingMeetings } = useMemo(() => {
+    const sorted = [...meetings].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+    return {
+      todayMeetings: sorted.filter((meeting) => isToday(meeting.startAt)),
+      upcomingMeetings: sorted.filter(
+        (meeting) => !isToday(meeting.startAt) && Date.parse(meeting.startAt) > Date.now(),
+      ),
+    };
+  }, [meetings]);
 
-  const handleLogout = () => {
-    logout();
-  };
+  const { data: latestMinutes, isLoading: minutesLoading } = useLatestMinutes(projectId);
 
-  const handleCreateMeeting = () => {
-    dialog.open(<CreateMeetingDialog projectId={projectId} onSuccess={() => router.refresh()} />);
-  };
+  // 한 번 받아 여러 섹션(작성순·갱신순·차트 2개)이 나눠 쓴다
+  const { data: documents = [], isLoading: documentsLoading } = useProjectDocuments(projectId);
+  const recentlyUpdated = useMemo(
+    () => [...documents].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    [documents],
+  );
 
-  const handleAddMember = () => {
-    dialog.open(<AddMemberDialog projectId={projectId} />);
-  };
+  const openCreateMeeting = () => dialog.open(<CreateMeetingDialog projectId={projectId} />);
 
-  const handleInviteCode = () => {
-    dialog.open(<InviteCodeDialog projectId={projectId} />);
-  };
+  const categoryDot = (document: DocumentSummary) => (
+    <span
+      className={`h-2 w-2 shrink-0 rounded-full ${
+        (CATEGORY_COLORS[document.category] ?? CATEGORY_COLORS.OTHER).dot
+      }`}
+    />
+  );
+  const documentMeta = (document: DocumentSummary, at: string) =>
+    `${DOCUMENT_CATEGORY_LABELS[document.category] ?? '기타'} · ${formatRelativeTime(at)}`;
 
   return (
-    // 플랫: 카드 없이 흰 바디 중앙 컬럼. min-h-screen 이 아니라 h-full — 헤더 높이만큼의 유령 스크롤 방지.
-    <div className="flex h-full items-center justify-center p-6">
+    <div className="flex h-full flex-col">
       <GlobalHeaderPortal slot="left">
         <h1 className="text-h3 truncate font-semibold">대시보드</h1>
       </GlobalHeaderPortal>
-
-      <div className="w-full max-w-md text-center">
-        {/* 멤버 프로필 스택은 전역 헤더로 옮겨졌다 (ProjectMemberStack) */}
-        <Tooltip
-          content="새로운 음성/화상 회의를 개설합니다"
-          position="top"
-          className="mb-3 block w-full"
-        >
-          <Button onClick={handleCreateMeeting} className="flex w-full gap-2">
-            <Plus size={16} /> 회의 만들기
-          </Button>
-        </Tooltip>
-
-        <div className="mb-6 flex w-full gap-2">
-          <Tooltip
-            content="프로젝트에 새로운 팀원을 초대합니다"
-            position="bottom"
-            className="block flex-1"
-          >
-            <Button
-              onClick={handleAddMember}
-              variant="secondary"
-              className="flex w-full gap-2 px-0 text-sm"
-            >
-              <UserPlus size={16} /> 멤버 초대
-            </Button>
-          </Tooltip>
-
-          <Tooltip
-            content="초대 코드를 확인하고 재발급합니다"
-            position="bottom"
-            className="block flex-1"
-          >
-            <Button
-              onClick={handleInviteCode}
-              variant="secondary"
-              className="flex w-full gap-2 px-0 text-sm"
-            >
-              <Key size={16} /> 초대 코드
-            </Button>
-          </Tooltip>
-        </div>
-
-        <Button
-          onClick={handleLogout}
-          variant="danger"
-          className="border-error text-error hover:bg-error/10 w-full border bg-transparent"
-        >
-          로그아웃
+      <GlobalHeaderPortal slot="actions">
+        {/* 헤더 안 버튼은 알림 벨과 같은 배경 없는(ghost) 스타일로 통일한다 */}
+        <Button size="sm" variant="ghost" className="flex gap-1.5" onClick={openCreateMeeting}>
+          <Plus size={14} /> 회의 만들기
         </Button>
+        {/* 초대·초대 코드는 서버가 리더만 허용한다(PROJECT_001) — 리더에게만 보여준다 */}
+        {isLeader && (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex gap-1.5"
+              onClick={() => dialog.open(<AddMemberDialog projectId={projectId} />)}
+            >
+              <UserPlus size={14} /> 멤버 초대
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex gap-1.5"
+              onClick={() => dialog.open(<InviteCodeDialog projectId={projectId} />)}
+            >
+              <Key size={14} /> 초대 코드
+            </Button>
+          </>
+        )}
+      </GlobalHeaderPortal>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-(--content-max-width) flex-col gap-6 px-6 py-6">
+          <StatTiles
+            projectId={projectId}
+            todayMeetingCount={todayMeetings.length}
+            upcomingMeetingCount={meetings.length}
+            documentCount={documents.length}
+            meetingsLoading={meetingsLoading}
+            documentsLoading={documentsLoading}
+          />
+
+          {/* 카드가 경계를 만들므로 간격은 한 단 좁힌다 */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <DashboardSection
+              title="오늘 진행할 회의"
+              icon={Video}
+              isLoading={meetingsLoading}
+              isEmpty={todayMeetings.length === 0 && upcomingMeetings.length === 0}
+              emptyText="예정된 회의가 없습니다."
+              emptyAction={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="flex gap-1.5"
+                  onClick={openCreateMeeting}
+                >
+                  <Plus size={14} /> 회의 만들기
+                </Button>
+              }
+            >
+              {todayMeetings.map((meeting) => (
+                <DashboardRow
+                  key={meeting.id}
+                  title={meeting.title}
+                  badge={meetingBadge(meeting)}
+                  meta={`${timeFormat.format(new Date(meeting.startAt))} 시작 · ${formatRelativeTime(meeting.startAt)}${
+                    meeting.hostName ? ` · ${meeting.hostName}` : ''
+                  }`}
+                  right={
+                    <>
+                      <Users size={14} /> {meeting.participantCount}
+                    </>
+                  }
+                  href={`${basePath}/meetings/${meeting.id}/entry`}
+                />
+              ))}
+              {todayMeetings.length === 0 && (
+                <p className="text-text-muted px-2 py-3 text-sm">오늘 예정된 회의가 없습니다.</p>
+              )}
+              {upcomingMeetings.length > 0 && (
+                <>
+                  <p className="text-text-muted mt-4 mb-1 px-2 text-xs font-medium">
+                    다가오는 회의
+                  </p>
+                  {upcomingMeetings.slice(0, 3).map((meeting) => (
+                    <DashboardRow
+                      key={meeting.id}
+                      title={meeting.title}
+                      meta={`${dateTimeFormat.format(new Date(meeting.startAt))}${
+                        meeting.hostName ? ` · ${meeting.hostName}` : ''
+                      }`}
+                      right={
+                        <>
+                          <Users size={14} /> {meeting.participantCount}
+                        </>
+                      }
+                      href={`${basePath}/meetings/${meeting.id}/entry`}
+                    />
+                  ))}
+                </>
+              )}
+            </DashboardSection>
+
+            <DashboardSection
+              title="최신 회의록"
+              icon={ScrollText}
+              iconColor="text-warning"
+              href={`${basePath}/minutes`}
+              isLoading={minutesLoading}
+              isEmpty={!latestMinutes}
+              emptyText="아직 작성된 회의록이 없습니다. 회의가 끝나면 AI 회의록을 만들 수 있어요."
+            >
+              {latestMinutes && (
+                <DashboardRow
+                  title={latestMinutes.minutes.title}
+                  meta={`${formatRelativeTime(latestMinutes.minutes.updatedAt)} 갱신`}
+                  description={stripToPreview(latestMinutes.minutes.content)}
+                  href={`${basePath}/minutes/${latestMinutes.meeting.id}`}
+                />
+              )}
+            </DashboardSection>
+
+            <DashboardSection
+              title="최근 7일 문서 활동"
+              icon={Activity}
+              isLoading={documentsLoading}
+              isEmpty={documents.length === 0}
+              emptyText="아직 문서 활동이 없습니다."
+            >
+              <WeeklyActivityChart documents={documents} />
+            </DashboardSection>
+
+            <DashboardSection
+              title="문서 카테고리"
+              icon={Tags}
+              isLoading={documentsLoading}
+              isEmpty={documents.length === 0}
+              emptyText="문서가 생기면 카테고리 분포가 표시됩니다."
+            >
+              <CategoryChart documents={documents} />
+            </DashboardSection>
+
+            <DashboardSection
+              title="최근 작성한 문서"
+              icon={FileText}
+              href={`${basePath}/documents`}
+              isLoading={documentsLoading}
+              isEmpty={documents.length === 0}
+              emptyText="작성된 문서가 없습니다."
+            >
+              {documents.slice(0, ROWS_PER_SECTION).map((document) => (
+                <DashboardRow
+                  key={document.id}
+                  title={document.title}
+                  leading={categoryDot(document)}
+                  meta={documentMeta(document, document.createdAt)}
+                  href={`${basePath}/documents/${document.id}`}
+                />
+              ))}
+            </DashboardSection>
+
+            <DashboardSection
+              title="최근 갱신한 문서"
+              icon={PenLine}
+              href={`${basePath}/documents`}
+              isLoading={documentsLoading}
+              isEmpty={recentlyUpdated.length === 0}
+              emptyText="갱신된 문서가 없습니다."
+            >
+              {recentlyUpdated.slice(0, ROWS_PER_SECTION).map((document) => (
+                <DashboardRow
+                  key={document.id}
+                  title={document.title}
+                  leading={categoryDot(document)}
+                  meta={documentMeta(document, document.updatedAt)}
+                  href={`${basePath}/documents/${document.id}`}
+                />
+              ))}
+            </DashboardSection>
+          </div>
+        </div>
       </div>
     </div>
   );
