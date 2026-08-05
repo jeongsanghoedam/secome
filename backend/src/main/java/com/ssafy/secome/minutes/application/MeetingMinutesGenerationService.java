@@ -42,7 +42,7 @@ public class MeetingMinutesGenerationService {
         if (utterances.isEmpty()) {
             throw new MeetingTranscriptEmptyException(meetingId);
         }
-        String content = meetingSummaryService.generateFinalSummary(utterances);
+        String content = meetingSummaryService.generateFinalSummary(utterances, requesterId);
 
         MeetingMinutes minutes = MeetingMinutes.create(
                 meetingId, meeting.getTitle(), content, requesterId);

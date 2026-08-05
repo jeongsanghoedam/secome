@@ -58,7 +58,8 @@ class DocumentRevisionRecommendationServiceTest {
         Document meetingNote = document(DocumentCategory.MEETING_NOTE, "회의록");
         given(documentRepository.findByProjectIdAndCategoryOrderByCreatedAtDesc(PROJECT_ID, null))
                 .willReturn(List.of(spec, planning, meetingNote));
-        given(documentRevisionAiService.recommendTitlesToRevise("회의록 내용", List.of("API 명세서", "기획서")))
+        given(documentRevisionAiService.recommendTitlesToRevise(
+                "회의록 내용", List.of("API 명세서", "기획서"), REQUESTER_ID))
                 .willReturn(List.of("API 명세서"));
 
         List<DocumentRevisionRecommendationResult> result =
