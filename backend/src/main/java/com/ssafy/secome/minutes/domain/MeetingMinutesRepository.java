@@ -1,5 +1,7 @@
 package com.ssafy.secome.minutes.domain;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -32,4 +34,8 @@ public interface MeetingMinutesRepository extends JpaRepository<MeetingMinutes, 
     @Query(value = "SELECT deleted_at IS NOT NULL FROM meeting_minutes "
             + "WHERE meeting_id = :meetingId", nativeQuery = true)
     Optional<Boolean> findDeletedFlagByMeetingId(@Param("meetingId") Long meetingId);
+
+    // 그래프 조회용. 프로젝트의 회의 전부에 대해 회의록을 한 번에 읽는다(회의당 조회하면 N+1)
+    // (@SQLRestriction 이 적용되므로 소프트 삭제된 회의록은 자동으로 빠진다)
+    List<MeetingMinutes> findByMeetingIdIn(Collection<Long> meetingIds);
 }

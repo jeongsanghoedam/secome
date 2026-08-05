@@ -78,7 +78,9 @@ public enum ErrorCode {
     AI_002(HttpStatus.GATEWAY_TIMEOUT, "AI_002", "답을 찾는 데 너무 오래 걸렸습니다. 질문을 더 구체적으로 해주세요."),
     AI_003(HttpStatus.FORBIDDEN, "AI_003", "해당 프로젝트의 멤버가 아닙니다."),
 
-    FILE_001(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 저장소에 접근하지 못했습니다.");
+    FILE_001(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 저장소에 접근하지 못했습니다."),
+
+    GRAPH_001(HttpStatus.FORBIDDEN, "GRAPH_001", "해당 프로젝트의 멤버가 아닙니다.");
 
     private final HttpStatus status;
     private final String code;

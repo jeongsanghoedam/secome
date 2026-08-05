@@ -1,9 +1,11 @@
 import { http, HttpResponse } from 'msw';
 
 import { documentHandlers } from './documentHandlers';
+import { graphHandlers } from './graphHandlers';
 
 export const handlers = [
   ...documentHandlers,
+  ...graphHandlers,
   // 로그아웃 Mock API
   http.post('/api/auth/logout', () => {
     return new HttpResponse(null, {
