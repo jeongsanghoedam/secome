@@ -1,31 +1,15 @@
 'use client';
 
 import { Send } from 'lucide-react';
-import Link from 'next/link';
 import { KeyboardEvent, useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
-import { Button, Loader } from '@/components/common';
+import { Button, Loader, MarkdownView } from '@/components/common';
 import { assistantErrorMessage, MAX_QUESTION_LENGTH, useAskAssistant } from '@/hooks/useAssistant';
 
 interface ChatbotMessage {
   id: number;
   role: 'user' | 'assistant' | 'error';
   content: string;
-}
-
-/** 어시스턴트 답변 속 문서 출처는 `projects/...` 상대 경로로 온다 — 앱 경로로 바로잡아 연다. */
-function AnswerLink({ href, children }: { href?: string; children?: React.ReactNode }) {
-  const normalized = href?.startsWith('projects/') ? `/${href}` : href;
-  if (normalized?.startsWith('/')) {
-    return <Link href={normalized}>{children}</Link>;
-  }
-  return (
-    <a href={normalized} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  );
 }
 
 /**
@@ -106,14 +90,9 @@ export function ChatbotConversation({
               </p>
             </div>
           ) : message.role === 'assistant' ? (
-            <div
-              key={message.id}
-              className="chat-markdown text-text-primary mb-3 text-sm leading-relaxed break-words"
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: AnswerLink }}>
-                {message.content}
-              </ReactMarkdown>
-            </div>
+            <MarkdownView key={message.id} className="mb-3 text-sm leading-relaxed">
+              {message.content}
+            </MarkdownView>
           ) : (
             <p
               key={message.id}
