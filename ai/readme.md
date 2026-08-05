@@ -178,6 +178,13 @@ curl -X POST http://127.0.0.1:7777/ai/meetings/final-summary \
 ## 6. 배포 (Docker)
 
 ### 6.1. 이미지 빌드 & 단독 실행
+
+> **로컬 전용입니다. 운영 EC2 에서는 실행하지 마세요.** `secome-ai:latest` 는
+> `docker-compose.prod.yml` 이 `secome-ai` 컨테이너를 만들 때 해석하는 이름입니다.
+> 운영 호스트에서 이 명령을 돌리면 이름표가 이 빌드로 옮겨가고, 다음에 그 이름이
+> 해석될 때(예: `--build` 없는 `compose up -d`) 운영에 그대로 올라갑니다.
+> 운영에서 확인만 할 거라면 6.2 를 보세요.
+
 ```bash
 cd ai
 docker build -t secome-ai:latest .

@@ -17,6 +17,7 @@ public class ProjectAssistantService {
 
     private final ProjectMembershipReader projectMembershipReader;
     private final ProjectAssistant projectAssistant;
+    private final AiCallLimiter aiCallLimiter;
 
     /**
      * 트랜잭션을 걸지 않는다. 멤버십 확인은 쿼리 한 번이고, 그 뒤가 최대 30초짜리 바깥 호출이라
@@ -26,6 +27,9 @@ public class ProjectAssistantService {
         if (!projectMembershipReader.isMember(question.projectId(), question.memberId())) {
             throw new NotProjectMemberException(question.projectId(), question.memberId());
         }
+        // 멤버십 뒤에 센다. 비멤버는 AI 에 닿지 않으니 한도를 쓸 이유가 없다 — 남의 프로젝트
+        // 번호를 찍어 본 사람이 자기 한도를 잃으면 엉뚱한 곳에서 막힌다.
+        aiCallLimiter.requireWithinLimit(question.memberId());
         return projectAssistant.answer(question);
     }
 }

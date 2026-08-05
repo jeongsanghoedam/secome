@@ -47,6 +47,13 @@ public class DocumentRevisionController {
             ),
             @ApiResponse(responseCode = "403", description = "DOC_004: 해당 프로젝트의 멤버가 아님"),
             @ApiResponse(responseCode = "404", description = "MINUTES_001: 회의록이 아직 생성되지 않음"),
+            @ApiResponse(
+                    responseCode = "429",
+                    description = """
+                            AI_004: AI 호출 한도 초과. **자동 재시도를 붙이면 안 됩니다** — 한도만 더 깎습니다.
+                            `Retry-After` 헤더(초)만큼 기다린 뒤 사용자가 다시 시도해야 합니다.
+                            """
+            ),
             @ApiResponse(responseCode = "500", description = "COMMON_500: AI 서버 통신 실패")
     })
     @PostMapping("/recommendations")
