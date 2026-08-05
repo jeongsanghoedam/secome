@@ -47,14 +47,15 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
       }
 
       if (createdProject?.projectId) {
-        router.push(`/projects/${createdProject.projectId}/dashboard`);
+        // ?setup=1 — 대시보드가 이 플래그를 보고 초기 문서 생성 다이얼로그를 1회 띄운다
+        router.push(`/projects/${createdProject.projectId}/dashboard?setup=1`);
         return;
       }
 
       try {
         const projects = await api.get<any[]>('/api/projects/me');
         if (Array.isArray(projects) && projects.length > 0) {
-          router.push(`/projects/${projects[0].projectId}/dashboard`);
+          router.push(`/projects/${projects[0].projectId}/dashboard?setup=1`);
           return;
         }
       } catch (err) {
@@ -70,14 +71,15 @@ export default function CreateProjectForm({ onBack, onSuccess }: CreateProjectFo
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const answers = [];
-    if (goal) answers.push({ questionText: '프로젝트의 목표는 무엇인가요?', answerText: goal });
-    if (target) answers.push({ questionText: '프로젝트의 타겟은 누구인가요?', answerText: target });
-
+    // 건너뛴 질문도 answerText: null 로 실어 보낸다 — 그래야 [인터뷰 추천 질문] 이
+    // 이미 노출된 질문을 다시 추천하지 않는다.
     createProject({
       projectName: name,
       description: description || undefined,
-      interviewAnswers: answers,
+      interviewAnswers: [
+        { questionText: '프로젝트의 목표는 무엇인가요?', answerText: goal.trim() || null },
+        { questionText: '프로젝트의 타겟은 누구인가요?', answerText: target.trim() || null },
+      ],
     });
   };
 

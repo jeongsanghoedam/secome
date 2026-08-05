@@ -146,7 +146,7 @@ export default function SidebarHeader() {
                     onSuccess={(newProjectId) => {
                       dialog.close();
                       if (newProjectId) {
-                        router.push(`/projects/${newProjectId}/dashboard`);
+                        router.push(`/projects/${newProjectId}/dashboard?setup=1`);
                       }
                     }}
                   />
