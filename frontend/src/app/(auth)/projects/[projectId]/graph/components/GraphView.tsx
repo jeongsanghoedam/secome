@@ -1,48 +1,27 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ForceGraph2D, {
+import { useEffect, useMemo, useRef, useState } from 'react';
+import ForceGraph3D, {
   type ForceGraphMethods,
   type LinkObject,
   type NodeObject,
-} from 'react-force-graph-2d';
+} from 'react-force-graph-3d';
+import * as THREE from 'three';
 
-import { DOCUMENT_CATEGORY_LABELS } from '@/hooks/useDocuments';
 import {
   useProjectGraph,
   type GraphEdgeType,
   type GraphLink,
   type GraphNode,
-  type GraphNodeType,
 } from '@/hooks/useProjectGraph';
 
-/**
- * 시뮬레이션이 좌표(x, y)를 덧붙이고 source/target 을 문자열에서 노드 객체로 바꿔치기한다.
- * 그래서 그 두 필드는 우리 타입에서 빼고 라이브러리 타입에 맡긴다 — 안 그러면 string 으로 굳어
- * 객체가 올 수 있다는 사실이 타입에서 사라진다.
- */
-type SimLinkData = Omit<GraphLink, 'source' | 'target'>;
-type SimNode = NodeObject<GraphNode>;
-type SimLink = LinkObject<GraphNode, SimLinkData>;
-
-/**
- * 노드 색은 "타입"에만 준다 — 문서 카테고리 5종까지 색으로 나누면 색각 이상에서 구분이 무너진다
- * (검증기 all-pairs 기준 3색까지만 통과). 카테고리는 hover 툴팁이 글자로 알려 준다.
- */
-const NODE_COLORS: Record<GraphNodeType, string> = {
-  FOLDER: '#2a78d6',
-  DOCUMENT: '#eb6834',
-  MINUTES: '#1baf7a',
-};
-
-const NODE_TYPE_LABELS: Record<GraphNodeType, string> = {
-  FOLDER: '폴더',
-  DOCUMENT: '문서',
-  MINUTES: '회의록',
-};
+/** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
+type SimNode = NodeObject & GraphNode;
+type SimLink = LinkObject & GraphLink;
 
 // HIERARCHY 를 짧고 강하게 → 같은 폴더 문서가 폴더 노드(허브) 주위로 자석처럼 뭉친다
+// (3D 공간 스케일이 2D와 달라 값 재조정이 필요할 수 있다 — 우선 2D와 동일하게 시작)
 const LINK_DISTANCE: Record<GraphEdgeType, number> = {
   HIERARCHY: 30,
   REFERENCE: 80,
@@ -56,35 +35,44 @@ const LINK_STRENGTH: Record<GraphEdgeType, number> = {
   KEYWORD: 0.08,
 };
 
-/** 캔버스는 CSS 변수를 못 읽어서 토큰 값을 한 번 꺼내 쓴다 — 색 정의를 globals.css 한 곳에 남기기 위해 */
-function readTokens() {
-  const style = getComputedStyle(document.documentElement);
-  const token = (name: string, fallback: string) =>
-    style.getPropertyValue(name).trim() || fallback;
-  return {
-    surface: token('--color-bg-secondary', '#f8f7f4'),
-    label: token('--color-text-secondary', '#6e6a62'),
-    line: token('--color-text-muted', '#a6a198'),
-  };
-}
+const LINK_COLORS: Record<GraphEdgeType, string> = {
+  HIERARCHY: 'rgba(148, 163, 184, 0.35)',
+  REFERENCE: 'rgba(56, 189, 248, 0.5)',
+  MEETING_REF: 'rgba(167, 139, 250, 0.5)',
+  KEYWORD: 'rgba(148, 163, 184, 0.15)',
+};
+const LINK_COLOR_DIMMED = 'rgba(100, 116, 139, 0.06)';
+
+// 문서는 카테고리별, 폴더·회의록은 타입 고정색
+const NODE_COLORS: Record<string, string> = {
+  FOLDER: '#eab308',
+  MINUTES: '#a78bfa',
+  PLANNING: '#f59e0b',
+  MEETING_NOTE: '#38bdf8',
+  SPECIFICATION: '#34d399',
+  RETROSPECTIVE: '#f472b6',
+  OTHER: '#94a3b8',
+};
+
+const nodeColor = (node: GraphNode) =>
+  node.type === 'DOCUMENT' ? NODE_COLORS[node.category ?? 'OTHER'] : NODE_COLORS[node.type];
+
+const nodeRadius = (node: GraphNode) => 3 + Math.sqrt(node.degree) * 1.3;
 
 /** 시뮬레이션이 link.source 를 문자열에서 노드 객체로 바꿔치기하므로 양쪽 다 받는다 */
-const endpointId = (end: SimLink['source']): string =>
-  typeof end === 'object' && end !== null ? String(end.id) : String(end);
+const endpointId = (end: string | number | SimNode): string =>
+  typeof end === 'object' ? String(end.id) : String(end);
 
 export default function GraphView({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const { data, isLoading, isError } = useProjectGraph(projectId);
-  const fgRef = useRef<ForceGraphMethods<GraphNode, SimLinkData> | undefined>(undefined);
+  const { data, isLoading } = useProjectGraph(projectId);
+  const fgRef = useRef<ForceGraphMethods<SimNode, SimLink>>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [hoverId, setHoverId] = useState<string | null>(null);
-  const [tokens, setTokens] = useState(() => ({
-    surface: '#f8f7f4',
-    label: '#6e6a62',
-    line: '#a6a198',
-  }));
-  const hasFittedRef = useRef(false);
+  const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
+  const hasPositionedRef = useRef(false);
+  // 노드별 구 메시의 머티리얼 — 호버 시 전체 리렌더 없이 opacity 만 바꾸려고 직접 들고 있는다
+  const materialsRef = useRef(new Map<string, THREE.MeshLambertMaterial>());
 
   // 시뮬레이션이 객체를 직접 변형하므로 react-query 캐시를 복사해서 넘긴다
   const graphData = useMemo(
@@ -95,7 +83,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
     [data],
   );
 
-  // hover 하이라이트용 인접 목록 — 시뮬레이션이 변형하기 전의 원본(문자열 id)으로 만든다
+  // hover 하이라이트용 인접 목록 — 변형 전의 원본(문자열 id)으로 만든다
   const neighbors = useMemo(() => {
     const map = new Map<string, Set<string>>();
     const add = (a: string, b: string) => {
@@ -109,8 +97,6 @@ export default function GraphView({ projectId }: { projectId: string }) {
     return map;
   }, [data]);
 
-  useEffect(() => setTokens(readTokens()), []);
-
   // 캔버스는 스스로 리사이즈하지 않아서 컨테이너 크기를 직접 먹인다
   useEffect(() => {
     const el = containerRef.current;
@@ -122,42 +108,47 @@ export default function GraphView({ projectId }: { projectId: string }) {
     return () => observer.disconnect();
   }, []);
 
-  // 엣지 타입별 물리 계수 — 이게 폴더 클러스터링의 핵심
+  // 엣지 타입별 물리 계수 — 이게 폴더 클러스터링의 핵심 (2D와 동일한 d3Force API)
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg || !data) return;
-    const link = fg.d3Force('link');
-    if (link) {
-      link.distance((l: SimLink) => LINK_DISTANCE[l.type]);
-      link.strength((l: SimLink) => LINK_STRENGTH[l.type]);
-    }
+    fg.d3Force('link')
+      ?.distance((link: SimLink) => LINK_DISTANCE[link.type])
+      .strength((link: SimLink) => LINK_STRENGTH[link.type]);
     fg.d3Force('charge')?.strength(-120);
   }, [data]);
 
-  // 탭이 안 보이는 동안은 시뮬레이션을 멈춘다
+  // 호버된 노드가 바뀔 때마다 모든 노드 구의 opacity 를 다시 계산한다 (리렌더 없이 머티리얼만 갱신)
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.hidden) fgRef.current?.pauseAnimation();
-      else fgRef.current?.resumeAnimation();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+    const neighborIds = hoverNode ? neighbors.get(hoverNode.id) : null;
+    materialsRef.current.forEach((material, id) => {
+      const highlighted = !hoverNode || id === hoverNode.id || neighborIds?.has(id);
+      material.opacity = highlighted ? 1 : 0.15;
+    });
+  }, [hoverNode, neighbors]);
 
-  const handleNodeClick = useCallback(
-    (node: SimNode) => {
-      if (node.type === 'DOCUMENT') {
-        router.push(`/projects/${projectId}/documents/${node.refId}`);
-      } else if (node.type === 'MINUTES') {
-        router.push(`/projects/${projectId}/meetings/${node.refId}`);
-      } else {
-        // 폴더는 상세 페이지가 없으니 확대로 답한다
-        fgRef.current?.centerAt(node.x, node.y, 600);
-        fgRef.current?.zoom(3, 600);
-      }
-    },
-    [projectId, router],
-  );
+  const handleNodeClick = (node: SimNode) => {
+    if (node.type === 'DOCUMENT') {
+      router.push(`/projects/${projectId}/documents/${node.refId}`);
+      return;
+    }
+    if (node.type === 'MINUTES') {
+      router.push(`/projects/${projectId}/meetings/${node.refId}`);
+      return;
+    }
+    // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가는 것으로 답한다
+    const fg = fgRef.current;
+    const x = node.x ?? 0;
+    const y = node.y ?? 0;
+    const z = node.z ?? 0;
+    const distanceFromOrigin = Math.hypot(x, y, z) || 1;
+    const zoomRatio = 1 + 120 / distanceFromOrigin;
+    fg?.cameraPosition(
+      { x: x * zoomRatio, y: y * zoomRatio, z: z * zoomRatio },
+      { x, y, z },
+      800,
+    );
+  };
 
   if (isLoading) {
     return (
@@ -167,115 +158,51 @@ export default function GraphView({ projectId }: { projectId: string }) {
     );
   }
 
-  if (isError) {
-    return (
-      <div className="text-text-muted flex h-full items-center justify-center text-sm">
-        그래프를 불러오지 못했습니다.
-      </div>
-    );
-  }
-
-  if (graphData.nodes.length === 0) {
-    return (
-      <div className="text-text-muted flex h-full items-center justify-center text-sm">
-        아직 이을 문서가 없습니다. 문서를 만들면 여기에 나타납니다.
-      </div>
-    );
-  }
-
   return (
-    <div ref={containerRef} className="bg-bg-secondary relative h-full w-full overflow-hidden">
-      {/* 색만으로 종류를 알게 하지 않기 위한 범례. 모양도 색과 같이 종류를 가리킨다 */}
-      <ul className="border-border bg-bg-primary/85 absolute top-3 left-3 z-10 flex list-none gap-3 rounded-md border px-3 py-2 text-xs">
-        {(Object.keys(NODE_COLORS) as GraphNodeType[]).map((type) => (
-          <li key={type} className="text-text-secondary flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className={
-                type === 'FOLDER' ? 'size-2.5 rounded-sm' : type === 'MINUTES' ? 'size-2.5 rotate-45' : 'size-2.5 rounded-full'
-              }
-              style={{ backgroundColor: NODE_COLORS[type] }}
-            />
-            {NODE_TYPE_LABELS[type]}
-          </li>
-        ))}
-      </ul>
-
-      <ForceGraph2D<GraphNode, SimLinkData>
+    <div ref={containerRef} className="h-full w-full">
+      <ForceGraph3D
         ref={fgRef}
         width={size.width}
         height={size.height}
         graphData={graphData}
+        backgroundColor="#0b0e14"
         cooldownTicks={200}
         onEngineStop={() => {
-          // 첫 안정화 때만 화면 맞춤 — 드래그 후 재안정화 때 시점이 튀지 않게
-          if (!hasFittedRef.current) {
-            hasFittedRef.current = true;
-            fgRef.current?.zoomToFit(400, 60);
+          // 첫 안정화 때만 카메라 초기 위치를 잡는다 — 드래그 후 재안정화 때 시점이 튀지 않게
+          if (!hasPositionedRef.current) {
+            hasPositionedRef.current = true;
+            fgRef.current?.cameraPosition({ x: 0, y: 0, z: 600 }, { x: 0, y: 0, z: 0 }, 0);
           }
         }}
-        onNodeHover={(node) => setHoverId(node ? String(node.id) : null)}
-        onNodeClick={handleNodeClick}
-        nodeLabel={(node) =>
-          node.type === 'DOCUMENT' && node.category
-            ? `${node.label} · ${DOCUMENT_CATEGORY_LABELS[node.category]}`
-            : `${node.label} · ${NODE_TYPE_LABELS[node.type]}`
-        }
-        nodeCanvasObject={(node, ctx, globalScale) => {
-          const highlighted =
-            !hoverId || String(node.id) === hoverId || neighbors.get(hoverId)?.has(String(node.id));
-          const radius = 3 + Math.sqrt(node.degree) * 1.3;
-          const x = node.x ?? 0;
-          const y = node.y ?? 0;
-
-          ctx.globalAlpha = highlighted ? 1 : 0.15;
-          ctx.beginPath();
-          if (node.type === 'FOLDER') {
-            ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * 0.35);
-          } else if (node.type === 'MINUTES') {
-            ctx.moveTo(x, y - radius);
-            ctx.lineTo(x + radius, y);
-            ctx.lineTo(x, y + radius);
-            ctx.lineTo(x - radius, y);
-            ctx.closePath();
-          } else {
-            ctx.arc(x, y, radius, 0, 2 * Math.PI);
-          }
-          ctx.fillStyle = NODE_COLORS[node.type];
-          ctx.fill();
-          // 겹친 노드끼리 붙어 보이지 않게 표면색 링을 두른다
-          ctx.lineWidth = 1.5 / globalScale;
-          ctx.strokeStyle = tokens.surface;
-          ctx.stroke();
-
-          // 라벨은 확대했을 때 또는 hover 이웃일 때만 — 전체 라벨은 소음이자 렌더 비용
-          if (globalScale > 1.4 || (hoverId && highlighted)) {
-            ctx.font = `${Math.max(11 / globalScale, 2)}px Pretendard, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            ctx.fillStyle = tokens.label;
-            ctx.fillText(node.label, x, y + radius + 2);
-          }
-          ctx.globalAlpha = 1;
-        }}
-        nodePointerAreaPaint={(node, color, ctx) => {
-          // 클릭 판정 영역은 시각 반지름보다 넉넉하게
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(node.x ?? 0, node.y ?? 0, 8, 0, 2 * Math.PI);
-          ctx.fill();
+        onNodeHover={(node) => setHoverNode((node as SimNode) ?? null)}
+        onNodeClick={(node) => handleNodeClick(node as SimNode)}
+        nodeLabel={(node) => (node as SimNode).label}
+        nodeThreeObject={(node) => {
+          const simNode = node as SimNode;
+          const geometry = new THREE.SphereGeometry(nodeRadius(simNode), 16, 16);
+          // 라이브러리가 기본 조명(ambient + camera-attached directional)을 깔아줘서 Lambert 로 입체감이 보인다
+          const material = new THREE.MeshLambertMaterial({
+            color: nodeColor(simNode),
+            transparent: true,
+            opacity: 1,
+          });
+          materialsRef.current.set(simNode.id, material);
+          return new THREE.Mesh(geometry, material);
         }}
         linkColor={(link) => {
-          // 선은 색으로 종류를 나누지 않는다 — 굵기(weight)와 파티클이 그 일을 한다
-          if (!hoverId) return tokens.line;
-          const touchesHover =
-            endpointId(link.source) === hoverId || endpointId(link.target) === hoverId;
-          return touchesHover ? tokens.line : 'rgba(166, 161, 152, 0.12)';
+          const simLink = link as SimLink;
+          if (!hoverNode) return LINK_COLORS[simLink.type];
+          const source = endpointId(simLink.source as string | number | SimNode);
+          const target = endpointId(simLink.target as string | number | SimNode);
+          return source === hoverNode.id || target === hoverNode.id
+            ? LINK_COLORS[simLink.type]
+            : LINK_COLOR_DIMMED;
         }}
-        linkWidth={(link) => Math.max(0.5, link.weight * 0.6)}
-        linkDirectionalParticles={(link) =>
-          link.type === 'REFERENCE' || link.type === 'MEETING_REF' ? 2 : 0
-        }
+        linkWidth={(link) => Math.max(0.5, (link as SimLink).weight * 0.6)}
+        linkDirectionalParticles={(link) => {
+          const type = (link as SimLink).type;
+          return type === 'REFERENCE' || type === 'MEETING_REF' ? 2 : 0;
+        }}
         linkDirectionalParticleWidth={2}
         linkDirectionalParticleSpeed={0.006}
       />
