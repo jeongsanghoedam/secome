@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { toast } from '@/components/common';
-import { DOCUMENT_QUERY_KEY, DocumentCategory } from '@/hooks/useDocuments';
+import {
+  DOCUMENT_QUERY_KEY,
+  DocumentCategory,
+  invalidateDocumentViews,
+} from '@/hooks/useDocuments';
 import { api, ApiError } from '@/lib/api';
 
 /** 갱신을 추천받은 문서. MEETING_NOTE 는 서버가 제외하고 준다. */
@@ -79,6 +83,9 @@ export const useRevisionSuggestions = (
       );
       return inProgress ? 4_000 : false;
     },
+    // 탭이 숨겨져 있어도 위 폴링을 이어간다 — 다른 앱으로 넘어간 사용자에게 OS 알림을 띄우려면
+    // 숨은 동안에도 완료를 알아채야 한다(JobWatcher). 진행 중인 제안이 없어지면 스스로 멈춘다.
+    refetchIntervalInBackground: true,
   });
 
 // 제안 키(documentRevisions prefix) 밖에 둔다 — 잡 생성·적용·거절의 prefix 무효화가
@@ -132,11 +139,16 @@ export const useApplySuggestion = (projectId: string, meetingId: string) => {
 
   return useMutation({
     mutationFn: (suggestion: RevisionSuggestion) =>
-      api.post<void>(`/api/projects/${projectId}/document-revisions/${suggestion.suggestionId}/apply`),
+      api.post<void>(
+        `/api/projects/${projectId}/document-revisions/${suggestion.suggestionId}/apply`,
+      ),
     onSuccess: (_, suggestion) => {
-      toast.success(`"${suggestion.documentTitle}" 문서에 반영했습니다.`);
-      // 문서 본문이 바뀌었다 — 상세 캐시도 함께 갱신한다
+      toast.success(`"${suggestion.documentTitle}" 문서에 반영했습니다.`, {
+        href: `/projects/${projectId}/documents/${suggestion.documentId}`,
+      });
+      // 문서 본문이 바뀌었다 — 상세 캐시와 목록(updatedAt 정렬)을 함께 갱신한다
       void queryClient.invalidateQueries({ queryKey: DOCUMENT_QUERY_KEY(suggestion.documentId) });
+      invalidateDocumentViews(queryClient, projectId);
       void queryClient.invalidateQueries({ queryKey: REVISION_SUGGESTIONS_QUERY_KEY(meetingId) });
     },
     onError: (error) => {

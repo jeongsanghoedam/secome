@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { toast } from '@/components/common';
+import { PROJECTS_QUERY_KEY } from '@/hooks/useProjects';
 import { api, ApiError } from '@/lib/api';
 
 export interface UpdateProjectParams {
@@ -19,12 +21,13 @@ export const useUpdateProject = () => {
       });
       return data;
     },
-    onSuccess: (_, variables) => {
-      // 프로젝트 목록 무효화
-      queryClient.invalidateQueries({ queryKey: ['projects'] });
-      // 프로젝트 상세 조회 무효화
-      queryClient.invalidateQueries({ queryKey: ['projects', String(variables.projectId)] });
+    onSuccess: () => {
+      // ['projects'] 는 ['projects', id](상세)의 접두사라 한 번으로 목록·상세가 함께 무효화된다
+      queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
     },
+    // 성공 문구는 호출부가 정한다(다이얼로그 닫기와 함께). 실패는 여기서 알려
+    // 두 번째 호출부가 조용히 넘어가지 않게 한다.
+    onError: () => toast.error('프로젝트 정보를 수정하지 못했습니다.'),
   });
 };
 

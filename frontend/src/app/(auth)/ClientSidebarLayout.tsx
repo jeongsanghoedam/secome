@@ -4,20 +4,16 @@ import { Bot } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 
-import ChatBell from '@/components/chat/ChatBell';
 import ChatRuntime from '@/components/chat/ChatRuntime';
 import ChatbotDock from '@/components/chatbot/ChatbotDock';
 import { Tooltip } from '@/components/common';
 import ProjectMemberStack from '@/components/layout/ProjectMemberStack';
-import RevisionJobWatcher from '@/components/revision/RevisionJobWatcher';
+import JobWatcher from '@/components/notification/JobWatcher';
+import NotificationBell from '@/components/notification/NotificationBell';
 import Sidebar from '@/components/sidebar/Sidebar';
 import { useSidebarStore } from '@/store/useSidebarStore';
 
-export function ClientSidebarLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export function ClientSidebarLayout({ children }: { children: React.ReactNode }) {
   const { isOpen } = useSidebarStore();
   const pathname = usePathname();
   const isProjectsRoute = pathname.startsWith('/projects');
@@ -37,23 +33,22 @@ export function ClientSidebarLayout({
     // h-screen(min-h 아님): 뷰포트에 고정된 앱쉘. 스크롤은 main 안에서만 일어나
     // 헤더·사이드바가 항상 제자리에 남는다.
     // 메인 섹션은 노션처럼 헤더·바디가 한 장의 흰 표면(00)이다 — 캔버스(02)를 깔지 않는다.
-    <div className="flex h-screen bg-bg-primary overflow-hidden">
+    <div className="bg-bg-primary flex h-screen overflow-hidden">
       {/* 화면 없는 전역 채팅 배선 — 어느 페이지에 있든 배지·벨이 실시간으로 갱신된다 */}
       <ChatRuntime />
-      {/* 화면 없는 전역 갱신 잡 감시 — 다른 페이지에 있어도 완료를 알린다 */}
-      <RevisionJobWatcher />
+      {/* 화면 없는 전역 작업 감시 — 회의록·문서 갱신·대화 로그가 끝나면
+          다른 페이지에 있어도 토스트·벨·OS 알림으로 알린다 */}
+      <JobWatcher />
 
       {/* Sidebar - Fixed to the left */}
       {shouldShow && (
-        <div className="fixed inset-y-0 left-0 z-50 w-64 bg-bg-secondary">
+        <div className="bg-bg-secondary fixed inset-y-0 left-0 z-50 w-64">
           <Sidebar />
         </div>
       )}
-      
+
       {/* 사이드바(좌측 섹션) 오른쪽: 메인 섹션 + 우측 섹션이 나란히 놓이는 행 */}
-      <div
-        className={`flex grow transition-all duration-300 ${shouldShow ? 'pl-64' : 'pl-0'}`}
-      >
+      <div className={`flex grow transition-all duration-300 ${shouldShow ? 'pl-64' : 'pl-0'}`}>
         {/* ── 메인 섹션: 헤더 + 콘텐츠 ── */}
         <div className="flex min-w-0 grow flex-col">
           {/* 전역 헤더 (--topbar-height=48px). 회의방·문서 작성 화면에서는 숨긴다.
@@ -78,14 +73,12 @@ export function ClientSidebarLayout({
                     </button>
                   </Tooltip>
                 )}
-                <ChatBell />
+                <NotificationBell />
               </div>
             </header>
           )}
           {/* 자체 스크롤 영역이 없는 페이지도 여기서 스크롤된다 — 헤더는 위에 고정 */}
-          <main className="grow relative min-h-0 flex flex-col overflow-y-auto">
-            {children}
-          </main>
+          <main className="relative flex min-h-0 grow flex-col overflow-y-auto">{children}</main>
         </div>
 
         {/* ── 우측 섹션: AI 어시스턴트 (메인 섹션의 형제 — 헤더 포함 전체 높이를 차지) ──

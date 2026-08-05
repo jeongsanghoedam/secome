@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { api, ApiError } from '@/lib/api';
+import { notify } from '@/store/useNotificationStore';
 
-import { DocumentCategory, TREE_QUERY_KEY } from './useDocuments';
+import { DocumentCategory, invalidateDocumentViews } from './useDocuments';
 
 const SETUP_ERROR_MESSAGES: Record<string, string> = {
   PROJECT_007: '프로젝트를 찾을 수 없습니다.',
@@ -84,15 +85,43 @@ interface CreateAiDraftResponse {
   createdAt: string;
 }
 
-/** 서류 한 건의 AI 초안 생성(수십 초~수 분). 동시 호출 5건 제한은 호출부(위저드)가 지킨다. */
+/**
+ * 서류 한 건의 AI 초안 생성(수십 초~수 분). 동시 호출 5건 제한은 호출부(위저드)가 지킨다.
+ *
+ * 위저드는 "닫아도 생성은 계속돼요"라고 안내하는데, 다이얼로그가 언마운트되면 React
+ * 콜백(onSuccess/onError)은 호출되지 않아 결과가 사라진다. 그래서 **알림 적재와 캐시
+ * 무효화를 mutationFn 안**에 둔다 — 프로미스 연속은 컴포넌트 수명과 무관하게 실행된다.
+ *
+ * ponytail: 새로고침 중이던 건은 유실된다(서버에 폴링할 잡 id 가 없다). 결과 자체는
+ * 문서 목록에서 언제든 확인할 수 있으니 감시 인프라까지 만들지 않았다.
+ */
 export const useCreateAiDraft = (projectId: string) => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: CreateAiDraftInput) =>
-      api.post<CreateAiDraftResponse>(`/api/projects/${projectId}/documents/ai-drafts`, input),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+    mutationFn: async (input: CreateAiDraftInput) => {
+      try {
+        const created = await api.post<CreateAiDraftResponse>(
+          `/api/projects/${projectId}/documents/ai-drafts`,
+          input,
+        );
+        invalidateDocumentViews(queryClient, projectId);
+        notify.success({
+          id: `aiDraft:${created.id}`,
+          title: '문서 초안이 만들어졌어요',
+          body: `'${created.title}'`,
+          href: `/projects/${projectId}/documents/${created.id}`,
+        });
+        return created;
+      } catch (error) {
+        notify.error({
+          id: `aiDraft:${input.title}`,
+          title: '문서 초안 생성에 실패했어요',
+          body: `'${input.title}' — 위저드에서 다시 시도할 수 있어요.`,
+          href: `/projects/${projectId}/documents`,
+        });
+        throw error;
+      }
     },
   });
 };
