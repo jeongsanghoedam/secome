@@ -75,8 +75,9 @@ AI 경로의 실패는 세 갈래이고, **자동 재시도를 붙일 수 있는
 ## 환경별 한도
 
 수치는 `application.yml` 의 `ai.rate-limit` 에 있고, 기본값(분당 10 · 시간당 30)이 운영 값이다.
-dev 는 `docker-compose.dev.yml` 이 `AI_RATE_LIMIT_PER_MINUTE` / `AI_RATE_LIMIT_PER_HOUR` 로
-덮어써서 사실상 무제한이다.
+dev 는 Jenkins Credential `secome-dev-env` 가 배포 때 만드는 `.env.dev` 에서
+`AI_RATE_LIMIT_PER_MINUTE` / `AI_RATE_LIMIT_PER_HOUR` 를 덮어써서 사실상 무제한이다.
+prod 의 `.env` 에 이 값이 없으면 운영 기본값을 그대로 쓴다.
 
 **끄는 스위치를 두지 않고 큰 수를 넣은 이유가 있다.** 아예 끄면 dev 에서 429 경로가 한 번도
 실행되지 않아, 아래 두 가지를 운영에서야 알게 된다.
@@ -84,7 +85,8 @@ dev 는 `docker-compose.dev.yml` 이 `AI_RATE_LIMIT_PER_MINUTE` / `AI_RATE_LIMIT
 - 프록시가 `Retry-After` 헤더를 지우는지 — 지우면 클라이언트는 대기 시간을 받지 못한다
 - 클라이언트에 자동 재시도가 켜져 있는지 — 켜져 있으면 한도만 더 깎는다
 
-그래서 이 두 가지를 확인할 때는 dev 의 두 환경 변수를 잠깐 `10` / `30` 으로 낮춰 재현한다.
+그래서 이 두 가지를 확인할 때는 `secome-dev-env` 의 두 환경 변수를 잠깐 `10` / `30` 으로
+낮추고 develop 을 다시 배포해 재현한다.
 로컬에서는 `backend/scripts/check-rate-limit.sh` 로 같은 확인을 할 수 있다.
 
 ## 이 문서가 보장하지 않는 것

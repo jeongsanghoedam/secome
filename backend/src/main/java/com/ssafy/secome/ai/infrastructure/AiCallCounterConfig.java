@@ -23,7 +23,8 @@ import org.springframework.context.annotation.Configuration;
  * 남는 수단이 환경 변수다.
  *
  * <p>운영 값을 바꿀 때는 여전히 {@code application.yml} 의 기본값을 커밋으로 고친다. 환경 변수는
- * dev 를 예외로 두기 위한 것이지, 운영 한도를 조용히 바꾸는 통로가 아니다.
+ * Jenkins 가 dev 배포에 넣는 {@code .env.dev} 에서만 사용한다. prod 에 변수가 없으면 기본값을
+ * 그대로 쓰므로 운영 설정을 별도로 바꾸지 않아도 된다.
  */
 @Configuration
 public class AiCallCounterConfig {
