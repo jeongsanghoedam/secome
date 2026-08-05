@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ForceGraph3D, {
   type ForceGraphMethods,
   type LinkObject,
@@ -65,7 +65,7 @@ const endpointId = (end: string | number | SimNode): string =>
 
 export default function GraphView({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const { data, isLoading } = useProjectGraph(projectId);
+  const { data, isLoading, isError } = useProjectGraph(projectId);
   const fgRef = useRef<ForceGraphMethods<SimNode, SimLink>>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -127,33 +127,92 @@ export default function GraphView({ projectId }: { projectId: string }) {
     });
   }, [hoverNode, neighbors]);
 
-  const handleNodeClick = (node: SimNode) => {
-    if (node.type === 'DOCUMENT') {
-      router.push(`/projects/${projectId}/documents/${node.refId}`);
-      return;
-    }
-    if (node.type === 'MINUTES') {
-      router.push(`/projects/${projectId}/meetings/${node.refId}`);
-      return;
-    }
-    // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가는 것으로 답한다
-    const fg = fgRef.current;
-    const x = node.x ?? 0;
-    const y = node.y ?? 0;
-    const z = node.z ?? 0;
-    const distanceFromOrigin = Math.hypot(x, y, z) || 1;
-    const zoomRatio = 1 + 120 / distanceFromOrigin;
-    fg?.cameraPosition(
-      { x: x * zoomRatio, y: y * zoomRatio, z: z * zoomRatio },
-      { x, y, z },
-      800,
-    );
-  };
+  // react-force-graph-3d(react-kapsule)는 각 accessor prop 을 참조 동일성으로 diff 한다 —
+  // 매 렌더마다 새 함수 리터럴을 넘기면 nodeThreeObject/link* 가 "바뀐 것"으로 잡혀 노드·링크
+  // 메시가 통째로 재생성되고, materialsRef 에 새 머티리얼이 들어와 호버 opacity 가 리셋된다.
+  // 그래서 여기 쓰는 accessor 들은 전부 useCallback 으로 참조를 고정한다.
+  const handleNodeClick = useCallback(
+    (node: NodeObject) => {
+      const simNode = node as SimNode;
+      if (simNode.type === 'DOCUMENT') {
+        router.push(`/projects/${projectId}/documents/${simNode.refId}`);
+        return;
+      }
+      if (simNode.type === 'MINUTES') {
+        router.push(`/projects/${projectId}/meetings/${simNode.refId}`);
+        return;
+      }
+      // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가는 것으로 답한다
+      const fg = fgRef.current;
+      const x = simNode.x ?? 0;
+      const y = simNode.y ?? 0;
+      const z = simNode.z ?? 0;
+      const distanceFromOrigin = Math.hypot(x, y, z) || 1;
+      const zoomRatio = 1 + 120 / distanceFromOrigin;
+      fg?.cameraPosition(
+        { x: x * zoomRatio, y: y * zoomRatio, z: z * zoomRatio },
+        { x, y, z },
+        800,
+      );
+    },
+    [projectId, router],
+  );
+
+  const handleNodeHover = useCallback((node: NodeObject | null) => {
+    setHoverNode((node as SimNode) ?? null);
+  }, []);
+
+  const getNodeLabel = useCallback((node: NodeObject) => (node as SimNode).label, []);
+
+  const getNodeThreeObject = useCallback((node: NodeObject) => {
+    const simNode = node as SimNode;
+    const geometry = new THREE.SphereGeometry(nodeRadius(simNode), 16, 16);
+    // 라이브러리가 기본 조명(ambient + camera-attached directional)을 깔아줘서 Lambert 로 입체감이 보인다
+    const material = new THREE.MeshLambertMaterial({
+      color: nodeColor(simNode),
+      transparent: true,
+      opacity: 1,
+    });
+    materialsRef.current.set(simNode.id, material);
+    return new THREE.Mesh(geometry, material);
+  }, []);
+
+  // hoverNode 는 의도적으로 의존성에 둔다 — 호버에 따라 링크 색이 바뀌어야 하는 유일한 accessor
+  const getLinkColor = useCallback(
+    (link: LinkObject) => {
+      const simLink = link as SimLink;
+      if (!hoverNode) return LINK_COLORS[simLink.type];
+      const source = endpointId(simLink.source as string | number | SimNode);
+      const target = endpointId(simLink.target as string | number | SimNode);
+      return source === hoverNode.id || target === hoverNode.id
+        ? LINK_COLORS[simLink.type]
+        : LINK_COLOR_DIMMED;
+    },
+    [hoverNode],
+  );
+
+  const getLinkWidth = useCallback(
+    (link: LinkObject) => Math.max(0.5, (link as SimLink).weight * 0.6),
+    [],
+  );
+
+  const getLinkParticles = useCallback((link: LinkObject) => {
+    const type = (link as SimLink).type;
+    return type === 'REFERENCE' || type === 'MEETING_REF' ? 2 : 0;
+  }, []);
 
   if (isLoading) {
     return (
       <div className="text-text-muted flex h-full items-center justify-center text-sm">
         그래프를 만드는 중…
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="text-text-muted flex h-full items-center justify-center text-sm">
+        그래프를 불러오지 못했습니다.
       </div>
     );
   }
@@ -174,35 +233,13 @@ export default function GraphView({ projectId }: { projectId: string }) {
             fgRef.current?.cameraPosition({ x: 0, y: 0, z: 600 }, { x: 0, y: 0, z: 0 }, 0);
           }
         }}
-        onNodeHover={(node) => setHoverNode((node as SimNode) ?? null)}
-        onNodeClick={(node) => handleNodeClick(node as SimNode)}
-        nodeLabel={(node) => (node as SimNode).label}
-        nodeThreeObject={(node) => {
-          const simNode = node as SimNode;
-          const geometry = new THREE.SphereGeometry(nodeRadius(simNode), 16, 16);
-          // 라이브러리가 기본 조명(ambient + camera-attached directional)을 깔아줘서 Lambert 로 입체감이 보인다
-          const material = new THREE.MeshLambertMaterial({
-            color: nodeColor(simNode),
-            transparent: true,
-            opacity: 1,
-          });
-          materialsRef.current.set(simNode.id, material);
-          return new THREE.Mesh(geometry, material);
-        }}
-        linkColor={(link) => {
-          const simLink = link as SimLink;
-          if (!hoverNode) return LINK_COLORS[simLink.type];
-          const source = endpointId(simLink.source as string | number | SimNode);
-          const target = endpointId(simLink.target as string | number | SimNode);
-          return source === hoverNode.id || target === hoverNode.id
-            ? LINK_COLORS[simLink.type]
-            : LINK_COLOR_DIMMED;
-        }}
-        linkWidth={(link) => Math.max(0.5, (link as SimLink).weight * 0.6)}
-        linkDirectionalParticles={(link) => {
-          const type = (link as SimLink).type;
-          return type === 'REFERENCE' || type === 'MEETING_REF' ? 2 : 0;
-        }}
+        onNodeHover={handleNodeHover}
+        onNodeClick={handleNodeClick}
+        nodeLabel={getNodeLabel}
+        nodeThreeObject={getNodeThreeObject}
+        linkColor={getLinkColor}
+        linkWidth={getLinkWidth}
+        linkDirectionalParticles={getLinkParticles}
         linkDirectionalParticleWidth={2}
         linkDirectionalParticleSpeed={0.006}
       />
