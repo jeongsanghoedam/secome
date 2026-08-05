@@ -1,7 +1,7 @@
 'use client';
 
 import { User } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Tooltip } from '@/components/common';
 import { ProjectMember, useProjectMembers } from '@/hooks/useProjectMembers';
@@ -38,6 +38,16 @@ function MemberAvatar({ member, size = 'h-7 w-7' }: { member: ProjectMember; siz
 export default function ProjectMemberStack({ projectId }: { projectId: string }) {
   const { data: members = [] } = useProjectMembers(projectId);
   const [isOpen, setIsOpen] = useState(false);
+
+  // 접속자를 앞에 세운다 — 5명만 펼치므로 "지금 누가 있나"가 먼저 보여야 한다.
+  // 2차 키를 memberId 로 고정해, 5초 폴링마다 같은 상태 안에서 순서가 흔들리지 않게 한다.
+  const ordered = useMemo(
+    () =>
+      [...members].sort(
+        (a, b) => Number(b.online) - Number(a.online) || a.memberId - b.memberId,
+      ),
+    [members],
+  );
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,8 +68,8 @@ export default function ProjectMemberStack({ projectId }: { projectId: string })
 
   if (members.length === 0) return null;
 
-  const visible = members.slice(0, MAX_VISIBLE);
-  const overflow = members.length - visible.length;
+  const visible = ordered.slice(0, MAX_VISIBLE);
+  const overflow = ordered.length - visible.length;
 
   return (
     <div ref={rootRef} className="relative">
@@ -94,7 +104,7 @@ export default function ProjectMemberStack({ projectId }: { projectId: string })
       {/* 접힌 멤버까지 포함한 전체 목록 */}
       {isOpen && (
         <div className="border-border bg-bg-primary shadow-dropdown absolute top-full right-0 z-50 mt-2 max-h-80 w-56 overflow-y-auto rounded-md border py-1">
-          {members.map((member) => {
+          {ordered.map((member) => {
             const displayName = member.name || member.email || '이름 없음';
             return (
               <div key={member.memberId} className="flex items-center gap-2.5 px-3 py-1.5">

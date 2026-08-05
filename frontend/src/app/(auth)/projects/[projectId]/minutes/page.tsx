@@ -1,10 +1,11 @@
 'use client';
 
-import { Users } from 'lucide-react';
+import { FileText, Plus, Users } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 
-import { Loader } from '@/components/common';
+import { Button, dialog, Loader } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { CreateMeetingDialog } from '@/components/meeting/CreateMeetingDialog';
 import { useEndedMeetings } from '@/hooks/useEndedMeetings';
 
 const endedAtFormat = new Intl.DateTimeFormat('ko-KR', {
@@ -21,7 +22,11 @@ export default function MinutesListPage() {
   return (
     <div className="flex h-full flex-col">
       <GlobalHeaderPortal slot="left">
-        <h1 className="text-h3 truncate font-semibold">회의록</h1>
+        {/* 아이콘은 사이드바 항목과 같은 것을 쓰고, 색은 옆 텍스트를 따라간다(색을 지정하지 않는다) */}
+        <h1 className="text-h3 flex min-w-0 items-center gap-2 font-semibold">
+          <FileText size={16} className="shrink-0" />
+          <span className="truncate">회의록</span>
+        </h1>
       </GlobalHeaderPortal>
 
       {isLoading ? (
@@ -29,8 +34,17 @@ export default function MinutesListPage() {
           <Loader label="종료된 회의를 불러오는 중..." />
         </div>
       ) : meetings.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center">
-          <p className="text-text-muted text-sm">종료된 회의가 없습니다.</p>
+        // 회의록은 종료된 회의에서만 나온다 — 다음 행동은 "회의를 연다"
+        <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <p className="text-text-secondary text-sm">
+            종료된 회의가 없습니다. 회의를 열면 첫 회의록을 만들 수 있어요.
+          </p>
+          <Button
+            className="flex gap-1.5"
+            onClick={() => dialog.open(<CreateMeetingDialog projectId={projectId} />)}
+          >
+            <Plus size={16} /> 회의 만들기
+          </Button>
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">

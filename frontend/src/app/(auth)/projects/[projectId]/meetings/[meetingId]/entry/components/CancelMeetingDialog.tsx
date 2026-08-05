@@ -1,6 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
 import { MEETINGS_QUERY_KEY, useCancelMeeting } from '@/hooks/useMeetings';
@@ -34,17 +35,22 @@ export function CancelMeetingDialog({
   projectId: string;
   meetingId: string;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const cancelMeeting = useCancelMeeting();
 
   const handleCancel = () => {
     cancelMeeting.mutate(meetingId, {
       onSuccess: () => {
+        // 취소된 회의의 입장 페이지에 남을 이유가 없다 — 대시보드로 보낸다.
+        // 이동하면 화면의 '취소됨' 배지를 볼 기회가 없으므로 토스트가 유일한 피드백이다.
         toast.success('회의가 취소되었습니다.');
         // 상세(취소 배지)와 목록을 함께 무효화해 화면 상태를 즉시 맞춘다
         queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
         queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
         dialog.close();
+        // replace: 뒤로가기로 취소된 회의의 입장 페이지에 돌아오지 않게 한다
+        router.replace(`/projects/${projectId}/dashboard`);
       },
       onError: (error) => {
         toast.error(toErrorMessage(error));

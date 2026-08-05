@@ -1,9 +1,8 @@
 'use client';
 
-import { Send } from 'lucide-react';
 import { KeyboardEvent, useEffect, useRef, useState } from 'react';
 
-import { Button, Loader, MarkdownView } from '@/components/common';
+import { Loader, MarkdownView } from '@/components/common';
 import { assistantErrorMessage, MAX_QUESTION_LENGTH, useAskAssistant } from '@/hooks/useAssistant';
 
 interface ChatbotMessage {
@@ -111,29 +110,20 @@ export function ChatbotConversation({
       </div>
 
       <div className="border-border shrink-0 border-t p-3">
-        <div className="flex items-end gap-2">
-          {/* 잘라내지 않는다 — 넘친 것을 보여주고 전송만 막는다 */}
-          <textarea
-            ref={textareaRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={handleKeyDown}
-            rows={2}
-            aria-invalid={isTooLong}
-            placeholder="프로젝트에 대해 물어보세요"
-            className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none ${
-              isTooLong ? 'border-error' : 'border-border'
-            }`}
-          />
-          <Button
-            size="icon"
-            onClick={submit}
-            disabled={!question || isTooLong || isPending}
-            title="질문하기"
-          >
-            <Send size={16} />
-          </Button>
-        </div>
+        {/* 전송은 Enter 가 맡는다 — 회의 채팅과 같은 방식이라 버튼을 두지 않는다 */}
+        {/* 잘라내지 않는다 — 넘친 것을 보여주고 전송만 막는다 */}
+        <textarea
+          ref={textareaRef}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={handleKeyDown}
+          rows={2}
+          aria-invalid={isTooLong}
+          placeholder="프로젝트에 대해 물어보세요 (Enter 로 전송)"
+          className={`bg-bg-tertiary text-text-primary placeholder:text-text-muted w-full resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none ${
+            isTooLong ? 'border-error' : 'border-border'
+          }`}
+        />
         {isTooLong && (
           <p className="text-error mt-2 text-right text-xs">
             {question.length} / {MAX_QUESTION_LENGTH}자
