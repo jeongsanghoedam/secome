@@ -1,8 +1,10 @@
 'use client';
 
-import { ChartPie, FileText, MessageCircle, ScrollText, Video } from 'lucide-react';
+import { ChartPie, FileText, Folder, MessageCircle, Plus, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
+import { dialog } from '@/components/common';
+import { CreateMeetingDialog } from '@/components/meeting/CreateMeetingDialog';
 import { useChatRooms } from '@/hooks/useChatRooms';
 import { useMeetings } from '@/hooks/useMeetings';
 import { useChatStore } from '@/store/useChatStore';
@@ -45,14 +47,14 @@ export default function SidebarBody() {
           isActive={isActive(projectId ? `/projects/${projectId}/dashboard` : undefined)}
         />
         <SidebarItem
-          icon={FileText}
+          icon={Folder}
           label="문서"
           iconColor="text-[var(--color-badge)]"
           href={projectId ? `/projects/${projectId}/documents` : undefined}
           isActive={isActive(projectId ? `/projects/${projectId}/documents` : undefined)}
         />
         <SidebarItem
-          icon={ScrollText}
+          icon={FileText}
           label="회의록"
           iconColor="text-warning"
           href={projectId ? `/projects/${projectId}/minutes` : undefined}
@@ -60,7 +62,25 @@ export default function SidebarBody() {
         />
       </div>
 
-      <SidebarGroup label="회의">
+      <SidebarGroup
+        label="회의"
+        action={
+          projectId ? (
+            // 공용 Tooltip(absolute)은 여기서 못 쓴다 — 사이드바 스크롤 컨테이너가
+            // 잘라내 보이지 않고, 오른쪽으로 삐져나가 가로 스크롤까지 만든다.
+            // 네이티브 title 은 오버플로에 걸리지 않는다 (설정 톱니와 같은 방식).
+            <button
+              type="button"
+              title="회의 만들기"
+              aria-label="회의 만들기"
+              onClick={() => dialog.open(<CreateMeetingDialog projectId={projectId} />)}
+              className="text-text-muted hover:bg-bg-hover hover:text-text-primary flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors"
+            >
+              <Plus size={14} />
+            </button>
+          ) : undefined
+        }
+      >
         {meetings.length === 0 ? (
           <p className="text-text-muted py-1 pl-4 text-xs">진행 중인 회의 없음</p>
         ) : (

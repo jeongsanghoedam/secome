@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   DisconnectReason,
   LocalParticipant,
@@ -7,8 +8,13 @@ import {
 } from 'livekit-client';
 import { useEffect, useRef, useState, useCallback } from 'react';
 
-import { MeetingRole } from '@/hooks/useMeetings';
+import { CONNECTED_MEMBERS_QUERY_KEY } from '@/hooks/useConnectedMembers';
+import { MEETINGS_QUERY_KEY, MEETING_DETAIL_QUERY_KEY, MeetingRole } from '@/hooks/useMeetings';
+import { SESSIONS_QUERY_KEY } from '@/hooks/useMeetingSessions';
+import { SESSION_PROGRESS_QUERY_KEY } from '@/hooks/useSessionProgress';
+import { TRANSCRIPT_QUERY_KEY } from '@/hooks/useTranscript';
 import { api } from '@/lib/api';
+import { requestNotificationPermission, useJobWatchStore } from '@/store/useJobWatchStore';
 
 export interface JoinInfo {
   meetingId: number;
@@ -18,6 +24,9 @@ export interface JoinInfo {
 }
 
 interface UseLiveKitRoomOptions {
+  /** 회의 종료 시 무효화·완료 알림에 필요하다 */
+  projectId?: string;
+  meetingTitle?: string;
   initialMic?: boolean;
   initialCam?: boolean;
   /** reason 으로 끊긴 사유를 준다 — ROOM_DELETED(호스트가 회의 종료)와 자진 퇴장을 구분할 수 있다 */
@@ -26,8 +35,15 @@ interface UseLiveKitRoomOptions {
 
 export function useLiveKitRoom(
   meetingId: string,
-  { initialMic = true, initialCam = false, onDisconnected }: UseLiveKitRoomOptions = {},
+  {
+    projectId,
+    meetingTitle,
+    initialMic = true,
+    initialCam = false,
+    onDisconnected,
+  }: UseLiveKitRoomOptions = {},
 ) {
+  const queryClient = useQueryClient();
   const roomRef = useRef<Room | null>(null);
   // 데이터 채널(인스턴트 메시지)처럼 Room 객체를 직접 다뤄야 하는 기능에 넘겨주기 위한 상태.
   // ref 는 변경이 렌더에 반영되지 않아 훅 사이로 전달할 수 없다.
@@ -147,9 +163,28 @@ export function useLiveKitRoom(
   }, []);
 
   const endMeeting = useCallback(async () => {
+    // 사용자 클릭 안에서만 권한을 물을 수 있다 — 종료 후 STT 완료 알림에 쓴다
+    requestNotificationPermission();
     await api.post(`/api/meetings/${meetingId}/end`);
+
+    // 종료 한 번에 이 회의의 서버 상태가 통째로 바뀐다:
+    // 목록에서 빠지고(→ ended 목록에 들어가고), 상태가 ENDED 가 되고, 세션이 정리되고,
+    // 녹음 변환(STT)이 시작된다. 회의 목록 키는 ended 목록의 접두사라 함께 덮인다.
+    queryClient.invalidateQueries({ queryKey: MEETING_DETAIL_QUERY_KEY(meetingId) });
+    queryClient.invalidateQueries({ queryKey: SESSIONS_QUERY_KEY(meetingId) });
+    queryClient.invalidateQueries({ queryKey: SESSION_PROGRESS_QUERY_KEY(meetingId) });
+    queryClient.invalidateQueries({ queryKey: TRANSCRIPT_QUERY_KEY(meetingId) });
+    queryClient.invalidateQueries({ queryKey: CONNECTED_MEMBERS_QUERY_KEY(meetingId) });
+    if (projectId) {
+      queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
+      // 대화 로그 변환은 회의가 끝난 뒤 한참 걸린다 — 전역 워처가 완료를 알린다
+      useJobWatchStore
+        .getState()
+        .watch({ type: 'transcript', projectId, meetingId, label: meetingTitle });
+    }
+
     roomRef.current?.disconnect();
-  }, [meetingId]);
+  }, [meetingId, projectId, meetingTitle, queryClient]);
 
   return {
     room: activeRoom,

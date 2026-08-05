@@ -1,10 +1,46 @@
 'use client';
 
 import { LocalParticipant, RemoteParticipant, Track, TrackPublication } from 'livekit-client';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { ParticipantAvatar } from './ParticipantAvatar';
 import { ParticipantCard } from './ParticipantCard';
 import { VideoTrack } from './VideoTrack';
+
+/**
+ * 화면 공유 레이아웃 전환 폭. **뷰포트가 아니라 스테이지(메인 섹션) 실제 폭** 기준이다 —
+ * 우측 패널을 넓히면 뷰포트는 그대로인데 스테이지만 좁아지므로, 미디어 쿼리로는
+ * 이 상황을 잡을 수 없다(패널을 720px 까지 열면 공유 화면이 참가자 열에 짓눌렸다).
+ */
+const SIDE_COLUMN_MIN_WIDTH = 1280;
+/** 이 아래로 좁아지면 참가자 영상을 접고 프로필만 남긴다 */
+const VIDEO_STRIP_MIN_WIDTH = 700;
+
+/**
+ * 스테이지의 실제 폭. ResizeObserver 는 관찰 직후 한 번 불려 첫 페인트 전에 값이 채워진다.
+ *
+ * <p><b>콜백 ref 로 붙인다.</b> 측정 대상 div 는 화면 공유가 시작될 때 비로소 생기는데,
+ * {@code useEffect(fn, [])} 는 컴포넌트 마운트(= 회의 입장, 공유 전) 때 한 번만 돌아
+ * 그 시점엔 노드가 없어 관찰이 붙지 못한다. 콜백 ref 는 노드가 붙고 떨어질 때마다 불린다.
+ */
+function useStageWidth() {
+  // 측정 전에는 넓은 화면으로 가정한다 — 대부분의 경우가 그렇고, 좁을 때만 한 프레임 어긋난다
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
+  const observerRef = useRef<ResizeObserver | null>(null);
+
+  const ref = useCallback((node: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(node);
+    observerRef.current = observer;
+  }, []);
+
+  // 언마운트(회의 이탈) 때 남은 관찰을 끊는다
+  useEffect(() => () => observerRef.current?.disconnect(), []);
+
+  return [ref, width] as const;
+}
 
 // 인원 수별 그리드 클래스 (최대 10명)
 function getGridClass(count: number): string {
@@ -36,6 +72,10 @@ export function MeetingStage({
 }) {
   const count = participants.length;
   const screenShare = findScreenShare(participants);
+  const [stageRef, stageWidth] = useStageWidth();
+  // 넓으면 공유 화면 옆에 열 / 좁으면 아래에 가로 배치 / 더 좁으면 프로필만
+  const sideColumn = stageWidth >= SIDE_COLUMN_MIN_WIDTH;
+  const showVideoStrip = stageWidth >= VIDEO_STRIP_MIN_WIDTH;
 
   // 공유 화면은 잘리면 내용이 사라지므로 박스를 트랙의 실제 비율에 맞춘다.
   // 참가자 카드(16:9 고정)와 달리 여기만 비율이 유동적이다.
@@ -46,7 +86,12 @@ export function MeetingStage({
 
   if (screenShare) {
     return (
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2 overflow-hidden p-3 lg:flex-row">
+      <div
+        ref={stageRef}
+        className={`relative z-10 flex min-h-0 flex-1 gap-2 overflow-hidden p-3 ${
+          sideColumn ? 'flex-row' : 'flex-col'
+        }`}
+      >
         {/* 큰 화면 (공유 화면) */}
         <div
           className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
@@ -72,21 +117,40 @@ export function MeetingStage({
             </div>
           </div>
         </div>
-        {/* 나머지 참가자 목록 (우측 또는 하단).
+        {/* 나머지 참가자 (우측 열 · 하단 가로 배치 · 프로필만).
             래퍼에 overflow-hidden·rounded 를 두지 않는다 — 카드가 스스로 둥근 박스를 그리고,
             발화 outline 이 래퍼에 잘리면 안 된다 */}
-        <div className="custom-scrollbar flex shrink-0 gap-2 overflow-x-auto p-1 lg:w-64 lg:flex-col lg:overflow-y-auto">
-          {participants.map((p) => (
-            <div
-              key={p.identity}
-              className="relative h-[90px] w-40 shrink-0 lg:aspect-video lg:h-auto lg:w-full"
-            >
-              <div className="absolute inset-0">
-                <ParticipantCard participant={p} count={count} forceCameraOnly />
+        {sideColumn ? (
+          <div className="custom-scrollbar flex w-64 shrink-0 flex-col gap-2 overflow-y-auto p-1">
+            {participants.map((p) => (
+              <div key={p.identity} className="relative aspect-video w-full">
+                <div className="absolute inset-0">
+                  <ParticipantCard participant={p} count={count} forceCameraOnly />
+                </div>
               </div>
+            ))}
+          </div>
+        ) : showVideoStrip ? (
+          <div className="custom-scrollbar shrink-0 overflow-x-auto p-1">
+            {/* w-max + mx-auto: 넘치지 않으면 가운데, 넘치면 왼쪽부터 스크롤된다.
+                (부모에 justify-center 를 주면 넘칠 때 앞쪽 카드가 잘려 접근할 수 없다) */}
+            <div className="mx-auto flex w-max gap-2">
+              {participants.map((p) => (
+                <div key={p.identity} className="relative h-[90px] w-40 shrink-0">
+                  <div className="absolute inset-0">
+                    <ParticipantCard participant={p} count={count} forceCameraOnly />
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 px-1 py-2">
+            {participants.map((p) => (
+              <ParticipantAvatar key={p.identity} participant={p} />
+            ))}
+          </div>
+        )}
       </div>
     );
   }

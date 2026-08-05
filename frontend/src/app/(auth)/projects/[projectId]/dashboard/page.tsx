@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  ChartPie,
   FileText,
   Key,
   PenLine,
@@ -17,6 +18,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 
 import { Badge, Button, dialog } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
+import { CreateMeetingDialog } from '@/components/meeting/CreateMeetingDialog';
 import { InitialDocsDialog } from '@/components/setup/InitialDocsDialog';
 import {
   DOCUMENT_CATEGORY_LABELS,
@@ -30,7 +32,6 @@ import { formatRelativeTime } from '@/lib/utils';
 
 import { AddMemberDialog } from './components/AddMemberDialog';
 import { CategoryChart, CATEGORY_COLORS } from './components/CategoryChart';
-import { CreateMeetingDialog } from './components/CreateMeetingDialog';
 import { DashboardRow, DashboardSection } from './components/DashboardSection';
 import { InviteCodeDialog } from './components/InviteCodeDialog';
 import { StatTiles } from './components/StatTiles';
@@ -133,7 +134,11 @@ function DashboardContent() {
   return (
     <div className="flex h-full flex-col">
       <GlobalHeaderPortal slot="left">
-        <h1 className="text-h3 truncate font-semibold">대시보드</h1>
+        {/* 아이콘은 사이드바 항목과 같은 것을 쓰고, 색은 옆 텍스트를 따라간다(색을 지정하지 않는다) */}
+        <h1 className="text-h3 flex min-w-0 items-center gap-2 font-semibold">
+          <ChartPie size={16} className="shrink-0" />
+          <span className="truncate">대시보드</span>
+        </h1>
       </GlobalHeaderPortal>
       <GlobalHeaderPortal slot="actions">
         {/* 헤더 안 버튼은 알림 벨과 같은 배경 없는(ghost) 스타일로 통일한다 */}
@@ -176,22 +181,13 @@ function DashboardContent() {
 
           {/* 카드가 경계를 만들므로 간격은 한 단 좁힌다 */}
           <div className="grid gap-6 lg:grid-cols-2">
+            {/* 빈 상태에 회의 만들기를 두지 않는다 — 헤더 액션에 이미 있다 */}
             <DashboardSection
               title="오늘 진행할 회의"
               icon={Video}
               isLoading={meetingsLoading}
               isEmpty={todayMeetings.length === 0 && upcomingMeetings.length === 0}
               emptyText="예정된 회의가 없습니다."
-              emptyAction={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="flex gap-1.5"
-                  onClick={openCreateMeeting}
-                >
-                  <Plus size={14} /> 회의 만들기
-                </Button>
-              }
             >
               {todayMeetings.map((meeting) => (
                 <DashboardRow

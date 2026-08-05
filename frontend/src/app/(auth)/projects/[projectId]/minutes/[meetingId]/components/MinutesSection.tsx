@@ -11,7 +11,6 @@ import { markdownToEditorHtml } from '@/lib/documentMarkdown';
 
 import { documentExtensions } from '../../../documents/editorExtensions';
 
-
 import { MinutesEditor } from './MinutesEditor';
 
 const updatedAtFormat = new Intl.DateTimeFormat('ko-KR', {
@@ -48,10 +47,22 @@ function MinutesViewer({ minutes, onEdit }: { minutes: Minutes; onEdit: () => vo
 }
 
 /** 회의록 본문(tiptap 보기/편집) 또는 생성 CTA. 생성은 서버 AI 호출이라 최대 3분 걸린다. */
-export function MinutesSection({ meetingId }: { meetingId: string }) {
+export function MinutesSection({
+  meetingId,
+  projectId,
+  meetingTitle,
+}: {
+  meetingId: string;
+  /** 완료 알림이 결과 화면으로 링크를 걸 때 쓴다 */
+  projectId: string;
+  meetingTitle?: string;
+}) {
   const { data: minutes, isLoading, isError, refetch } = useMinutes(meetingId);
   const { data: transcript } = useTranscript(meetingId);
-  const { mutate: generate, isPending } = useGenerateMinutes(meetingId);
+  const { mutate: generate, isPending } = useGenerateMinutes(meetingId, {
+    projectId,
+    meetingTitle,
+  });
   const [isEditing, setIsEditing] = useState(false);
 
   // 로딩 중에도 자리를 잡아 둔다 — 늦게 끼어들면 화면이 덜컹인다(layout shift)

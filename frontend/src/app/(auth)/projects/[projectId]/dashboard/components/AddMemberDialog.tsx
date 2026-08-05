@@ -53,6 +53,8 @@ export function AddMemberDialog({ projectId }: { projectId: string }) {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['project', projectId, 'members'] });
+      // 사이드바 헤더가 보여주는 memberCount 는 프로젝트 상세에서 온다
+      queryClient.invalidateQueries({ queryKey: ['projects', String(projectId)] });
       toast.success('멤버를 초대했습니다.');
       dialog.close();
     },
@@ -169,7 +171,9 @@ export function AddMemberDialog({ projectId }: { projectId: string }) {
                             <User size={14} />
                           )}
                         </div>
-                        <span className="text-text-primary text-sm">{user.name || '이름 없음'}</span>
+                        <span className="text-text-primary text-sm">
+                          {user.name || '이름 없음'}
+                        </span>
                         <span className="text-text-muted ml-auto text-xs">{user.email}</span>
                       </li>
                     ))

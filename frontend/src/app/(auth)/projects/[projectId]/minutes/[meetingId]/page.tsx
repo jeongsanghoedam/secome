@@ -35,7 +35,8 @@ function MinutesDetail() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const setTab = (next: Tab) => {
-    const param = next === 'TRANSCRIPT' ? '?tab=transcript' : next === 'REVISION' ? '?tab=revision' : '';
+    const param =
+      next === 'TRANSCRIPT' ? '?tab=transcript' : next === 'REVISION' ? '?tab=revision' : '';
     // replace — 탭 전환이 뒤로가기 히스토리를 쌓지 않게 한다
     router.replace(`${pathname}${param}`, { scroll: false });
     // 탭들이 스크롤 컨테이너를 공유한다 — 긴 로그를 내려본 채 전환하면 빈 화면이 보인다
@@ -92,7 +93,7 @@ function MinutesDetail() {
 
           {/* 탭 모두 마운트 유지 — 전환할 때 transcript 전량 재조회(느림)를 피하고 갱신 폴링도 이어진다 */}
           <div className={tab === 'MINUTES' ? '' : 'hidden'}>
-            <MinutesSection meetingId={meetingId} />
+            <MinutesSection meetingId={meetingId} projectId={projectId} meetingTitle={title} />
           </div>
           <div className={tab === 'TRANSCRIPT' ? '' : 'hidden'}>
             <TranscriptSection meetingId={meetingId} />

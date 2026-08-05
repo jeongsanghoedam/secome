@@ -1,31 +1,14 @@
 'use client';
 
-import { Send } from 'lucide-react';
-import Link from 'next/link';
 import { KeyboardEvent, useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 
-import { Button, Loader } from '@/components/common';
+import { Loader, MarkdownView } from '@/components/common';
 import { assistantErrorMessage, MAX_QUESTION_LENGTH, useAskAssistant } from '@/hooks/useAssistant';
 
 interface ChatbotMessage {
   id: number;
   role: 'user' | 'assistant' | 'error';
   content: string;
-}
-
-/** 어시스턴트 답변 속 문서 출처는 `projects/...` 상대 경로로 온다 — 앱 경로로 바로잡아 연다. */
-function AnswerLink({ href, children }: { href?: string; children?: React.ReactNode }) {
-  const normalized = href?.startsWith('projects/') ? `/${href}` : href;
-  if (normalized?.startsWith('/')) {
-    return <Link href={normalized}>{children}</Link>;
-  }
-  return (
-    <a href={normalized} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  );
 }
 
 /**
@@ -106,14 +89,9 @@ export function ChatbotConversation({
               </p>
             </div>
           ) : message.role === 'assistant' ? (
-            <div
-              key={message.id}
-              className="chat-markdown text-text-primary mb-3 text-sm leading-relaxed break-words"
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: AnswerLink }}>
-                {message.content}
-              </ReactMarkdown>
-            </div>
+            <MarkdownView key={message.id} className="mb-3 text-sm leading-relaxed">
+              {message.content}
+            </MarkdownView>
           ) : (
             <p
               key={message.id}
@@ -132,29 +110,20 @@ export function ChatbotConversation({
       </div>
 
       <div className="border-border shrink-0 border-t p-3">
-        <div className="flex items-end gap-2">
-          {/* 잘라내지 않는다 — 넘친 것을 보여주고 전송만 막는다 */}
-          <textarea
-            ref={textareaRef}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={handleKeyDown}
-            rows={2}
-            aria-invalid={isTooLong}
-            placeholder="프로젝트에 대해 물어보세요"
-            className={`bg-bg-primary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none ${
-              isTooLong ? 'border-error' : 'border-border'
-            }`}
-          />
-          <Button
-            size="icon"
-            onClick={submit}
-            disabled={!question || isTooLong || isPending}
-            title="질문하기"
-          >
-            <Send size={16} />
-          </Button>
-        </div>
+        {/* 전송은 Enter 가 맡는다 — 회의 채팅과 같은 방식이라 버튼을 두지 않는다 */}
+        {/* 잘라내지 않는다 — 넘친 것을 보여주고 전송만 막는다 */}
+        <textarea
+          ref={textareaRef}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={handleKeyDown}
+          rows={2}
+          aria-invalid={isTooLong}
+          placeholder="프로젝트에 대해 물어보세요 (Enter 로 전송)"
+          className={`bg-bg-tertiary text-text-primary placeholder:text-text-muted w-full resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none ${
+            isTooLong ? 'border-error' : 'border-border'
+          }`}
+        />
         {isTooLong && (
           <p className="text-error mt-2 text-right text-xs">
             {question.length} / {MAX_QUESTION_LENGTH}자
