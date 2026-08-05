@@ -14,6 +14,7 @@ import { useProjects } from '@/hooks/useProjects';
 
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { EditProjectDialog } from './EditProjectDialog';
+import { ProjectAvatar } from './ProjectAvatar';
 
 export default function SidebarHeader() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -44,9 +45,10 @@ export default function SidebarHeader() {
         className="hover:bg-bg-hover flex w-full items-center justify-between rounded-md px-2 py-1 transition-colors"
       >
         <div className="flex items-center gap-3">
-          <div className="bg-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
-            <span className="text-xl leading-none">🦊</span>
-          </div>
+          <ProjectAvatar
+            imageUrl={currentProject?.imageUrl}
+            name={currentProject?.projectName}
+          />
           <span className="text-text-primary w-32 truncate text-left text-base font-bold">
             {currentProject ? currentProject.projectName : 'SeCoMe'}
           </span>
@@ -89,6 +91,7 @@ export default function SidebarHeader() {
                           projectId={currentProject.projectId}
                           initialName={projectDetail?.projectName || currentProject.projectName}
                           initialDescription={projectDetail?.description || ''}
+                          initialImageUrl={currentProject.imageUrl}
                         />,
                       );
                     }}
@@ -125,9 +128,17 @@ export default function SidebarHeader() {
               key={p.projectId}
               href={`/projects/${p.projectId}/dashboard`}
               onClick={() => setIsOpen(false)}
-              className="text-text-primary hover:bg-bg-hover flex items-center justify-between px-3 py-2 text-sm transition-colors"
+              className="text-text-primary hover:bg-bg-hover flex items-center justify-between gap-2 px-3 py-2 text-sm transition-colors"
             >
-              <span className="truncate">{p.projectName}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <ProjectAvatar
+                  imageUrl={p.imageUrl}
+                  name={p.projectName}
+                  size="h-5 w-5"
+                  iconSize={12}
+                />
+                <span className="truncate">{p.projectName}</span>
+              </span>
               {p.projectId === Number(projectId) && (
                 <Check size={14} className="text-text-primary" />
               )}

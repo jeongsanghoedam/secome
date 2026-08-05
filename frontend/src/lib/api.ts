@@ -81,7 +81,9 @@ export const fetchApi = async <T>(
   const token = readAccessTokenCookie();
 
   const headers = new Headers(options.headers);
-  if (!headers.has('Content-Type')) {
+  // FormData 는 Content-Type 을 우리가 정하면 안 된다 — 브라우저가 multipart 경계(boundary)를
+  // 붙여야 하고, 직접 지정하면 경계가 빠져 서버가 파트를 읽지 못한다.
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -130,7 +132,12 @@ export const api = {
   put: <T>(url: string, body?: any, options?: RequestInit) =>
     fetchApi<T>(url, { ...options, method: 'PUT', body: JSON.stringify(body) }),
   patch: <T>(url: string, body?: any, options?: RequestInit) =>
-    fetchApi<T>(url, { ...options, method: 'PATCH', body: JSON.stringify(body) }),
+    fetchApi<T>(url, {
+      ...options,
+      method: 'PATCH',
+      // FormData 는 그대로 실어야 한다 — stringify 하면 "[object FormData]" 가 나간다
+      body: body instanceof FormData ? body : JSON.stringify(body),
+    }),
   delete: <T>(url: string, options?: RequestInit) =>
     fetchApi<T>(url, { ...options, method: 'DELETE' }),
 };

@@ -49,7 +49,10 @@ export function StatTiles({
   documentsLoading: boolean;
 }) {
   // 전역 헤더의 멤버 스택이 이미 같은 쿼리를 물고 있어 추가 요청은 나가지 않는다
-  const { data: members = [], isLoading: membersLoading } = useProjectMembers(projectId);
+  // 온라인 인원을 숫자로 보여주므로 프레즌스가 살아 있어야 한다
+  const { data: members = [], isLoading: membersLoading } = useProjectMembers(projectId, {
+    live: true,
+  });
   const onlineCount = members.filter((member) => member.online).length;
 
   return (

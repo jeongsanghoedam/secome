@@ -64,11 +64,31 @@ function DocumentsExplorer() {
     }
   }, [isLoading, folderId, current, router, basePath]);
 
+  // 로딩·빈 상태에서도 헤더는 그린다 — 예전에는 아래 early return 들이 포털을 건너뛰어
+  // 문서가 없는 프로젝트에서 헤더가 통째로 비어 있었다.
+  const header = (
+    <GlobalHeaderPortal slot="left">
+      <PathBreadcrumb
+        root={{ href: hrefOf(), current: !folderId }}
+        items={crumbs.map((crumb, i) => ({
+          id: crumb.id,
+          name: crumb.name,
+          type: 'FOLDER' as const,
+          href: hrefOf(crumb.id),
+          current: i === crumbs.length - 1,
+        }))}
+      />
+    </GlobalHeaderPortal>
+  );
+
   if (isLoading) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Loader className="h-6 w-6" />
-      </div>
+      <>
+        {header}
+        <div className="flex h-full items-center justify-center">
+          <Loader className="h-6 w-6" />
+        </div>
+      </>
     );
   }
 
@@ -86,39 +106,33 @@ function DocumentsExplorer() {
 
   if (tree.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-        <FileText size={40} className="text-text-muted" />
-        <p className="text-text-secondary text-sm">아직 문서가 없습니다. 첫 문서를 작성해보세요.</p>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={openNewFolder} className="flex gap-2">
-            <FolderPlus size={16} /> 새 폴더
-          </Button>
-          <Button onClick={() => router.push(`${basePath}/write`)} className="flex gap-2">
-            <PenLine size={16} /> 문서 작성하기
-          </Button>
-          <Button variant="secondary" onClick={openInitialDocs} className="flex gap-2">
-            <Sparkles size={16} /> AI 초기 문서 생성
-          </Button>
+      <>
+        {header}
+        <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+          <FileText size={40} className="text-text-muted" />
+          <p className="text-text-secondary text-sm">
+            아직 문서가 없습니다. 첫 문서를 작성해보세요.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={openNewFolder} className="flex gap-2">
+              <FolderPlus size={16} /> 새 폴더
+            </Button>
+            <Button onClick={() => router.push(`${basePath}/write`)} className="flex gap-2">
+              <PenLine size={16} /> 문서 작성하기
+            </Button>
+            <Button variant="secondary" onClick={openInitialDocs} className="flex gap-2">
+              <Sparkles size={16} /> AI 초기 문서 생성
+            </Button>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
     <div className="relative flex h-full flex-col">
       {/* 브레드크럼은 전역 헤더 슬롯으로 올린다 — 페이지 자체 헤더 줄을 만들지 않는다 */}
-      <GlobalHeaderPortal slot="left">
-        <PathBreadcrumb
-          root={{ href: hrefOf(), current: !folderId }}
-          items={crumbs.map((crumb, i) => ({
-            id: crumb.id,
-            name: crumb.name,
-            type: 'FOLDER' as const,
-            href: hrefOf(crumb.id),
-            current: i === crumbs.length - 1,
-          }))}
-        />
-      </GlobalHeaderPortal>
+      {header}
       {/* 아이콘 그리드 — 빈 폴더여도 '..' 타일은 첫 칸에 그대로 둔다.
           열 너비를 100px 로 고정한다(1fr 금지): 우측 패널이 열려 컨테이너 폭이 바뀌어도
           타일 크기·간격이 그대로 유지되고 열 개수만 달라진다. */}

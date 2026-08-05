@@ -147,7 +147,15 @@ export default function SidebarFooter() {
           aria-expanded={isMenuOpen}
           className="text-text-secondary hover:bg-bg-hover hover:text-text-primary rounded-md p-1.5 transition-colors disabled:opacity-50"
         >
-          {isReissuing ? <RefreshCw size={18} className="animate-spin" /> : <Settings size={18} />}
+          {isReissuing ? (
+            <RefreshCw size={18} className="animate-spin" />
+          ) : (
+            // 메뉴가 열려 있는 동안 살짝 돌려 "열림"을 아이콘 자체로 알린다
+            <Settings
+              size={18}
+              className={`transition-transform duration-200 ${isMenuOpen ? 'rotate-45' : ''}`}
+            />
+          )}
         </button>
 
         {/* 사이드바 최하단이라 위로 펼친다 */}
