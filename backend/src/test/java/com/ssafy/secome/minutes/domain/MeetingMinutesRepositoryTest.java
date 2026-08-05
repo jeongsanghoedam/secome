@@ -3,6 +3,7 @@ package com.ssafy.secome.minutes.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,29 @@ class MeetingMinutesRepositoryTest {
         Optional<MeetingMinutes> found = meetingMinutesRepository.findByMeetingId(999L);
 
         assertThat(found).isEmpty();
+    }
+
+    @Test
+    @DisplayName("여러 회의의 회의록을 한 번에 조회한다")
+    void 여러_회의_한번에_조회() {
+        meetingMinutesRepository.saveAll(List.of(
+                MeetingMinutes.create(10L, "1회차 회의록", "본문", 1L),
+                MeetingMinutes.create(11L, "2회차 회의록", "본문", 1L),
+                MeetingMinutes.create(12L, "3회차 회의록", "본문", 1L)));
+
+        List<MeetingMinutes> found = meetingMinutesRepository.findByMeetingIdIn(List.of(10L, 12L));
+
+        assertThat(found)
+                .extracting(MeetingMinutes::getTitle)
+                .containsExactlyInAnyOrder("1회차 회의록", "3회차 회의록");
+    }
+
+    @Test
+    @DisplayName("없는 회의 id 만 넘기면 빈 목록이다")
+    void 여러_회의_조회_결과없음() {
+        meetingMinutesRepository.save(MeetingMinutes.create(10L, "회의록", "본문", 1L));
+
+        assertThat(meetingMinutesRepository.findByMeetingIdIn(List.of(99L))).isEmpty();
     }
 
     @Test
