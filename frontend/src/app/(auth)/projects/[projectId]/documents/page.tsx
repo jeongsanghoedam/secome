@@ -15,7 +15,6 @@ import {
   useMoveNode,
   useProjectTree,
 } from '@/hooks/useDocuments';
-import { useProjects } from '@/hooks/useProjects';
 
 import { DeleteNodeDialog } from './components/DeleteNodeDialog';
 import { MoveNodeDialog } from './components/MoveNodeDialog';
@@ -43,8 +42,6 @@ function DocumentsExplorer() {
   const router = useRouter();
   const { projectId } = useParams<{ projectId: string }>();
   const { data: tree = [], isLoading } = useProjectTree(projectId);
-  const { data: projects = [] } = useProjects();
-  const isLeader = projects.find((p) => p.projectId === Number(projectId))?.role === 'LEADER';
 
   // 지금 위치는 URL 하나가 정한다 — 뒤로가기·새로고침·링크 공유가 그대로 동작하고,
   // 트리가 갱신돼도 화면 상태와 어긋날 여지가 없다.
@@ -85,9 +82,7 @@ function DocumentsExplorer() {
     );
 
   const openInitialDocs = () =>
-    dialog.open(<InitialDocsDialog projectId={projectId} isLeader={isLeader} />, {
-      className: 'max-w-xl',
-    });
+    dialog.open(<InitialDocsDialog projectId={projectId} />, { className: 'max-w-xl' });
 
   if (tree.length === 0) {
     return (
