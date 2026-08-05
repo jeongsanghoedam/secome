@@ -12,7 +12,19 @@ export interface ProjectMember {
   online: boolean;
 }
 
-export const useProjectMembers = (projectId: string | number | undefined) => {
+/**
+ * 프로젝트 멤버 목록.
+ *
+ * `live` 는 **프레즌스(online 점)를 실시간으로 보여주는 화면만** 켠다. 이 응답은 이름·프로필
+ * 조회용으로도 널리 쓰이는데(useMemberNames 등) 이름은 5초마다 바뀌지 않는다 — 예전엔 옵션이
+ * 없어서 회의방처럼 프레즌스를 안 쓰는 화면에서도 5초 폴링이 회의 내내 돌았다.
+ *
+ * 같은 쿼리 키를 여러 곳이 보므로, 한 곳이라도 live 면 그동안은 폴링이 돈다(의도된 동작).
+ */
+export const useProjectMembers = (
+  projectId: string | number | undefined,
+  { live = false }: { live?: boolean } = {},
+) => {
   return useQuery({
     queryKey: ['project', projectId, 'members'],
     queryFn: async () => {
@@ -20,8 +32,7 @@ export const useProjectMembers = (projectId: string | number | undefined) => {
       return Array.isArray(data) ? data : [];
     },
     enabled: !!projectId,
-    // online 이 조회 시점 스냅샷이라 주기적으로 다시 본다 (헤더 프레즌스 표시용).
-    // 5초 = 접속/이탈이 체감되는 상한. useConnectedMembers 와 같은 주기다.
-    refetchInterval: 5_000,
+    // online 은 조회 시점 스냅샷이다 — 5초 = 접속/이탈이 체감되는 상한
+    refetchInterval: live ? 5_000 : false,
   });
 };

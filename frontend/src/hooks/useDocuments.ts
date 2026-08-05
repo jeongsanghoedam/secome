@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { toast } from '@/components/common';
@@ -212,6 +218,16 @@ export const FOLDER_SEARCH_QUERY_KEY = (projectId: string | number) => [
   'folders',
 ];
 
+/**
+ * 문서가 생기거나 바뀌거나 사라지면 **트리와 목록이 함께** 낡는다 — 둘은 같은 문서
+ * 집합을 다르게 보여주는 화면이다(탐색기 트리 / 대시보드·회의 패널 목록·차트).
+ * 하나만 무효화하면 다른 쪽이 조용히 낡으므로 항상 짝으로 부른다.
+ */
+export function invalidateDocumentViews(queryClient: QueryClient, projectId: string) {
+  queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+  queryClient.invalidateQueries({ queryKey: DOCUMENT_LIST_QUERY_KEY(projectId) });
+}
+
 export const useProjectTree = (projectId: string | undefined) => {
   return useQuery({
     queryKey: TREE_QUERY_KEY(projectId ?? ''),
@@ -270,7 +286,7 @@ export const useMoveNode = (projectId: string) => {
         ? api.patch(`/api/folders/${node.id}/move`, { parentId: targetId })
         : api.patch(`/api/documents/${node.id}/move`, { folderId: targetId }),
     onSuccess: (_, { node }) => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       // 폴더 검색 결과의 path 도 함께 낡는다
       queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
       if (node.type === 'DOCUMENT') {

@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button, dialog, Dialog, toast } from '@/components/common';
+import { CHATROOMS_QUERY_KEY } from '@/hooks/useChatRooms';
+import { MEETINGS_QUERY_KEY } from '@/hooks/useMeetings';
+import { PROJECTS_QUERY_KEY, type MyProject } from '@/hooks/useProjects';
 import { api, ApiError } from '@/lib/api';
 
 interface DeleteProjectDialogProps {
@@ -22,17 +25,27 @@ export function DeleteProjectDialog({ projectId, projectName }: DeleteProjectDia
     mutationFn: () => api.delete(`/api/projects/${projectId}`),
     onSuccess: async () => {
       toast.success('프로젝트가 영구적으로 삭제되었습니다.');
-      const currentProjects = queryClient.getQueryData<any[]>(['projects']) || [];
-      const remainingProjects = currentProjects.filter((p) => p.projectId !== projectId);
 
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      // 죽은 프로젝트의 캐시를 걷어낸다 — 남겨두면 같은 id 로 재가입했을 때
+      // 옛 트리·문서·멤버가 캐시에서 되살아난다.
+      queryClient.removeQueries({ queryKey: ['project', String(projectId)] });
+      queryClient.removeQueries({ queryKey: ['projects', String(projectId)] });
+      queryClient.removeQueries({ queryKey: MEETINGS_QUERY_KEY(projectId) });
+      // 프로젝트가 사라지면 그 채팅방도 목록에서 빠진다
+      queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
+
+      // 이동 목적지는 **서버가 준 최신 목록**으로 정한다. 예전에는 무효화 전 캐시를 읽어,
+      // 캐시가 비어 있으면(하드 새로고침 직후) 다른 프로젝트가 있어도 온보딩으로 보냈다.
+      await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+      const remaining =
+        queryClient
+          .getQueryData<MyProject[]>(PROJECTS_QUERY_KEY)
+          ?.filter((project) => project.projectId !== projectId) ?? [];
+
       dialog.close();
-
-      if (remainingProjects.length > 0) {
-        router.push(`/projects/${remainingProjects[0].projectId}/dashboard`);
-      } else {
-        router.push('/onboarding');
-      }
+      router.push(
+        remaining.length > 0 ? `/projects/${remaining[0].projectId}/dashboard` : '/onboarding',
+      );
     },
     onError: (error: ApiError) => {
       const code = error.code;

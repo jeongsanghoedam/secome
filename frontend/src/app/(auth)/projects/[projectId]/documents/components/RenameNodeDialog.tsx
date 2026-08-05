@@ -11,7 +11,7 @@ import {
   DOCUMENT_TITLE_MAX_LENGTH,
   FOLDER_NAME_HINT,
   FOLDER_SEARCH_QUERY_KEY,
-  TREE_QUERY_KEY,
+  invalidateDocumentViews,
   TreeNode,
   useFolderNameInput,
 } from '@/hooks/useDocuments';
@@ -35,7 +35,7 @@ export function RenameNodeDialog({ projectId, node }: { projectId: string; node:
         ? api.patch(`/api/folders/${node.id}`, { name })
         : api.patch(`/api/documents/${node.id}`, { title: name }),
     onSuccess: (_, name) => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       if (isFolder) {
         queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
         // 폴더 이름은 하위 모든 문서 상세의 folderPath(브레드크럼)에 들어간다

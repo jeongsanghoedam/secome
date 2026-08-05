@@ -7,7 +7,7 @@ import {
   DOC_ERROR_MESSAGES,
   DOCUMENT_QUERY_KEY,
   FOLDER_SEARCH_QUERY_KEY,
-  TREE_QUERY_KEY,
+  invalidateDocumentViews,
   TreeNode,
 } from '@/hooks/useDocuments';
 import { ApiError, api } from '@/lib/api';
@@ -44,7 +44,7 @@ export function DeleteNodeDialog({ projectId, node }: { projectId: string; node:
     mutationFn: () =>
       isFolder ? api.delete(`/api/folders/${node.id}`) : api.delete(`/api/documents/${node.id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: TREE_QUERY_KEY(projectId) });
+      invalidateDocumentViews(queryClient, projectId);
       if (isFolder) {
         queryClient.invalidateQueries({ queryKey: FOLDER_SEARCH_QUERY_KEY(projectId) });
         // 함께 지워진 하위 문서들의 상세 캐시도 걷어낸다 — 남겨두면 뒤로가기로

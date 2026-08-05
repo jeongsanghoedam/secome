@@ -6,19 +6,20 @@ import { createPortal } from 'react-dom';
 
 import { Button, toast } from '@/components/common';
 import { useMeetingSessions } from '@/hooks/useMeetingSessions';
-import { ApiError } from '@/lib/api';
 
 import { SessionEditorItem, SessionItem } from './SessionEditorItem';
 
 export function SessionPlanPanel({
   meetingId,
+  projectId,
   readOnly = false,
 }: {
   meetingId: string;
+  projectId: string;
   /** 진행 중인 회의 등 세션을 고치면 안 되는 상태. 편집 버튼을 숨긴다 */
   readOnly?: boolean;
 }) {
-  const { data: sessionsData, saveSessions, isSaving } = useMeetingSessions(meetingId);
+  const { data: sessionsData, saveSessions, isSaving } = useMeetingSessions(meetingId, projectId);
 
   const [editingSessions, setEditingSessions] = useState<SessionItem[]>([]);
   const [isEditing, setIsEditing] = useState(false);
@@ -51,19 +52,13 @@ export function SessionPlanPanel({
       toast.error('각 세션에 목표를 최소 1개 이상 입력해주세요.');
       return;
     }
+    // 실패 안내는 훅이 맡는다 — 여기서 또 띄우면 토스트가 두 개 뜬다
     saveSessions(
       { sessions: editingSessions },
       {
         onSuccess: () => {
           toast.success('세션이 저장되었습니다.');
           setIsEditing(false);
-        },
-        onError: (err) => {
-          if (err instanceof ApiError && err.status === 403) {
-            toast.error('호스트만 세션을 수정할 수 있습니다.');
-          } else {
-            toast.error('세션 저장에 실패했습니다.');
-          }
         },
       },
     );
@@ -82,36 +77,37 @@ export function SessionPlanPanel({
   }, []);
 
   return (
-    <div className="flex flex-col h-full flex-1 relative">
-      {portalTarget && createPortal(
-        <div className="flex items-center gap-3">
-          {sessionsData && (
-            <span className="text-text-muted text-xs font-normal mt-1">
-              총 {sessionsData.sessions.reduce((s, t) => s + t.durationMinutes, 0)}분
-            </span>
-          )}
-          {!readOnly && (
-            <div className="flex gap-2">
-              {isEditing ? (
-                <>
-                  {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
-                  <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
-                    취소
+    <div className="relative flex h-full flex-1 flex-col">
+      {portalTarget &&
+        createPortal(
+          <div className="flex items-center gap-3">
+            {sessionsData && (
+              <span className="text-text-muted mt-1 text-xs font-normal">
+                총 {sessionsData.sessions.reduce((s, t) => s + t.durationMinutes, 0)}분
+              </span>
+            )}
+            {!readOnly && (
+              <div className="flex gap-2">
+                {isEditing ? (
+                  <>
+                    {/* isEditing이 풀리면 위 useEffect가 서버 데이터로 되돌린다 */}
+                    <Button variant="secondary" size="sm" onClick={() => setIsEditing(false)}>
+                      취소
+                    </Button>
+                    <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
+                      저장
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
+                    편집
                   </Button>
-                  <Button size="sm" onClick={handleSaveSessions} isLoading={isSaving}>
-                    저장
-                  </Button>
-                </>
-              ) : (
-                <Button variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
-                  편집
-                </Button>
-              )}
-            </div>
-          )}
-        </div>,
-        portalTarget
-      )}
+                )}
+              </div>
+            )}
+          </div>,
+          portalTarget,
+        )}
 
       {editingSessions.length === 0 ? (
         <div className="py-8 text-center">
