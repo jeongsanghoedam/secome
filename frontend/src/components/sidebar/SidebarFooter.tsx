@@ -1,7 +1,9 @@
 'use client';
 
-import { RefreshCw, Settings, User } from 'lucide-react';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { LogOut, RefreshCw, Settings, User } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 
 import { toast } from '@/components/common/Toast';
 import { useCurrentMember, type Member } from '@/hooks/useMember';
@@ -14,8 +16,42 @@ import {
 } from '@/lib/auth';
 
 export default function SidebarFooter() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: member, isLoading } = useCurrentMember();
   const [isReissuing, setIsReissuing] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (!menuRootRef.current?.contains(event.target as Node)) setIsMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMenuOpen]);
+
+  const handleLogout = async () => {
+    setIsMenuOpen(false);
+    // 서버 실패와 무관하게 이 브라우저의 세션은 끝낸다 — 토큰을 들고 남는 편이 더 나쁘다.
+    try {
+      await api.post('/api/auth/logout');
+    } catch {
+      // 무시
+    }
+    document.cookie = 'accessToken=; Max-Age=0; path=/';
+    // 같은 브라우저에서 다른 계정으로 로그인했을 때 이전 계정의 프로젝트·문서 캐시가 비치지 않게 한다
+    queryClient.clear();
+    router.push('/login');
+  };
 
   /**
    * [테스트용] AT 만료 → RT 재발급 → 원요청 재시도 경로를 손으로 태운다.
@@ -27,6 +63,7 @@ export default function SidebarFooter() {
   const handleReissueTest = async () => {
     if (!member || isReissuing) return;
 
+    setIsMenuOpen(false);
     setIsReissuing(true);
     try {
       const before = accessTokenRemainingSeconds(readAccessTokenCookie());
@@ -100,17 +137,41 @@ export default function SidebarFooter() {
         </span>
       </div>
 
-      {/* [테스트용] 원래 설정 버튼에 토큰 재발급 검증을 임시로 얹어 뒀다. */}
-      <button
-        type="button"
-        onClick={handleReissueTest}
-        disabled={isReissuing}
-        title="[테스트] AT 무효화 → RT 재발급 → 원요청 재시도"
-        aria-label="토큰 재발급 테스트"
-        className="text-text-secondary hover:bg-bg-hover hover:text-text-primary shrink-0 rounded-md p-1.5 transition-colors disabled:opacity-50"
-      >
-        {isReissuing ? <RefreshCw size={18} className="animate-spin" /> : <Settings size={18} />}
-      </button>
+      <div ref={menuRootRef} className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+          disabled={isReissuing}
+          title="설정"
+          aria-label="설정 메뉴"
+          aria-expanded={isMenuOpen}
+          className="text-text-secondary hover:bg-bg-hover hover:text-text-primary rounded-md p-1.5 transition-colors disabled:opacity-50"
+        >
+          {isReissuing ? <RefreshCw size={18} className="animate-spin" /> : <Settings size={18} />}
+        </button>
+
+        {/* 사이드바 최하단이라 위로 펼친다 */}
+        {isMenuOpen && (
+          <div className="bg-bg-primary border-border shadow-dropdown absolute right-0 bottom-full z-50 mb-2 w-44 rounded-md border py-1">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-error hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors"
+            >
+              <LogOut size={14} /> 로그아웃
+            </button>
+            {/* [테스트용] 원래 설정 버튼에 얹혀 있던 토큰 재발급 검증 — 메뉴 항목으로 옮겨 유지한다. */}
+            <button
+              type="button"
+              onClick={handleReissueTest}
+              title="[테스트] AT 무효화 → RT 재발급 → 원요청 재시도"
+              className="text-text-secondary hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-1.5 text-xs transition-colors"
+            >
+              <RefreshCw size={14} /> [테스트] 토큰 재발급
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
