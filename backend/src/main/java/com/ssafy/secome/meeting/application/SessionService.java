@@ -21,6 +21,7 @@ public class SessionService {
     private final SessionRepository sessionRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MeetingRepository meetingRepository;
+    private final MeetingParticipationReader meetingParticipationReader;
 
     @Transactional
     public SessionPlanResult replace(SetSessionsCommand command) {
@@ -44,7 +45,7 @@ public class SessionService {
 
     @Transactional(readOnly = true)
     public SessionPlanResult getSessions(Long meetingId, Long requesterId) {
-        requireParticipant(meetingId, requesterId);
+        requireProjectMember(meetingId, requesterId);
 
         List<Session> sessions = sessionRepository.findByMeetingIdOrderById(meetingId);
         return SessionPlanResult.of(findMeeting(meetingId).getStartAt(), sessions);
@@ -53,7 +54,7 @@ public class SessionService {
     // 회의 중간 입장자용. 계획 전체가 아니라 "지금 어디까지 왔는지"만 본다.
     @Transactional(readOnly = true)
     public SessionProgressResult getProgress(Long meetingId, Long requesterId) {
-        requireParticipant(meetingId, requesterId);
+        requireProjectMember(meetingId, requesterId);
 
         return SessionProgressResult.of(
                 sessionRepository.findByMeetingIdOrderById(meetingId), Instant.now());
@@ -62,6 +63,14 @@ public class SessionService {
     private Meeting findMeeting(Long meetingId) {
         return meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new NotFoundException("존재하지 않는 회의입니다: " + meetingId));
+    }
+
+    // 조회는 팀원이면 된다 — 초대받지 못한 회의의 안건도 프로젝트 멤버는 볼 수 있다
+    // (MeetingDetailService 와 같은 규칙). 계획을 고치는 replace 는 참가자만이다.
+    private void requireProjectMember(Long meetingId, Long requesterId) {
+        if (!meetingParticipationReader.isProjectMember(meetingId, requesterId)) {
+            throw new NotProjectMemberException(requesterId);
+        }
     }
 
     private void requireParticipant(Long meetingId, Long requesterId) {

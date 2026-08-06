@@ -11,6 +11,9 @@ import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.Session;
 import com.ssafy.secome.meeting.domain.SessionRepository;
+import com.ssafy.secome.project.application.ProjectMembershipReader;
+import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -34,11 +37,13 @@ import org.springframework.transaction.annotation.Transactional;
  * 조회 전략이 바뀌어도 직렬화는 깨지지 않음을 보장하는 테스트
  */
 @DataJpaTest
-@Import({SessionService.class, SessionStartService.class, SessionEndService.class})
+@Import({SessionService.class, SessionStartService.class, SessionEndService.class,
+        MeetingParticipationReader.class, ProjectMembershipReader.class})
 @ImportAutoConfiguration(JacksonAutoConfiguration.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SessionResultSerializationIntegrationTest {
 
+    private static final Long PROJECT_ID = 1L;
     private static final Long MEMBER_ID = 1L;
 
     @Autowired
@@ -63,13 +68,20 @@ class SessionResultSerializationIntegrationTest {
     private SessionRepository sessionRepository;
 
     @Autowired
+    private ProjectMemberRepository projectMemberRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     private Long givenMeetingWithHost() {
         Instant now = Instant.now();
         Meeting meeting = meetingRepository.saveAndFlush(
-                Meeting.create(1L, "킥오프", now.plus(1, ChronoUnit.HOURS), now));
+                Meeting.create(PROJECT_ID, "킥오프", now.plus(1, ChronoUnit.HOURS), now));
         meetingParticipantRepository.saveAndFlush(MeetingParticipant.host(meeting.getId(), MEMBER_ID));
+        if (!projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)) {
+            // 트랜잭션 없이 도는 클래스라 테스트끼리 DB 를 공유한다 — 유니크 제약 때문에 한 번만 넣는다.
+            projectMemberRepository.saveAndFlush(ProjectMember.leader(PROJECT_ID, MEMBER_ID));
+        }
         return meeting.getId();
     }
 
