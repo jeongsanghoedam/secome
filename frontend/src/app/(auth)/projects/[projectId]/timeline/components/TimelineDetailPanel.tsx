@@ -110,9 +110,19 @@ export function TimelineDetailPanel({
   onClose: () => void;
 }) {
   const isForecast = entry.kind === 'FORECAST';
-  const isCurrentWeek = weekOffsetFrom(entry.periodStart, now) === 0;
+  const weekOffset = weekOffsetFrom(entry.periodStart, now);
+  const isCurrentWeek = weekOffset === 0;
+  // 도래한 주의 제안 칸은 "아직 안 온 주"가 아니라 "아직 요약되지 않은 주"다 — 그 구간의
+  // 요약(ACTUAL)이 만들어지면 preferActual 이 이 칸을 가린다
+  const hasArrived = weekOffset <= 0;
   const relative = weekRelativeLabel(entry.periodStart, now);
-  const regeneration = useTimelineRegeneration(projectId, entry.periodStart);
+  // 제안 칸이 보인다는 건 이 주의 요약이 아직 없다는 뜻이라(preferActual), 만드는 일이지
+  // 다시 만드는 일이 아니다
+  const regeneration = useTimelineRegeneration(
+    projectId,
+    entry.periodStart,
+    isForecast ? 'create' : 'recreate',
+  );
 
   const body = entry.body;
   const decisions: TimelineFact[] = (body.decisions ?? []).map((item) => ({
@@ -194,15 +204,26 @@ export function TimelineDetailPanel({
             </h2>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {/* 다시 요약할 수 있는 건 지나간 주뿐이다 — FORECAST 는 아직 일어나지 않은 일이라
-                다시 읽을 회의록이 없다 */}
-            {!isForecast && (
+            {/* 요약을 걸 수 있는 건 **이번 주**뿐이다. 지나간 주는 회의록이 더 늘지 않아
+                다시 불러 봐야 같은 재료로 같은 요약이 나온다 — gpt-5 호출만 나가고 화면은
+                그대로다. 이번 주는 회의가 계속 붙는 구간이라 다시 부를 이유가 매번 다르다.
+
+                칸의 종류는 따지지 않는다. 배치가 이번 주의 요약을 만드는 것은 다음 주
+                월요일이라, 한 주 내내 이 자리에 있는 건 제안(FORECAST) 칸이다 — 거기서
+                버튼을 닫으면 이번 주를 만들 입구가 화면에서 사라진다. 서버 재생성은 어느
+                칸에서 불러도 그 구간의 회의록을 읽어 요약을 만들고, 돌아오면 preferActual
+                이 그 요약으로 칸을 바꿔 준다. 얼려 둔 제안은 채점 기준선으로 남는다. */}
+            {isCurrentWeek && (
               <Button
                 variant="ghost"
                 size="sm"
                 isLoading={regeneration.button.busy}
                 onClick={regeneration.regenerate}
-                title="이 구간을 회의록부터 다시 요약합니다"
+                title={
+                  isForecast
+                    ? '이번 주 회의록으로 요약을 만듭니다'
+                    : '이번 주를 회의록부터 다시 요약합니다'
+                }
               >
                 {/* 진행 중에는 Button 이 스피너를 대신 그린다 — 아이콘 둘이 겹치지 않게 비운다 */}
                 {!regeneration.button.busy && <RefreshCw size={14} className="mr-1.5" />}
@@ -220,8 +241,9 @@ export function TimelineDetailPanel({
             </button>
           </div>
         </div>
-        {/* 실패 이유는 서버 문장을 그대로 옮긴다 — 요약하다 무엇이 걸렸는지는 우리가 고쳐 쓸 수 없다 */}
-        {regeneration.button.note && (
+        {/* 실패 이유는 서버 문장을 그대로 옮긴다 — 요약하다 무엇이 걸렸는지는 우리가 고쳐 쓸 수 없다.
+            지나간 주를 보고 있으면 버튼이 없어 이 줄도 뜰 일이 없다 */}
+        {isCurrentWeek && regeneration.button.note && (
           <p
             role="status"
             className={`text-xs break-keep ${
@@ -239,7 +261,9 @@ export function TimelineDetailPanel({
             대비를 깎는 opacity 는 쓰지 않는다(읽을 수 있어야 판단할 수 있다) */}
         {isForecast && (
           <p className="bg-bg-tertiary text-text-secondary mb-4 rounded-md px-3 py-2 text-xs break-keep">
-            아직 오지 않은 주입니다. 아래는 지난 회의 기록에서 추정한 제안이에요.
+            {hasArrived
+              ? '아직 요약되지 않은 주입니다. 아래는 지난 회의 기록에서 미리 추정한 제안이에요.'
+              : '아직 오지 않은 주입니다. 아래는 지난 회의 기록에서 추정한 제안이에요.'}
           </p>
         )}
 

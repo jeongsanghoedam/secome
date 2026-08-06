@@ -5,9 +5,11 @@ import { toast } from '@/components/common';
 import { TIMELINE_QUERY_KEY } from '@/hooks/useTimeline';
 import { api, ApiError } from '@/lib/api';
 import {
+  GENERATION_COPY,
   isRegenerationRunning,
   regenerateButtonState,
   type RegenerateButtonState,
+  type TimelineGenerationMode,
 } from '@/lib/timelineRegeneration';
 
 export type TimelineRegenerationStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
@@ -35,7 +37,7 @@ export function regenerationErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.code && REGENERATION_ERROR_MESSAGES[error.code]) {
     return REGENERATION_ERROR_MESSAGES[error.code];
   }
-  return '재생성을 요청하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  return '타임라인 생성을 요청하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 }
 
 /** 연혁 목록(`TIMELINE_QUERY_KEY`)의 prefix 무효화가 이 잡까지 다시 받게 하지 않도록 뿌리를 나눈다 */
@@ -54,10 +56,14 @@ export interface TimelineRegeneration {
 }
 
 /**
- * 한 구간(주)의 재생성 — 요청(202)과 잡 상태 폴링을 한 훅으로 묶는다.
+ * 한 구간(주)의 요약 생성 — 요청(202)과 잡 상태 폴링을 한 훅으로 묶는다.
+ *
+ * 부르는 자리가 둘이다: 항목이 없는 **빈 화면**(`create`)과 **이번 주 상세**(`recreate`).
+ * 서버 쪽은 한 API 이고 기존 항목이 없으면 새로 만들어 주므로 훅도 하나다 — 갈리는 것은
+ * 사용자에게 보이는 문구뿐이라 `mode` 로 받는다.
  *
  * `COMPLETED` 를 보면 연혁 목록을 무효화한다. 잡 응답에는 결과물이 없어서(계약)
- * 목록을 다시 받지 않으면 화면은 재생성 전 요약을 계속 보여준다.
+ * 목록을 다시 받지 않으면 화면은 이전 상태로 남는다.
  *
  * 진행 중인 잡을 **쿼리 캐시**에 두는 이유: jobId 를 컴포넌트 state 로 들면 다른 구간을
  * 골라 패널이 다시 마운트될 때 70초짜리 작업의 끝을 놓친다. 캐시에 있으면 돌아왔을 때
@@ -67,6 +73,7 @@ export const useTimelineRegeneration = (
   projectId: string,
   /** 그 주 월요일 `YYYY-MM-DD` — 서버가 준 `periodStart` 를 그대로 넘긴다 */
   week: string,
+  mode: TimelineGenerationMode,
 ): TimelineRegeneration => {
   const queryClient = useQueryClient();
   const queryKey = TIMELINE_REGENERATION_QUERY_KEY(projectId, week);
@@ -106,15 +113,16 @@ export const useTimelineRegeneration = (
   useEffect(() => {
     if (status !== 'COMPLETED') return;
     void queryClient.invalidateQueries({ queryKey: TIMELINE_QUERY_KEY(projectId) });
-    // 같은 구간을 몇 번 다시 요약해도 토스트는 한 장이다(id 가 같으면 교체된다)
-    toast.success('이 구간을 다시 요약했습니다.', { id: `timeline-regeneration-${week}` });
+    // 같은 구간을 몇 번 만들어도 토스트는 한 장이다(id 가 같으면 교체된다)
+    toast.success(GENERATION_COPY[mode].done, { id: `timeline-regeneration-${week}` });
     // 끝난 잡은 지운다 — 남겨 두면 다음에 이 구간을 열 때 지난 라운드의 상태가 그대로 보인다
     queryClient.removeQueries({ queryKey: TIMELINE_REGENERATION_QUERY_KEY(projectId, week) });
-  }, [status, projectId, week, queryClient]);
+  }, [status, projectId, week, mode, queryClient]);
 
   return {
     regenerate: () => mutation.mutate(),
     button: regenerateButtonState({
+      mode,
       requesting: mutation.isPending,
       status,
       failureReason: job?.failureReason,
