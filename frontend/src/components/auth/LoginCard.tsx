@@ -1,7 +1,8 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
+
+import { BrandLogo } from '@/components/common';
 
 import GoogleLoginButton from './GoogleLoginButton';
 
@@ -26,14 +27,7 @@ export default function LoginCard({ error }: LoginCardProps) {
   return (
     <div className="border-border bg-bg-primary mx-auto w-full max-w-md rounded-(--radius-lg) border p-8">
       {/* 좁은 화면에서는 왼쪽 소개가 숨는다 — 브랜드를 알리는 건 이 워드마크뿐이다 */}
-      <Image
-        src="/logo-wordmark.png"
-        alt="SeCoMe"
-        width={900}
-        height={301}
-        priority
-        className="mx-auto mb-8 h-9 w-auto"
-      />
+      <BrandLogo className="mx-auto mb-8 h-9 w-auto" />
 
       <h1 className="text-text-primary text-center text-2xl font-bold break-keep">
         다시 오신 것을 환영합니다
