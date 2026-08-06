@@ -80,7 +80,7 @@ export default function MeetingEntryPage() {
       <div className="min-h-0 flex-1 overflow-y-auto p-6">
         <div className="mx-auto flex h-full w-full max-w-5xl flex-col gap-6 lg:flex-row">
           <div className="border-border flex flex-col border-b pb-6 lg:w-72 lg:shrink-0 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
-            <div className="h-[400px] lg:h-auto lg:min-h-0 lg:flex-1">
+            <div className="h-100 lg:h-auto lg:min-h-0 lg:flex-1">
               <ParticipantsPanel
                 participants={meeting?.participants ?? []}
                 connectedMembers={connectedMembers}
@@ -88,7 +88,7 @@ export default function MeetingEntryPage() {
             </div>
           </div>
 
-          <div className="relative flex min-h-[450px] flex-1 flex-col">
+          <div className="relative flex min-h-112.5 flex-1 flex-col">
             <div className="border-border flex items-center justify-between border-b px-6 pt-4">
               <div className="flex">
                 <button

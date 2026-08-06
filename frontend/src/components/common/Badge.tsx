@@ -8,7 +8,7 @@ interface BadgeProps {
 
 export function Badge({ children, variant = 'default', className = '' }: BadgeProps) {
   const base =
-    'inline-flex items-center rounded-full px-2 py-[2px] text-xs font-medium transition-colors focus:outline-none';
+    'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium transition-colors focus:outline-none';
   const variants = {
     default: 'bg-bg-secondary text-text-primary',
     success: 'bg-tag-green-bg text-tag-green',

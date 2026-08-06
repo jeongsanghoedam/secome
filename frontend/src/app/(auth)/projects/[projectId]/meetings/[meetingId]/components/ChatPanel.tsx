@@ -8,6 +8,7 @@ import { MarkdownLinkInterceptContext, toast } from '@/components/common';
 import { SendResult } from '@/hooks/useMeetingChat';
 import { useMemberNames } from '@/hooks/useMemberNames';
 import { MAX_BODY_LENGTH } from '@/lib/meetingChatProtocol';
+import { remToPx } from '@/lib/utils';
 import { MeetingChatEntry, useMeetingChatStore } from '@/store/useMeetingChatStore';
 
 import { EmojiBurst, EmojiSendButton, isEmojiOnly } from './EmojiSendButton';
@@ -18,10 +19,14 @@ const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '
 /** 같은 사람이 5분 안에 이어 보낸 메시지는 이름·시각을 다시 쓰지 않는다. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
-/** 패널 기본·최소 너비. 기존 고정 너비(w-80)와 같다 */
-const MIN_PANEL_WIDTH = 320;
-/** 리사이즈 상한 — 문서·회의록 본문을 읽을 만한 너비까지 열어 준다 */
-const MAX_PANEL_WIDTH = 720;
+/**
+ * 패널 기본·최소 너비(rem). 기존 고정 너비(w-80 = 20rem)와 같다.
+ * rem 인 이유: 앱 배율을 올리면 메시지 글자도 커지므로, 최소 너비가 px 로 고정되면
+ * 한 줄에 담기는 글자 수가 줄어 대화가 세로로 길어진다.
+ */
+const MIN_PANEL_REM = 20;
+/** 리사이즈 상한 — 문서·회의록 본문을 읽을 만한 너비까지 열어 준다 (45rem = 720px) */
+const MAX_PANEL_REM = 45;
 
 const TABS = [
   { key: 'CHAT', label: '메시지' },
@@ -97,7 +102,8 @@ export function ChatPanel({
   const stickToBottomRef = useRef(true);
 
   // ── 패널 너비 리사이즈 (좌측 외곽선 핸들) ──────────────────────
-  const [width, setWidth] = useState(MIN_PANEL_WIDTH);
+  // 실측 px 로 다룬다(핸들이 clientX 로 움직인다) — 초기값만 배율을 반영해 환산한다
+  const [width, setWidth] = useState(() => remToPx(MIN_PANEL_REM));
   const [isResizing, setIsResizing] = useState(false);
   const asideRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -133,8 +139,8 @@ export function ChatPanel({
       rs.raf = 0;
       // 패널이 오른쪽에 붙어 있으므로 왼쪽으로 끌수록 넓어진다
       rs.nextWidth = Math.min(
-        MAX_PANEL_WIDTH,
-        Math.max(MIN_PANEL_WIDTH, rs.startWidth + rs.startX - rs.lastX),
+        remToPx(MAX_PANEL_REM),
+        Math.max(remToPx(MIN_PANEL_REM), rs.startWidth + rs.startX - rs.lastX),
       );
       // 드래그 중에는 리렌더 없이 DOM 에 직접 쓴다 — 메시지 목록까지 프레임마다 다시 그리지 않는다
       if (asideRef.current) asideRef.current.style.width = `${rs.nextWidth}px`;
