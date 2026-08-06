@@ -54,9 +54,11 @@
   각 Reader 는 `record` 를 돌려주고, `timeline` 은 타 도메인 엔티티를 import 하지 않는다.
 - 의존 방향이 `timeline → (meeting|minutes|document|project).application` 한 방향으로 고정된다.
   그 도메인들은 `timeline` 을 모른다 — 규칙 3 을 지킨다.
-- **`graph` 는 이 결정의 적용 대상이 아니다.** 지금 고치면 이 기능과 무관한 변경이 섞인다.
-  `graph` 를 손댈 일이 생기면 그때 같은 방식으로 옮긴다. 그때까지 레포에 두 방식이 공존한다 —
-  **알고 남기는 빚이다.**
+- **기존 코드는 이 결정의 적용 대상이 아니다.** `graph` 만이 아니다 —
+  `document/application/DocumentService`, `document/application/ProjectTreeService`,
+  `folder/application/FolderService` 도 `project.domain.ProjectRepository` 를 직접 주입한다.
+  네 군데다. 지금 다 고치면 이 기능과 무관한 변경이 섞인다. 그 파일들을 손댈 일이 생기면 그때
+  같은 방식으로 옮긴다. 그때까지 레포에 두 방식이 공존한다 — **알고 남기는 빚이다.**
 - Reader 에 메서드를 추가할 때는 좁게 만든다. "그 도메인의 모든 것"을 여는 창구가 되면
   Repository 를 직접 쓰는 것과 같아져 이 결정이 무의미해진다.
 - 조립에 필요한 재료가 늘 때마다 남의 도메인에 파일을 건드려야 한다. Repository 를 직접 쓰는
