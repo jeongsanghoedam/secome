@@ -9,16 +9,29 @@ import ForceGraph3D, {
 } from 'react-force-graph-3d';
 import * as THREE from 'three';
 
+import { DOCUMENT_CATEGORY_LABELS, type DocumentCategory } from '@/hooks/useDocuments';
 import {
   useProjectGraph,
   type GraphEdgeType,
   type GraphLink,
   type GraphNode,
+  type GraphNodeType,
 } from '@/hooks/useProjectGraph';
 
 /** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
 type SimNode = NodeObject & GraphNode;
-type SimLink = LinkObject & GraphLink;
+/**
+ * 시뮬레이션이 link.source/target 을 문자열에서 노드 객체로 바꿔치기한다. GraphLink 의
+ * source/target(string)을 그대로 섞으면 교차 타입이 string 으로 좁혀져 이 사실이 사라지므로,
+ * 그 두 필드는 빼고 라이브러리의 LinkObject 쪽 정의(NodeObject 까지 포괄)를 따른다.
+ */
+type SimLink = Omit<GraphLink, 'source' | 'target'> & LinkObject<GraphNode>;
+
+const NODE_TYPE_LABELS: Record<GraphNodeType, string> = {
+  FOLDER: '폴더',
+  DOCUMENT: '문서',
+  MINUTES: '회의록',
+};
 
 // HIERARCHY 를 짧고 강하게 → 같은 폴더 문서가 폴더 노드(허브) 주위로 자석처럼 뭉친다
 // (3D 공간 스케일이 2D와 달라 값 재조정이 필요할 수 있다 — 우선 2D와 동일하게 시작)
@@ -44,7 +57,7 @@ const LINK_COLORS: Record<GraphEdgeType, string> = {
 const LINK_COLOR_DIMMED = 'rgba(100, 116, 139, 0.06)';
 
 // 문서는 카테고리별, 폴더·회의록은 타입 고정색
-const NODE_COLORS: Record<string, string> = {
+const NODE_COLORS: Record<Exclude<GraphNodeType, 'DOCUMENT'> | DocumentCategory, string> = {
   FOLDER: '#eab308',
   MINUTES: '#a78bfa',
   PLANNING: '#f59e0b',
@@ -61,7 +74,7 @@ const nodeRadius = (node: GraphNode) => 3 + Math.sqrt(node.degree) * 1.3;
 
 /** 시뮬레이션이 link.source 를 문자열에서 노드 객체로 바꿔치기하므로 양쪽 다 받는다 */
 const endpointId = (end: string | number | SimNode): string =>
-  typeof end === 'object' ? String(end.id) : String(end);
+  typeof end === 'object' && end !== null ? String(end.id) : String(end);
 
 export default function GraphView({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -154,12 +167,23 @@ export default function GraphView({ projectId }: { projectId: string }) {
       sizeAttenuation: true,
     });
     fg.scene().add(new THREE.Points(geometry, material));
+  }, [data]);
+
+  // 탭이 안 보이는 동안은 시뮬레이션을 멈춘다
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) fgRef.current?.pauseAnimation();
+      else fgRef.current?.resumeAnimation();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
   // react-force-graph-3d(react-kapsule)는 각 accessor prop 을 참조 동일성으로 diff 한다 —
   // 매 렌더마다 새 함수 리터럴을 넘기면 nodeThreeObject/link* 가 "바뀐 것"으로 잡혀 노드·링크
   // 메시가 통째로 재생성되고, materialsRef 에 새 머티리얼이 들어와 호버 opacity 가 리셋된다.
-  // 그래서 여기 쓰는 accessor 들은 전부 useCallback 으로 참조를 고정한다.
+  // 그래서 아래 렌더링 accessor prop 들(nodeLabel/nodeThreeObject/link*)은 useCallback 으로
+  // 참조를 고정한다 — onEngineStop 같은 이벤트 콜백까지 전부 그렇다는 뜻은 아니다.
   const handleNodeClick = useCallback(
     (node: NodeObject) => {
       const simNode = node as SimNode;
@@ -191,7 +215,12 @@ export default function GraphView({ projectId }: { projectId: string }) {
     setHoverNode((node as SimNode) ?? null);
   }, []);
 
-  const getNodeLabel = useCallback((node: NodeObject) => (node as SimNode).label, []);
+  const getNodeLabel = useCallback((node: NodeObject) => {
+    const simNode = node as SimNode;
+    return simNode.type === 'DOCUMENT' && simNode.category
+      ? `${simNode.label} · ${DOCUMENT_CATEGORY_LABELS[simNode.category]}`
+      : `${simNode.label} · ${NODE_TYPE_LABELS[simNode.type]}`;
+  }, []);
 
   const getNodeThreeObject = useCallback((node: NodeObject) => {
     const simNode = node as SimNode;
@@ -246,8 +275,16 @@ export default function GraphView({ projectId }: { projectId: string }) {
     );
   }
 
+  if (graphData.nodes.length === 0) {
+    return (
+      <div className="text-text-muted flex h-full items-center justify-center text-sm">
+        아직 이을 문서가 없습니다. 문서를 만들면 여기에 나타납니다.
+      </div>
+    );
+  }
+
   return (
-    <div ref={containerRef} className="h-full w-full">
+    <div ref={containerRef} className="h-full w-full overflow-hidden">
       <ForceGraph3D
         ref={fgRef}
         width={size.width}
