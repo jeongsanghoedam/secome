@@ -169,6 +169,7 @@ export default function MeetingRoomPage() {
       <ChatPanel
         isOpen={isChatOpen}
         projectId={projectId}
+        meetingId={meetingId}
         localIdentity={room?.localParticipant.identity ?? null}
         canChat={canChat}
         isSyncing={isSyncing}
