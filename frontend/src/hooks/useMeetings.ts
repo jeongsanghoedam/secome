@@ -28,10 +28,19 @@ export interface Meeting {
 
 export const MEETINGS_QUERY_KEY = (projectId: string | number) => ['meetings', String(projectId)];
 
+/**
+ * 프로젝트의 예정·진행 중 회의.
+ *
+ * **먼저 시작하는 회의가 앞에 온다** — 목록의 뜻이 "다음에 할 일"이라 화면마다 다시 정렬할
+ * 이유가 없다. 여기서 한 번 맞춰 두면 사이드바·대시보드가 같은 순서를 본다.
+ */
 export const useMeetings = (projectId: string | undefined) => {
   return useQuery({
     queryKey: MEETINGS_QUERY_KEY(projectId ?? ''),
-    queryFn: () => api.get<Meeting[]>(`/api/projects/${projectId}/meetings`),
+    queryFn: async () => {
+      const meetings = await api.get<Meeting[]>(`/api/projects/${projectId}/meetings`);
+      return [...meetings].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+    },
     enabled: !!projectId,
     refetchInterval: MEETING_POLL_MS,
   });

@@ -98,17 +98,18 @@ function DashboardContent() {
     });
   }, [showSetup, projectId, router, pathname]);
 
-  // 목록 API 는 종료·취소된 회의를 이미 걸러 준다. 정렬은 서버가 하지 않는다 — 시간순으로 세운다.
+  // 목록 API 는 종료·취소된 회의를 이미 걸러 주고, 시간순 정렬은 useMeetings 가 맡는다 —
+  // 여기서는 오늘/그 이후로만 나눈다.
   const { data: meetings = [], isLoading: meetingsLoading } = useMeetings(projectId);
-  const { todayMeetings, upcomingMeetings } = useMemo(() => {
-    const sorted = [...meetings].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
-    return {
-      todayMeetings: sorted.filter((meeting) => isToday(meeting.startAt)),
-      upcomingMeetings: sorted.filter(
+  const { todayMeetings, upcomingMeetings } = useMemo(
+    () => ({
+      todayMeetings: meetings.filter((meeting) => isToday(meeting.startAt)),
+      upcomingMeetings: meetings.filter(
         (meeting) => !isToday(meeting.startAt) && Date.parse(meeting.startAt) > Date.now(),
       ),
-    };
-  }, [meetings]);
+    }),
+    [meetings],
+  );
 
   const { data: latestMinutes, isLoading: minutesLoading } = useLatestMinutes(projectId);
 
