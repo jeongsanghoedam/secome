@@ -1,6 +1,6 @@
 'use client';
 
-import { ChartPie, FileText, Folder, MessageCircle, Plus, Video } from 'lucide-react';
+import { ChartPie, FileText, Folder, History, MessageCircle, Plus, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 import { Badge, dialog } from '@/components/common';
@@ -78,6 +78,14 @@ export default function SidebarBody() {
           iconColor="text-warning"
           href={projectId ? `/projects/${projectId}/minutes` : undefined}
           isActive={isActive(projectId ? `/projects/${projectId}/minutes` : undefined)}
+        />
+        {/* 연혁은 대시보드와 같은 프로젝트 전체 뷰라 이 그룹에 둔다 */}
+        <SidebarItem
+          icon={History}
+          label="연혁"
+          iconColor="text-tag-purple"
+          href={projectId ? `/projects/${projectId}/timeline` : undefined}
+          isActive={isActive(projectId ? `/projects/${projectId}/timeline` : undefined)}
         />
       </div>
 

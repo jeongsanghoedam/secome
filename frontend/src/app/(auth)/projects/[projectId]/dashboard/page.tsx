@@ -34,6 +34,7 @@ import { CategoryChart, CATEGORY_COLORS } from './components/CategoryChart';
 import { DashboardRow, DashboardSection } from './components/DashboardSection';
 import { InviteCodeDialog } from './components/InviteCodeDialog';
 import { StatTiles } from './components/StatTiles';
+import { TimelineWidget } from './components/TimelineWidget';
 import { WeeklyActivityChart } from './components/WeeklyActivityChart';
 
 /** 섹션마다 보여줄 최대 행 수. 넘는 것은 '전체 보기'로 넘긴다. */
@@ -178,6 +179,10 @@ function DashboardContent() {
             meetingsLoading={meetingsLoading}
             documentsLoading={documentsLoading}
           />
+
+          {/* 숫자 타일(지금) 바로 아래 — 시간 축을 한 줄로 놓아 '지난주 → 이번 주 → 다음 주'가
+              가로로 읽히게 한다. 아래 2열 그리드에 넣으면 세 칸이 반 폭으로 눌린다. */}
+          <TimelineWidget projectId={projectId} />
 
           {/* 카드가 경계를 만들므로 간격은 한 단 좁힌다 */}
           <div className="grid gap-6 lg:grid-cols-2">

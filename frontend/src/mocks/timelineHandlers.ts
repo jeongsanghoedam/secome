@@ -1,0 +1,300 @@
+import { http, HttpResponse } from 'msw';
+
+import { kstWeekStart } from '@/lib/timeline';
+
+/**
+ * 프로젝트 연혁 Mock API. 백엔드가 아직 안 붙은 동안에도 화면을 볼 수 있어야 한다 —
+ * 과거 3주(ACTUAL) + 미래 2주(FORECAST)를 **오늘 기준으로** 만들어, 언제 열어도
+ * 가운데가 이번 주가 되게 한다.
+ *
+ * 화면이 다뤄야 하는 까다로운 경우를 일부러 심어 뒀다:
+ * - 결정 12건인 주 → '외 N건' 접기
+ * - verdict 세 값이 모두 있는 채점 목록 → NOT_MENTIONED 가 실패로 보이지 않는지
+ * - 이번 주에 남아 있는 지난주의 FORECAST → ACTUAL 이 이기는지(중복 제거)
+ */
+const week = (offset: number) => kstWeekStart(Date.now(), offset);
+
+/** 그 구간이 끝난 다음 월요일 새벽에 배치가 돈다는 가정 */
+const generatedAfter = (periodStart: string) =>
+  new Date(Date.parse(`${periodStart}T00:00:00Z`) + 7 * 86_400_000).toISOString();
+
+const CURRENT = {
+  periodStart: week(0),
+  kind: 'ACTUAL',
+  headline: '반품 30일·검수 후 환불 확정',
+  meetingCount: 1,
+  decisionCount: 8,
+  appliedRevisionCount: 4,
+  openIssueCount: 4,
+  resolvedCount: 0,
+  generatedAt: generatedAfter(week(0)),
+  body: {
+    headline: '반품 30일·검수 후 환불 확정',
+    decisions: [
+      { statement: '반품 기한 30일로 확대', rationale: '브랜드 요구·설문 결과' },
+      { statement: '환불은 검수 완료 후 집행', rationale: '허위 반품 손실 방지' },
+      { statement: '왕복 배송비는 귀책 사유로 나눈다', rationale: '고객센터 분쟁 사례' },
+      { statement: '단순 변심 반품은 포인트 환급 선택 가능', rationale: '재구매 유도' },
+      { statement: '검수 기준표를 상품군별로 만든다', rationale: '상담사 판단 편차' },
+      { statement: '반품 접수는 앱에서만 받는다', rationale: '전화 접수 이력 누락' },
+      { statement: '브랜드별 예외 조항은 두지 않는다', rationale: '정책 일관성' },
+      { statement: '정책 시행일은 다음 달 1일', rationale: '공지 유예 2주 확보' },
+    ],
+    changedDocs: [
+      { title: '쇼핑몰 요구사항 명세서', summary: 'R2Q3 30일로 수정' },
+      { title: '반품·환불 정책', summary: '검수 절차와 귀책 판정 기준 추가' },
+      { title: '고객센터 응대 스크립트', summary: '변심 반품 안내 문구 교체' },
+      { title: 'API 명세 - 주문', summary: '반품 상태값 INSPECTING 추가' },
+    ],
+    openIssues: [
+      { statement: '브랜드 3곳 재공지 담당 지정', reason: '담당 미정' },
+      { statement: '검수 기준표 작성 일정', reason: '상품팀 리소스 확인 중' },
+      { statement: '포인트 환급 회계 처리 방식', reason: '재무 검토 대기' },
+      { statement: '기존 주문 소급 적용 여부', reason: '법무 자문 회신 전' },
+    ],
+    resolved: [],
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '브랜드 재공지 담당을 정한다',
+        reason: '보류 안건',
+        confidence: 'HIGH',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '검수 기준표 초안을 공유한다',
+        reason: '정책 시행일 역산',
+        confidence: 'LOW',
+      },
+    ],
+    forecastReview: [
+      {
+        statement: '반품 기한을 확정한다',
+        verdict: 'DONE',
+        evidence: '요구사항 명세서 R2Q3 반영',
+      },
+      {
+        statement: '배송비 부담 주체를 정리한다',
+        verdict: 'NOT_DONE',
+        evidence: '시간 부족으로 다음 회의로 넘김',
+      },
+      {
+        statement: '반품 통계 대시보드를 검토한다',
+        verdict: 'NOT_MENTIONED',
+        evidence: '회의록에 관련 언급이 없다',
+      },
+    ],
+  },
+};
+
+/**
+ * 지난주에 "이번 주"를 예측해 둔 것이 그대로 남아 있는 경우.
+ * 같은 periodStart 에 ACTUAL 이 있으므로 화면에는 나오면 안 된다.
+ */
+const CURRENT_STALE_FORECAST = {
+  periodStart: week(0),
+  kind: 'FORECAST',
+  headline: '반품 정책 마무리 예상',
+  meetingCount: 0,
+  decisionCount: 0,
+  appliedRevisionCount: 0,
+  openIssueCount: 0,
+  resolvedCount: 0,
+  generatedAt: generatedAfter(week(-1)),
+  body: {
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '반품 기한을 확정한다',
+        reason: '지난주 보류 안건',
+        confidence: 'HIGH',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '배송비 부담 주체를 정리한다',
+        reason: '정책 문서 공백',
+        confidence: 'LOW',
+      },
+    ],
+  },
+};
+
+const LAST_WEEK = {
+  periodStart: week(-1),
+  kind: 'ACTUAL',
+  headline: 'MVP 스코프·R&R·마일스톤 확정',
+  meetingCount: 2,
+  decisionCount: 12,
+  appliedRevisionCount: 3,
+  openIssueCount: 2,
+  resolvedCount: 2,
+  generatedAt: generatedAfter(week(-1)),
+  body: {
+    headline: 'MVP 스코프·R&R·마일스톤 확정',
+    // 12건 — 중요한 순서로 온다. 화면은 앞 3건만 펼치고 나머지는 '외 9건' 으로 접는다.
+    decisions: [
+      { statement: 'MVP 범위는 주문·결제·반품 셋으로 자른다', rationale: '8주 일정' },
+      { statement: '결제는 PG 한 곳만 붙인다', rationale: '검수 기간 단축' },
+      { statement: '추천 기능은 MVP 이후로 미룬다', rationale: '데이터 부족' },
+      { statement: '프론트는 Next.js, 백엔드는 Spring Boot', rationale: '팀 숙련도' },
+      { statement: '배포는 주 1회 목요일', rationale: '주말 장애 대응 회피' },
+      { statement: '디자인 시스템은 기존 토큰을 재사용한다', rationale: '리소스 절감' },
+      { statement: '테스트는 결제 경로만 E2E 로 덮는다', rationale: '위험 기반 우선순위' },
+      { statement: '로그는 30일 보관', rationale: '비용·감사 요건 절충' },
+      { statement: '관리자 화면은 최소 기능만', rationale: '내부 사용자 3명' },
+      { statement: '모바일 웹 우선, 앱은 보류', rationale: '트래픽 비중 78%' },
+      { statement: '알림은 이메일만 지원', rationale: '문자 비용' },
+      { statement: '마일스톤 3개(스펙·구현·안정화)로 나눈다', rationale: '중간 점검 지점 확보' },
+    ],
+    changedDocs: [
+      { title: 'MVP 스코프 문서', summary: '기능 목록과 제외 항목 확정' },
+      { title: '팀 R&R', summary: '영역별 담당자 지정' },
+      { title: '마일스톤 계획', summary: '3개 구간과 종료 조건 기술' },
+    ],
+    openIssues: [
+      { statement: 'PG 계약 일정', reason: '견적 회신 대기' },
+      { statement: '스테이징 서버 예산', reason: '승인 절차 진행 중' },
+    ],
+    resolved: [
+      { statement: 'PRD 작성', evidence: '요구사항 명세서 반영' },
+      { statement: '기술 스택 선정', evidence: '아키텍처 문서 1장 갱신' },
+    ],
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '반품 정책 세부 조항을 정한다',
+        reason: '스코프에 포함된 미정 영역',
+        confidence: 'HIGH',
+      },
+    ],
+    forecastReview: [
+      {
+        statement: '킥오프 액션 아이템을 문서로 옮긴다',
+        verdict: 'DONE',
+        evidence: 'R&R 문서 생성',
+      },
+      {
+        statement: '경쟁사 조사를 공유한다',
+        verdict: 'NOT_MENTIONED',
+        evidence: '회의록에 관련 언급이 없다',
+      },
+    ],
+  },
+};
+
+const TWO_WEEKS_AGO = {
+  periodStart: week(-2),
+  kind: 'ACTUAL',
+  headline: '킥오프 · 팀 규칙과 협업 도구 정리',
+  meetingCount: 1,
+  decisionCount: 5,
+  appliedRevisionCount: 2,
+  openIssueCount: 3,
+  resolvedCount: 1,
+  generatedAt: generatedAfter(week(-2)),
+  body: {
+    headline: '킥오프 · 팀 규칙과 협업 도구 정리',
+    decisions: [
+      { statement: '데일리 스크럼은 10시 15분', rationale: '전원 가능 시간대' },
+      { statement: '회의는 30분을 기본으로 한다', rationale: '집중도' },
+      { statement: '문서는 이 서비스 안에서만 관리한다', rationale: '흩어짐 방지' },
+      { statement: '결정은 회의록에 한 줄로 남긴다', rationale: '나중에 근거를 찾기 위해' },
+      { statement: '스프린트는 1주 단위', rationale: '짧은 피드백 주기' },
+    ],
+    changedDocs: [
+      { title: '팀 그라운드 룰', summary: '회의·문서 규칙 신규 작성' },
+      { title: '프로젝트 개요', summary: '목표와 성공 기준 추가' },
+    ],
+    openIssues: [
+      { statement: '휴가 일정 공유 방법', reason: '도구 미정' },
+      { statement: '코드 리뷰 SLA', reason: '합의 전' },
+      { statement: '외부 디자이너 합류 시점', reason: '계약 검토 중' },
+    ],
+    resolved: [{ statement: '프로젝트 채널 개설', evidence: '전체 채팅방 생성' }],
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '킥오프 액션 아이템을 문서로 옮긴다',
+        reason: '구두 합의만 있다',
+        confidence: 'HIGH',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '경쟁사 조사를 공유한다',
+        reason: '스코프 판단에 필요',
+        confidence: 'LOW',
+      },
+    ],
+  },
+};
+
+const NEXT_WEEK = {
+  periodStart: week(1),
+  kind: 'FORECAST',
+  headline: '',
+  meetingCount: 0,
+  decisionCount: 0,
+  appliedRevisionCount: 0,
+  openIssueCount: 0,
+  resolvedCount: 0,
+  generatedAt: generatedAfter(week(0)),
+  body: {
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '브랜드 3곳 재공지 담당을 지정한다',
+        reason: '이번 주 보류 안건',
+        confidence: 'HIGH',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '검수 기준표 초안을 공유한다',
+        reason: '정책 시행일에서 역산한 일정',
+        confidence: 'HIGH',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '포인트 환급 회계 처리를 확정한다',
+        reason: '재무 검토가 끝나야 한다',
+        confidence: 'LOW',
+      },
+    ],
+  },
+};
+
+const IN_TWO_WEEKS = {
+  periodStart: week(2),
+  kind: 'FORECAST',
+  headline: '',
+  meetingCount: 0,
+  decisionCount: 0,
+  appliedRevisionCount: 0,
+  openIssueCount: 0,
+  resolvedCount: 0,
+  generatedAt: generatedAfter(week(0)),
+  body: {
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '기존 주문 소급 적용 여부를 결론 낸다',
+        reason: '법무 자문 회신 예정',
+        confidence: 'LOW',
+      },
+      {
+        horizon: 'NEXT',
+        statement: '반품 정책 공지문을 배포한다',
+        reason: '시행일 2주 전 공지 규칙',
+        confidence: 'LOW',
+      },
+    ],
+  },
+};
+
+export const timelineHandlers = [
+  http.get('/api/projects/:projectId/timeline', () => {
+    // periodStart 내림차순 — 최신(미래)이 앞이다
+    return HttpResponse.json({
+      entries: [IN_TWO_WEEKS, NEXT_WEEK, CURRENT, CURRENT_STALE_FORECAST, LAST_WEEK, TWO_WEEKS_AGO],
+    });
+  }),
+];
