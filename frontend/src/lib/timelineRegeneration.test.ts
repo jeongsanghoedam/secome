@@ -15,15 +15,23 @@ describe('isRegenerationRunning', () => {
   });
 });
 
-const idle = { requesting: false };
+const idle = { mode: 'create', requesting: false } as const;
 
 describe('regenerateButtonState', () => {
   it('아직 아무것도 안 눌렀으면 그냥 누를 수 있다', () => {
     expect(regenerateButtonState(idle)).toEqual({
-      label: '다시 요약',
+      label: '지금 만들기',
       busy: false,
       note: null,
     });
+  });
+
+  it('모드가 문구를 가른다 — 없는 것을 만드는 자리와 있는 것을 다시 만드는 자리는 다른 말을 한다', () => {
+    expect(regenerateButtonState({ ...idle, mode: 'recreate' }).label).toBe('다시 요약');
+    expect(regenerateButtonState({ ...idle, mode: 'recreate', requesting: true }).label).toBe(
+      '요약하는 중',
+    );
+    expect(regenerateButtonState({ ...idle, requesting: true }).label).toBe('만드는 중');
   });
 
   it('요청이 나간 순간부터 진행 중이다 — 첫 폴링 응답을 기다리는 틈에 두 번 눌리면 안 된다', () => {
@@ -65,7 +73,7 @@ describe('regenerateButtonState', () => {
 
   it('COMPLETED 는 처음 상태로 돌아간다 — 결과는 연혁 목록이 보여 준다', () => {
     expect(regenerateButtonState({ ...idle, status: 'COMPLETED' })).toEqual({
-      label: '다시 요약',
+      label: '지금 만들기',
       busy: false,
       note: null,
     });

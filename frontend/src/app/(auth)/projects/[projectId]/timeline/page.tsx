@@ -10,6 +10,7 @@ import { useNow } from '@/hooks/useNow';
 import { useTimeline, type TimelineEntry } from '@/hooks/useTimeline';
 
 import { TimelineDetailPanel } from './components/TimelineDetailPanel';
+import { TimelineEmptyState } from './components/TimelineEmptyState';
 import { TimelineEntryCard } from './components/TimelineEntryCard';
 
 /**
@@ -76,13 +77,7 @@ function TimelineContent() {
     return (
       <>
         {header}
-        <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-          <History size={40} className="text-text-muted" />
-          <p className="text-text-secondary max-w-sm text-sm break-keep">
-            아직 정리된 타임라인이 없습니다. 회의가 끝나고 회의록이 쌓이면 한 주씩 묶어 요약해
-            드려요.
-          </p>
-        </div>
+        <TimelineEmptyState projectId={projectId} now={now} />
       </>
     );
   }
