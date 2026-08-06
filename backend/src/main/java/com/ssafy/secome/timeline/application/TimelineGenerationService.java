@@ -60,24 +60,26 @@ public class TimelineGenerationService {
      *
      * <p>맨 위 존재 확인과 저장 사이에 AI 호출이 통째로 들어가서, 그 사이에 사람이 재생성을 눌렀으면
      * 저장이 유니크 제약에 걸린다. 그때도 <b>결과적으로 항목은 있다</b> — 배치에는 건너뛴 것과 같은
-     * 일이라 예외로 올리지 않고 false 로 돌린다.
+     * 일이라 예외로 올리지 않고 빈 값으로 돌린다.
      *
-     * @return 만들었으면 true, 건너뛰었으면 false
+     * @return 만든 요약. 건너뛰었으면 빈 값이다. 부르는 쪽이 이 값으로 알림 본문을 짓는다 —
+     *         숫자를 다시 조회하지 않게 만든 것을 그대로 돌려준다.
      */
-    public boolean generate(Long projectId, TimelinePeriod period, Instant now) {
+    public Optional<TimelineEntryResult> generate(Long projectId, TimelinePeriod period, Instant now) {
         if (findEntry(projectId, period, EntryKind.ACTUAL).isPresent()) {
-            return false;
+            return Optional.empty();
         }
         PeriodMaterials materials = collect(projectId, period).orElse(null);
         if (materials == null) {
-            return false;
+            return Optional.empty();
         }
         try {
-            save(projectId, period, timelineEntryAiService.compose(materials.input()), materials, now);
+            TimelineEntry saved =
+                    save(projectId, period, timelineEntryAiService.compose(materials.input()), materials, now);
+            return Optional.of(TimelineEntryResult.from(saved));
         } catch (TimelineEntryAlreadyExistsException e) {
-            return false;
+            return Optional.empty();
         }
-        return true;
     }
 
     /**
@@ -188,10 +190,11 @@ public class TimelineGenerationService {
      * 요청이 있으면 여기서 {@code uk_project_timeline_entry} 에 걸린다. 그대로 흘리면 500 이
      * 나가므로 의도한 예외로 바꾼다 — 무엇을 할지는 부르는 쪽이 정한다.
      */
-    private void save(Long projectId, TimelinePeriod period, GeneratedTimelineEntry generated,
+    private TimelineEntry save(Long projectId, TimelinePeriod period, GeneratedTimelineEntry generated,
             PeriodMaterials materials, Instant now) {
+        TimelineEntry actual = actualEntry(projectId, period, generated, materials, now);
         List<TimelineEntry> entries = new ArrayList<>();
-        entries.add(actualEntry(projectId, period, generated, materials, now));
+        entries.add(actual);
         forecastEntry(projectId, period.next(), generated.next(), now).ifPresent(entries::add);
         forecastEntry(projectId, period.next().next(), generated.afterNext(), now).ifPresent(entries::add);
         try {
@@ -199,6 +202,7 @@ public class TimelineGenerationService {
         } catch (DataIntegrityViolationException e) {
             throw new TimelineEntryAlreadyExistsException(projectId, period.start(), e);
         }
+        return actual;
     }
 
     private TimelineEntry actualEntry(Long projectId, TimelinePeriod period,

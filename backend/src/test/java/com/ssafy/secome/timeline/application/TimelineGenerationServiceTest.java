@@ -86,9 +86,9 @@ class TimelineGenerationServiceTest {
                 PROJECT, PERIOD.start(), EntryKind.ACTUAL))
                 .thenReturn(Optional.of(actualEntry()));
 
-        boolean generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+        var generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
 
-        assertThat(generated).isFalse();
+        assertThat(generated).isEmpty();
         verify(timelineEntryAiService, never()).compose(any());
         verify(timelineEntryRepository, never()).saveAll(any());
     }
@@ -98,9 +98,9 @@ class TimelineGenerationServiceTest {
     void 회의록이_없으면_배치는_건너뛴다() {
         givenMeetingsWithoutMinutes();
 
-        boolean generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+        var generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
 
-        assertThat(generated).isFalse();
+        assertThat(generated).isEmpty();
         verify(timelineEntryAiService, never()).compose(any());
         verify(timelineEntryRepository, never()).saveAll(any());
     }
@@ -118,9 +118,9 @@ class TimelineGenerationServiceTest {
         when(timelineEntryRepository.saveAll(any()))
                 .thenThrow(new DataIntegrityViolationException("uk_project_timeline_entry"));
 
-        boolean generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+        var generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
 
-        assertThat(generated).isFalse();
+        assertThat(generated).isEmpty();
     }
 
     @Test

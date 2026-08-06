@@ -1,8 +1,14 @@
 package com.ssafy.secome.timeline.application;
 
+import com.ssafy.secome.notification.application.SendPushCommand;
+import com.ssafy.secome.notification.application.SendPushService;
+import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.project.application.ProjectReader;
 import com.ssafy.secome.timeline.domain.TimelinePeriod;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.StringJoiner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,7 +32,9 @@ import org.springframework.stereotype.Component;
 public class TimelineGenerationScheduler {
 
     private final ProjectReader projectReader;
+    private final ProjectMembershipReader projectMembershipReader;
     private final TimelineGenerationService timelineGenerationService;
+    private final SendPushService sendPushService;
 
     /**
      * 월요일 08:00 (한국 시각). 구간이 월요일 00:00 에 갈리므로, 그 뒤여야 직전 구간이 닫혀 있다.
@@ -46,8 +54,11 @@ public class TimelineGenerationScheduler {
             // 프로젝트 하나의 실패가 뒤쪽 프로젝트를 끌고 가지 않게 여기서 끊는다. AI 서버 장애나
             // 깨진 회의록 하나로 그 주 배치 전체가 날아가면, 다시 도는 것은 다음 주 월요일이다.
             try {
-                if (timelineGenerationService.generate(projectId, period, now)) {
+                Optional<TimelineEntryResult> entry =
+                        timelineGenerationService.generate(projectId, period, now);
+                if (entry.isPresent()) {
                     created++;
+                    notify(projectId, entry.get());
                 } else {
                     skipped++;
                 }
@@ -59,5 +70,47 @@ public class TimelineGenerationScheduler {
 
         log.info("연혁 주간 생성 완료 — period={} 생성={} 건너뜀={} 실패={}",
                 period.start(), created, skipped, failed);
+    }
+
+    /**
+     * 만들었으면 프로젝트 멤버에게 알린다.
+     *
+     * <p><b>본문에 요약 숫자를 넣는다.</b> 연혁을 열지 않아도 지난 주가 전달되게 하는 것이 이 알림의
+     * 목적이다 — 문서는 열어야 읽히지만 알림은 열지 않아도 읽힌다.
+     *
+     * <p>발송 실패가 생성을 되돌리지 않는다. 항목은 이미 저장됐고 화면에서 볼 수 있으니, 알림이 못
+     * 간 것 때문에 그 주를 통째로 실패로 만들 이유가 없다.
+     */
+    private void notify(Long projectId, TimelineEntryResult entry) {
+        try {
+            List<Long> memberIds = projectMembershipReader.memberIds(projectId);
+            if (memberIds.isEmpty()) {
+                return;
+            }
+            sendPushService.send(new SendPushCommand(
+                    memberIds,
+                    "지난주 타임라인이 정리됐어요",
+                    body(entry),
+                    "/projects/" + projectId + "/timeline?week=" + entry.periodStart()));
+        } catch (RuntimeException e) {
+            log.warn("연혁 알림 발송 실패 — project={} period={}", projectId, entry.periodStart(), e);
+        }
+    }
+
+    /** {@code 반품 30일 확대 · 결정 8 · 문서 4 · 미결 4}. 0 인 항목은 뺀다 — 화면의 숫자 줄과 같은 규칙이다. */
+    private static String body(TimelineEntryResult entry) {
+        StringJoiner counts = new StringJoiner(" · ");
+        appendCount(counts, "결정", entry.decisionCount());
+        appendCount(counts, "문서", entry.appliedRevisionCount());
+        appendCount(counts, "미결", entry.openIssueCount());
+        appendCount(counts, "해결", entry.resolvedCount());
+        appendCount(counts, "회의", entry.meetingCount());
+        return counts.length() == 0 ? entry.headline() : entry.headline() + " · " + counts;
+    }
+
+    private static void appendCount(StringJoiner joiner, String label, int count) {
+        if (count > 0) {
+            joiner.add(label + " " + count);
+        }
     }
 }
