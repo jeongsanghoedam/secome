@@ -3,11 +3,12 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { Button, dialog, Loader, toast, Tooltip } from '@/components/common';
 import { DOCUMENT_TITLE_MAX_LENGTH, DocumentDetail, useDocument } from '@/hooks/useDocuments';
 import { markdownToEditorHtml, serializeDocumentMarkdown } from '@/lib/documentMarkdown';
+import { useDocScaleStore } from '@/store/useDocScaleStore';
 
 import { documentExtensions } from '../editorExtensions';
 
@@ -24,6 +25,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
   // 저장하지 않은 변경이 있는지. 저장이 끝나면 풀린다.
   const [dirty, setDirty] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const docScale = useDocScaleStore((state) => state.scale);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -108,9 +110,11 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
         </div>
 
         <div className="relative mt-4 flex items-start gap-6">
-          {/* 노션식 플랫 에디터 — A4 용지 대신 흰 페이지 위 고정폭 컬럼 */}
+          {/* 노션식 플랫 에디터 — A4 용지 대신 흰 페이지 위 고정폭 컬럼.
+              읽기 화면과 같은 문서 배율을 쓴다 — 다르면 저장하고 나갈 때 크기가 튄다 */}
           <div
-            className="mx-auto flex min-h-full w-full max-w-(--content-max-width) shrink-0 cursor-text flex-col px-6 py-12"
+            className="doc-surface mx-auto flex min-h-full w-full max-w-(--content-max-width) shrink-0 cursor-text flex-col px-6 py-12"
+            style={{ '--doc-scale': docScale } as CSSProperties}
             onClick={() => {
               if (editor && !editor.isFocused) {
                 editor.commands.focus('end');
@@ -126,7 +130,7 @@ function WriteEditor({ initial }: { initial?: DocumentDetail }) {
                 setTitle(e.target.value);
                 setDirty(true);
               }}
-              className="text-text-primary placeholder:text-text-muted mb-8 w-full cursor-text bg-transparent text-[40px] leading-tight font-bold outline-none"
+              className="text-text-primary placeholder:text-text-muted text-doc-title mb-8 w-full cursor-text bg-transparent font-bold outline-none"
               onClick={(e) => e.stopPropagation()}
             />
             <EditorContent editor={editor} className="flex-1" />
