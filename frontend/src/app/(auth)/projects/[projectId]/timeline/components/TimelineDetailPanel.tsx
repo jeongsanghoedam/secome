@@ -9,16 +9,18 @@ import {
   Folder,
   Gavel,
   ListChecks,
+  RefreshCw,
   Sparkles,
   X,
 } from 'lucide-react';
 
-import { Badge } from '@/components/common';
+import { Badge, Button } from '@/components/common';
 import {
   type ForecastVerdict,
   type TimelineEntry,
   type TimelineMeetingLink,
 } from '@/hooks/useTimeline';
+import { useTimelineRegeneration } from '@/hooks/useTimelineRegeneration';
 import {
   documentIdsByTitle,
   weekOffsetFrom,
@@ -110,6 +112,7 @@ export function TimelineDetailPanel({
   const isForecast = entry.kind === 'FORECAST';
   const isCurrentWeek = weekOffsetFrom(entry.periodStart, now) === 0;
   const relative = weekRelativeLabel(entry.periodStart, now);
+  const regeneration = useTimelineRegeneration(projectId, entry.periodStart, 'recreate');
 
   const body = entry.body;
   const decisions: TimelineFact[] = (body.decisions ?? []).map((item) => ({
@@ -161,42 +164,77 @@ export function TimelineDetailPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 헤더는 스크롤과 함께 흘러가지 않는다 — 무엇을 읽고 있는지, 닫는 버튼이 어디인지 고정 */}
-      <header className="border-border flex shrink-0 items-start justify-between gap-3 border-b px-5 py-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {/* 언제인지가 먼저다. 상대 라벨을 본문색·굵게 세우고 날짜 범위는 뒤로 눕힌다 —
-                예전에는 셋이 모두 같은 xs·보조색이라 무엇부터 읽을지가 없었다 */}
-            {relative && (
-              <span className="text-text-primary text-xs font-semibold">{relative}</span>
-            )}
-            <span className="text-text-secondary text-xs tabular-nums">
-              {weekRangeLabel(entry.periodStart)}
-            </span>
-            {isForecast && (
-              <Badge variant="outline" className="border-dashed">
-                추정
-              </Badge>
-            )}
+      {/* 헤더는 스크롤과 함께 흘러가지 않는다 — 무엇을 읽고 있는지, 닫는 버튼이 어디인지 고정.
+          재생성 안내 줄도 여기 있어야 한다: 70초 동안 본문을 훑어 내려도 진행 중인 게 보인다 */}
+      <header className="border-border flex shrink-0 flex-col gap-2 border-b px-5 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {/* 언제인지가 먼저다. 상대 라벨을 본문색·굵게 세우고 날짜 범위는 뒤로 눕힌다 —
+                  예전에는 셋이 모두 같은 xs·보조색이라 무엇부터 읽을지가 없었다 */}
+              {relative && (
+                <span className="text-text-primary text-xs font-semibold">{relative}</span>
+              )}
+              <span className="text-text-secondary text-xs tabular-nums">
+                {weekRangeLabel(entry.periodStart)}
+              </span>
+              {isForecast && (
+                <Badge variant="outline" className="border-dashed">
+                  추정
+                </Badge>
+              )}
+            </div>
+            {/* 상세에서는 머리말을 자르지 않는다 — 목록에서 두 줄로 잘린 제목의 전문을 보는 곳이다 */}
+            <h2
+              className={`text-h3 mt-2 break-keep ${
+                isForecast ? 'text-text-secondary' : 'text-text-primary'
+              } ${isCurrentWeek ? 'font-semibold' : 'font-medium'}`}
+            >
+              {entry.headline || (isForecast ? '다음 구간 제안' : '요약 없음')}
+            </h2>
           </div>
-          {/* 상세에서는 머리말을 자르지 않는다 — 목록에서 두 줄로 잘린 제목의 전문을 보는 곳이다 */}
-          <h2
-            className={`text-h3 mt-2 break-keep ${
-              isForecast ? 'text-text-secondary' : 'text-text-primary'
-            } ${isCurrentWeek ? 'font-semibold' : 'font-medium'}`}
-          >
-            {entry.headline || (isForecast ? '다음 구간 제안' : '요약 없음')}
-          </h2>
+          <div className="flex shrink-0 items-center gap-1">
+            {/* 다시 요약할 수 있는 건 **이번 주**뿐이다.
+                FORECAST 는 아직 일어나지 않은 일이라 다시 읽을 회의록이 없고, 지나간 주는
+                회의록이 더 늘지 않아 다시 불러 봐야 같은 재료로 같은 요약이 나온다 —
+                gpt-5 호출만 나가고 화면은 그대로다. 이번 주는 회의가 계속 붙는 구간이라
+                다시 부를 이유가 매번 다르다. */}
+            {!isForecast && isCurrentWeek && (
+              <Button
+                variant="ghost"
+                size="sm"
+                isLoading={regeneration.button.busy}
+                onClick={regeneration.regenerate}
+                title="이번 주를 회의록부터 다시 요약합니다"
+              >
+                {/* 진행 중에는 Button 이 스피너를 대신 그린다 — 아이콘 둘이 겹치지 않게 비운다 */}
+                {!regeneration.button.busy && <RefreshCw size={14} className="mr-1.5" />}
+                {regeneration.button.label}
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              title="상세 닫기 (Esc)"
+              aria-label="상세 닫기"
+              className="text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          title="상세 닫기 (Esc)"
-          aria-label="상세 닫기"
-          className="text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors"
-        >
-          <X size={16} />
-        </button>
+        {/* 실패 이유는 서버 문장을 그대로 옮긴다 — 요약하다 무엇이 걸렸는지는 우리가 고쳐 쓸 수 없다.
+            지나간 주를 보고 있으면 버튼이 없어 이 줄도 뜰 일이 없다 */}
+        {!isForecast && isCurrentWeek && regeneration.button.note && (
+          <p
+            role="status"
+            className={`text-xs break-keep ${
+              regeneration.button.note.tone === 'error' ? 'text-error' : 'text-text-secondary'
+            }`}
+          >
+            {regeneration.button.note.text}
+          </p>
+        )}
       </header>
 
       {/* 목록과 얽히지 않는 자기 스크롤 */}

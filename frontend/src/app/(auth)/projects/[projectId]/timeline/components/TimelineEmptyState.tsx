@@ -19,7 +19,7 @@ import { kstWeekStart } from '@/lib/timeline';
 export function TimelineEmptyState({ projectId, now }: { projectId: string; now: number }) {
   // 서버가 구간을 KST 로 가르므로 '이번 주' 도 KST 로 구한다 — 브라우저 로컬 요일로 구하면
   // 일요일 밤에 서버가 400 으로 돌려보내는 다음 주 월요일을 보내게 된다
-  const generation = useTimelineRegeneration(projectId, kstWeekStart(now));
+  const generation = useTimelineRegeneration(projectId, kstWeekStart(now), 'create');
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
