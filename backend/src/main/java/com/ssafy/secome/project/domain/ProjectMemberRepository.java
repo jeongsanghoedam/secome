@@ -3,6 +3,8 @@ package com.ssafy.secome.project.domain;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Long> {
 
@@ -25,4 +27,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
 
     // 프로젝트 삭제 시 멤버십을 함께 정리하기 위함
     void deleteAllByProjectId(Long projectId);
+
+    // 알림 발송 대상. memberId 만 읽어 ProjectMember 행 전체를 끌어오지 않는다.
+    @Query("SELECT pm.memberId FROM ProjectMember pm WHERE pm.projectId = :projectId")
+    List<Long> findMemberIdsByProjectId(@Param("projectId") Long projectId);
 }
