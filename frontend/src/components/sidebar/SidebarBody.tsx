@@ -1,6 +1,6 @@
 'use client';
 
-import { ChartPie, FileText, Folder, MessageCircle, Plus, Video } from 'lucide-react';
+import { ChartPie, FileText, Folder, History, MessageCircle, Plus, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
 import { Badge, dialog } from '@/components/common';
@@ -78,6 +78,15 @@ export default function SidebarBody() {
           iconColor="text-warning"
           href={projectId ? `/projects/${projectId}/minutes` : undefined}
           isActive={isActive(projectId ? `/projects/${projectId}/minutes` : undefined)}
+        />
+        {/* 타임라인은 대시보드와 같은 프로젝트 전체 뷰라 이 그룹에 둔다.
+            아이콘 색을 지정하지 않는다(기본값 text-secondary) — 태그 팔레트는 사용자 콘텐츠
+            라벨 전용이라 크롬 아이콘에 쓸 수 없고, 무채색 크롬 위에서 색은 곧 신호다 */}
+        <SidebarItem
+          icon={History}
+          label="타임라인"
+          href={projectId ? `/projects/${projectId}/timeline` : undefined}
+          isActive={isActive(projectId ? `/projects/${projectId}/timeline` : undefined)}
         />
       </div>
 
