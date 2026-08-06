@@ -9,7 +9,7 @@ import ForceGraph3D, {
 } from 'react-force-graph-3d';
 import * as THREE from 'three';
 
-import { DOCUMENT_CATEGORY_LABELS, type DocumentCategory } from '@/hooks/useDocuments';
+import { DOCUMENT_CATEGORY_LABELS } from '@/hooks/useDocuments';
 import {
   useProjectGraph,
   type GraphEdgeType,
@@ -48,29 +48,29 @@ const LINK_STRENGTH: Record<GraphEdgeType, number> = {
   KEYWORD: 0.08,
 };
 
+// 선은 색으로 종류를 나누지 않는다 — 굵기(weight)와 파티클이 그 일을 한다.
+// 검은 배경에서 확실히 보이도록 흰색 계열로 통일하고 알파로만 강약을 준다.
 const LINK_COLORS: Record<GraphEdgeType, string> = {
-  HIERARCHY: 'rgba(148, 163, 184, 0.35)',
-  REFERENCE: 'rgba(56, 189, 248, 0.5)',
-  MEETING_REF: 'rgba(167, 139, 250, 0.5)',
-  KEYWORD: 'rgba(148, 163, 184, 0.15)',
+  HIERARCHY: 'rgba(255, 255, 255, 0.55)',
+  REFERENCE: 'rgba(255, 255, 255, 0.75)',
+  MEETING_REF: 'rgba(255, 255, 255, 0.75)',
+  KEYWORD: 'rgba(255, 255, 255, 0.2)',
 };
-const LINK_COLOR_DIMMED = 'rgba(100, 116, 139, 0.06)';
+const LINK_COLOR_DIMMED = 'rgba(255, 255, 255, 0.05)';
 
-// 문서는 카테고리별, 폴더·회의록은 타입 고정색
-const NODE_COLORS: Record<Exclude<GraphNodeType, 'DOCUMENT'> | DocumentCategory, string> = {
+// 색은 계층만 지시한다. 문서 카테고리는 호버 툴팁이 담당한다 —
+// 7색은 3D 공간을 돌리는 동안 기억하고 대조할 수 없어서 지시력을 잃는다.
+const NODE_COLORS: Record<GraphNodeType, string> = {
   FOLDER: '#eab308',
+  DOCUMENT: '#38bdf8',
   MINUTES: '#a78bfa',
-  PLANNING: '#f59e0b',
-  MEETING_NOTE: '#38bdf8',
-  SPECIFICATION: '#34d399',
-  RETROSPECTIVE: '#f472b6',
-  OTHER: '#94a3b8',
 };
 
-const nodeColor = (node: GraphNode) =>
-  node.type === 'DOCUMENT' ? NODE_COLORS[node.category ?? 'OTHER'] : NODE_COLORS[node.type];
+const nodeColor = (node: GraphNode) => NODE_COLORS[node.type];
 
-const nodeRadius = (node: GraphNode) => 3 + Math.sqrt(node.degree) * 1.3;
+// 폴더는 허브이므로 색뿐 아니라 크기로도 구분되게 한다 (색약 사용자 배려도 겸한다)
+const nodeRadius = (node: GraphNode) =>
+  node.type === 'FOLDER' ? 5 + Math.sqrt(node.degree) * 1.6 : 3 + Math.sqrt(node.degree) * 1.3;
 
 /** 시뮬레이션이 link.source 를 문자열에서 노드 객체로 바꿔치기하므로 양쪽 다 받는다 */
 const endpointId = (end: string | number | SimNode): string =>
