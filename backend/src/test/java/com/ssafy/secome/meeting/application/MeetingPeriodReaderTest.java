@@ -63,6 +63,18 @@ class MeetingPeriodReaderTest {
         assertThat(meetingPeriodReader.startedIn(PROJECT, FROM, TO)).isEmpty();
     }
 
+    @Test
+    @DisplayName("취소된 회의는 빠진다 — 진행 중 취소가 허용돼서 회의록이 붙은 취소 회의가 생길 수 있다")
+    void 취소된_회의는_빠진다() {
+        Instant startAt = Instant.parse("2026-08-05T01:00:00Z");
+        save("살아 있는 회의", startAt);
+        Meeting canceled = meetingRepository.saveAndFlush(meeting(PROJECT, "취소된 회의", startAt));
+        canceled.cancel(startAt.plusSeconds(600));
+        meetingRepository.saveAndFlush(canceled);
+
+        assertThat(titlesIn(PROJECT)).containsExactly("살아 있는 회의");
+    }
+
     private List<String> titlesIn(Long projectId) {
         return meetingPeriodReader.startedIn(projectId, FROM, TO).stream()
                 .map(PeriodMeeting::title)
