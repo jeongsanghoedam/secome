@@ -1,18 +1,26 @@
 'use client';
 
-import { ChevronLeft, FileText, ScrollText } from 'lucide-react';
-import { ReactNode, useMemo } from 'react';
+import { ChevronLeft, FileText, Folder, FolderUp, ScrollText } from 'lucide-react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 
+import { DocumentSearchBar } from '@/app/(auth)/projects/[projectId]/documents/components/DocumentSearchBar';
+import { Highlighted } from '@/app/(auth)/projects/[projectId]/documents/components/DocumentSearchResults';
+import { PathBreadcrumb } from '@/app/(auth)/projects/[projectId]/documents/components/PathBreadcrumb';
 import { Loader, MarkdownView } from '@/components/common';
 import {
   DOCUMENT_CATEGORY_LABELS,
+  DocumentCategory,
   DocumentSummary,
+  findFolder,
+  folderChain,
   useDocument,
   useProjectDocuments,
+  useProjectTree,
 } from '@/hooks/useDocuments';
 import { useEndedMeetings } from '@/hooks/useEndedMeetings';
 import { useMeetingDocuments } from '@/hooks/useMeetingDocuments';
 import { useMinutes } from '@/hooks/useMinutes';
+import { searchDocuments, type SearchResult } from '@/lib/documentSearch';
 import { formatRelativeTime } from '@/lib/utils';
 
 /** 리더에 열린 항목. 제목은 목록에서 알던 값 — 조회가 끝나면 응답의 제목이 우선한다 */
@@ -61,8 +69,8 @@ function ListRow({
   onClick,
 }: {
   icon: ReactNode;
-  title: string;
-  meta: string;
+  title: ReactNode;
+  meta: ReactNode;
   onClick: () => void;
 }) {
   return (
@@ -118,8 +126,56 @@ function DocumentReader({
 }
 
 /**
- * 문서 탭 — 트리 없이 평평한 목록. 회의 중에는 위치보다 빨리 찾는 것이 중요하다.
+ * 검색·필터가 걸린 동안 트리를 대신하는 결과 목록. 문서 탐색기의 DocumentSearchResults 와
+ * 같은 데이터(SearchResult)를 쓰지만, 패널은 페이지 이동이 아니라 제자리 상태 전환이라
+ * router.push 대신 콜백으로 연다.
+ */
+function PanelSearchResults({
+  result,
+  keyword,
+  onOpenFolder,
+  onOpenDocument,
+}: {
+  result: SearchResult;
+  keyword: string;
+  onOpenFolder: (folderId: string) => void;
+  onOpenDocument: (item: OpenItem) => void;
+}) {
+  const { folders, documents } = result;
+
+  if (folders.length === 0 && documents.length === 0) {
+    return <EmptyText>검색 결과가 없습니다.</EmptyText>;
+  }
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      {folders.map((folder) => (
+        <ListRow
+          key={folder.id}
+          icon={<Folder size={16} className="text-warning fill-warning/20" />}
+          title={<Highlighted text={folder.name} keyword={keyword} />}
+          meta={`${folder.path || '문서'} · 폴더`}
+          onClick={() => onOpenFolder(folder.id)}
+        />
+      ))}
+      {documents.map((document) => (
+        <ListRow
+          key={document.id}
+          icon={<FileText size={16} className="text-badge" />}
+          title={<Highlighted text={document.title} keyword={keyword} />}
+          meta={`${document.path || '문서'} · ${DOCUMENT_CATEGORY_LABELS[document.category] ?? '기타'}`}
+          onClick={() => onOpenDocument({ id: document.id, title: document.title })}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 문서 탭 — 문서 탐색기와 같은 폴더 트리 + 카테고리·키워드 검색.
  * 열린 항목은 패널이 든다 — 챗봇 답변의 문서 링크도 이 리더로 열어야 해서다.
+ * 폴더 위치·검색어는 URL 이 아니라 지역 상태다 — 패널은 페이지가 아니라 회의 화면 안의
+ * 곁다리 창이라 공유·복원할 값이 아니다.
  */
 export function DocumentsTab({
   projectId,
@@ -130,26 +186,114 @@ export function DocumentsTab({
   open: OpenItem | null;
   onOpen: (item: OpenItem | null) => void;
 }) {
-  const { data: documents = [], isLoading } = useProjectDocuments(projectId);
+  const { data: tree = [], isLoading: treeLoading } = useProjectTree(projectId);
+  const { data: documents = [], isLoading: documentsLoading } = useProjectDocuments(projectId);
+
+  const [folderId, setFolderId] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [category, setCategory] = useState<DocumentCategory | null>(null);
+  const isSearching = keyword.trim().length > 0 || category !== null;
+
+  const searchResult = useMemo(
+    () => searchDocuments({ tree, documents, keyword, category }),
+    [tree, documents, keyword, category],
+  );
+
+  const current = folderId ? findFolder(tree, folderId) : null;
+  const crumbs = folderId ? (folderChain(tree, folderId) ?? []) : [];
+  const items = current ? current.children : tree;
+
+  // 폴더를 골라 들어갈 때는 검색을 함께 접는다 — 트리 탐색과 검색 결과를 한 화면에
+  // 겹치면 지금 무엇을 보고 있는지 흐려진다(문서 탐색기와 같은 이유).
+  const openFolder = (id: string | null) => {
+    setFolderId(id);
+    setKeyword('');
+    setCategory(null);
+  };
+
+  // 보고 있던 폴더가 사라졌으면(문서가 삭제·이동됐거나) 최상위로 되돌린다.
+  useEffect(() => {
+    if (!treeLoading && folderId && !current) setFolderId(null);
+  }, [treeLoading, folderId, current]);
 
   if (open) {
     return <DocumentReader documentId={open.id} title={open.title} onBack={() => onOpen(null)} />;
   }
 
-  if (isLoading) return <PanelLoader />;
-  if (documents.length === 0) return <EmptyText>프로젝트 문서가 없습니다.</EmptyText>;
+  if (treeLoading || documentsLoading) return <PanelLoader />;
+  if (tree.length === 0) return <EmptyText>프로젝트 문서가 없습니다.</EmptyText>;
+
+  const documentMeta = (documentId: string) => {
+    const document = documents.find((d) => d.id === documentId);
+    if (!document) return '';
+    return `${DOCUMENT_CATEGORY_LABELS[document.category] ?? '기타'} · ${formatRelativeTime(document.updatedAt)}`;
+  };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto py-2">
-      {documents.map((document) => (
-        <ListRow
-          key={document.id}
-          icon={<FileText size={16} className="text-badge" />}
-          title={document.title}
-          meta={`${DOCUMENT_CATEGORY_LABELS[document.category] ?? '기타'} · ${formatRelativeTime(document.updatedAt)}`}
-          onClick={() => onOpen({ id: document.id, title: document.title })}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DocumentSearchBar
+        keyword={keyword}
+        onKeywordChange={setKeyword}
+        category={category}
+        onCategoryChange={setCategory}
+        categoryCounts={searchResult.categoryCounts}
+      />
+      {isSearching ? (
+        <PanelSearchResults
+          result={searchResult}
+          keyword={keyword}
+          onOpenFolder={openFolder}
+          onOpenDocument={onOpen}
         />
-      ))}
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto py-2">
+          {folderId && (
+            <>
+              <div className="px-4 pb-1.5">
+                <PathBreadcrumb
+                  root={{ onClick: () => openFolder(null), current: false }}
+                  items={crumbs.map((crumb, i) => ({
+                    id: crumb.id,
+                    name: crumb.name,
+                    type: 'FOLDER' as const,
+                    onClick: () => openFolder(crumb.id),
+                    current: i === crumbs.length - 1,
+                  }))}
+                />
+              </div>
+              <ListRow
+                icon={<FolderUp size={16} className="text-text-secondary" />}
+                title=".."
+                meta="상위 폴더"
+                onClick={() => openFolder(crumbs.at(-2)?.id ?? null)}
+              />
+            </>
+          )}
+          {items.length === 0 ? (
+            <EmptyText>폴더가 비어 있습니다.</EmptyText>
+          ) : (
+            items.map((node) =>
+              node.type === 'FOLDER' ? (
+                <ListRow
+                  key={node.id}
+                  icon={<Folder size={16} className="text-warning fill-warning/20" />}
+                  title={node.title}
+                  meta="폴더"
+                  onClick={() => openFolder(node.id)}
+                />
+              ) : (
+                <ListRow
+                  key={node.id}
+                  icon={<FileText size={16} className="text-badge" />}
+                  title={node.title}
+                  meta={documentMeta(node.id)}
+                  onClick={() => onOpen({ id: node.id, title: node.title })}
+                />
+              ),
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 }
