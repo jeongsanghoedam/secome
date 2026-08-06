@@ -1,4 +1,5 @@
-import { ArrowRight, FileText, MessageSquareText, Repeat, Sparkles, Timer } from 'lucide-react';
+import { ArrowRight, MessageSquareText, Repeat, Sparkles, Timer } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 
@@ -229,7 +230,13 @@ export default function Home() {
       <section className="border-border relative overflow-hidden border-t py-24">
         <div className="landing-grid pointer-events-none absolute inset-0 opacity-40" />
         <Reveal className="relative mx-auto max-w-3xl px-6 text-center">
-          <FileText size={28} className="text-badge mx-auto mb-6" />
+          <Image
+            src="/logo-wordmark.png"
+            alt="SeCoMe"
+            width={900}
+            height={301}
+            className="mx-auto mb-6 h-9 w-auto"
+          />
           <h2 className="text-text-primary text-2xl font-bold break-keep">
             프로젝트를 만들고 첫 회의를 열어 보세요
           </h2>
