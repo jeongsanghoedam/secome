@@ -44,6 +44,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class TimelineGenerationServiceTest {
@@ -102,6 +103,38 @@ class TimelineGenerationServiceTest {
         assertThat(generated).isFalse();
         verify(timelineEntryAiService, never()).compose(any());
         verify(timelineEntryRepository, never()).saveAll(any());
+    }
+
+    // --- 저장이 겹쳤을 때 -------------------------------------------------------
+    //
+    // 존재 확인과 저장 사이에 AI 호출(20초~2분)이 통째로 들어가고 그 구간은 트랜잭션 밖이다.
+    // 그 창에서 다른 요청이 같은 구간을 만들면 저장이 유니크 제약에 걸린다.
+
+    @Test
+    @DisplayName("배치는 저장이 겹쳐도 예외를 올리지 않는다 — 결과적으로 항목은 있으니 건너뛴 것과 같다")
+    void 배치는_저장_충돌을_건너뛴_것으로_본다() {
+        givenMeetingsWithMinutes();
+        when(timelineEntryAiService.compose(any())).thenReturn(generated());
+        when(timelineEntryRepository.saveAll(any()))
+                .thenThrow(new DataIntegrityViolationException("uk_project_timeline_entry"));
+
+        boolean generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+
+        assertThat(generated).isFalse();
+    }
+
+    @Test
+    @DisplayName("재생성은 저장이 겹치면 알린다 — 사람이 누른 요청이라 무엇이 일어났는지 답해야 한다")
+    void 재생성은_저장_충돌을_알린다() {
+        when(projectMembershipReader.isMember(PROJECT, MEMBER)).thenReturn(true);
+        givenMeetingsWithMinutes();
+        when(timelineEntryAiService.composeRequestedBy(any(), eq(MEMBER))).thenReturn(generated());
+        when(timelineEntryRepository.saveAll(any()))
+                .thenThrow(new DataIntegrityViolationException("uk_project_timeline_entry"));
+
+        assertThatThrownBy(() ->
+                timelineGenerationService.regenerate(PROJECT, PERIOD, MEMBER, BEFORE_NEXT_PERIOD))
+                .isInstanceOf(TimelineEntryAlreadyExistsException.class);
     }
 
     // --- 재생성 요청 -----------------------------------------------------------

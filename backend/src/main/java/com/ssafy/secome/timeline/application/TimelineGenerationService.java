@@ -28,6 +28,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -57,6 +58,10 @@ public class TimelineGenerationService {
      * <p>이미 만들어 둔 요약은 <b>다시 만들지 않는다.</b> 지난 구간을 또 요약해 봐야 결과가 거의
      * 같은데 AI 호출만 나간다. 회의록이 없는 주도 그냥 건너뛴다 — 회의 없는 주는 흔하고 오류가 아니다.
      *
+     * <p>맨 위 존재 확인과 저장 사이에 AI 호출이 통째로 들어가서, 그 사이에 사람이 재생성을 눌렀으면
+     * 저장이 유니크 제약에 걸린다. 그때도 <b>결과적으로 항목은 있다</b> — 배치에는 건너뛴 것과 같은
+     * 일이라 예외로 올리지 않고 false 로 돌린다.
+     *
      * @return 만들었으면 true, 건너뛰었으면 false
      */
     public boolean generate(Long projectId, TimelinePeriod period, Instant now) {
@@ -67,7 +72,11 @@ public class TimelineGenerationService {
         if (materials == null) {
             return false;
         }
-        save(projectId, period, timelineEntryAiService.compose(materials.input()), materials, now);
+        try {
+            save(projectId, period, timelineEntryAiService.compose(materials.input()), materials, now);
+        } catch (TimelineEntryAlreadyExistsException e) {
+            return false;
+        }
         return true;
     }
 
@@ -76,6 +85,10 @@ public class TimelineGenerationService {
      *
      * <p>배치와 달리 회의록이 없으면 예외로 알린다 — 아무 일도 안 일어났는데 성공했다고 답하면
      * 사용자가 화면이 왜 그대로인지 알 수 없다.
+     *
+     * <p>배치와 동시에 눌러 저장이 겹치면 {@link TimelineEntryAlreadyExistsException} 이 그대로
+     * 올라간다(409). 배치와 달리 조용히 넘기지 않는 것도 같은 이유다 — 사람이 누른 요청이라
+     * 무엇이 일어났는지 답해야 한다.
      */
     public void regenerate(Long projectId, TimelinePeriod period, Long requesterId, Instant now) {
         requireMember(projectId, requesterId);
@@ -168,14 +181,24 @@ public class TimelineGenerationService {
 
     // --- 저장 -----------------------------------------------------------------
 
-    /** 요약과 두 제안을 한 번에 넣는다. 반쯤 만들어진 구간을 남기지 않으려는 것이다. */
+    /**
+     * 요약과 두 제안을 한 번에 넣는다. 반쯤 만들어진 구간을 남기지 않으려는 것이다.
+     *
+     * <p>이 위의 존재 확인은 AI 호출 전에 했고 그 사이는 트랜잭션 밖이라, 같은 구간을 동시에 만든
+     * 요청이 있으면 여기서 {@code uk_project_timeline_entry} 에 걸린다. 그대로 흘리면 500 이
+     * 나가므로 의도한 예외로 바꾼다 — 무엇을 할지는 부르는 쪽이 정한다.
+     */
     private void save(Long projectId, TimelinePeriod period, GeneratedTimelineEntry generated,
             PeriodMaterials materials, Instant now) {
         List<TimelineEntry> entries = new ArrayList<>();
         entries.add(actualEntry(projectId, period, generated, materials, now));
         forecastEntry(projectId, period.next(), generated.next(), now).ifPresent(entries::add);
         forecastEntry(projectId, period.next().next(), generated.afterNext(), now).ifPresent(entries::add);
-        timelineEntryRepository.saveAll(entries);
+        try {
+            timelineEntryRepository.saveAll(entries);
+        } catch (DataIntegrityViolationException e) {
+            throw new TimelineEntryAlreadyExistsException(projectId, period.start(), e);
+        }
     }
 
     private TimelineEntry actualEntry(Long projectId, TimelinePeriod period,
