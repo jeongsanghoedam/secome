@@ -39,8 +39,10 @@ import lombok.NoArgsConstructor;
 )
 public class TimelineEntry {
 
-    /** project_timeline_entries.headline 컬럼 길이와 같은 값. 저장 전 절단 기준이 이 값이어야 한다. */
-    public static final int HEADLINE_MAX_LENGTH = 100;
+    // project_timeline_entries.headline 컬럼 길이. 밖으로 열지 않는다 — 다른 도메인이 이 상수를
+    // 쓰려고 timeline.domain 을 import 하면 규칙 2(도메인끼리는 application 으로만 대화)가 무너진다.
+    // 자르는 책임은 응답을 받는 경계(AiServerClient)와 AI 서버가 각자 진다.
+    private static final int HEADLINE_MAX_LENGTH = 100;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

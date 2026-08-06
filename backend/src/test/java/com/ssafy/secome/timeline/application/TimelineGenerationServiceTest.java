@@ -105,6 +105,20 @@ class TimelineGenerationServiceTest {
         verify(timelineEntryRepository, never()).saveAll(any());
     }
 
+    @Test
+    @DisplayName("본문이 빈 회의록은 없는 것으로 본다 — AI 서버가 422 로 거절해 구간 전체가 죽는다")
+    void 본문이_빈_회의록은_세지_않는다() {
+        when(meetingPeriodReader.startedIn(eq(PROJECT), any(), any()))
+                .thenReturn(List.of(new PeriodMeeting(1L, "빈 회의록", Instant.parse("2026-08-04T01:00:00Z"))));
+        when(meetingMinutesReader.ofMeetings(List.of(1L)))
+                .thenReturn(List.of(new PeriodMinutes(1L, "제목", "   ")));
+
+        var generated = timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+
+        assertThat(generated).isEmpty();
+        verify(timelineEntryAiService, never()).compose(any());
+    }
+
     // --- 저장이 겹쳤을 때 -------------------------------------------------------
     //
     // 존재 확인과 저장 사이에 AI 호출(20초~2분)이 통째로 들어가고 그 구간은 트랜잭션 밖이다.

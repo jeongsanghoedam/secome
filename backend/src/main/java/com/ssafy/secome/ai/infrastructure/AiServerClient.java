@@ -338,7 +338,12 @@ public class AiServerClient implements DocumentDrafter, InterviewAdvisor, Timeli
         if (statement.isEmpty()) {
             return "제안 " + forecasts.size() + "건";
         }
-        return statement.length() <= MAX_HEADLINE_LENGTH
-                ? statement : statement.substring(0, MAX_HEADLINE_LENGTH);
+        if (statement.length() <= MAX_HEADLINE_LENGTH) {
+            return statement;
+        }
+        // offsetByCodePoints 로 자른다. substring(0, n) 은 이모지 같은 서로게이트 쌍 한가운데를
+        // 쪼개 짝 없는 문자를 남기고, 그 문자열은 저장이나 직렬화에서 뒤늦게 터진다.
+        return statement.substring(0, statement.offsetByCodePoints(0,
+                statement.codePointCount(0, MAX_HEADLINE_LENGTH)));
     }
 }

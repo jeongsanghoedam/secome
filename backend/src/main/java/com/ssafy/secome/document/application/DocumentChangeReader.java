@@ -28,7 +28,10 @@ public class DocumentChangeReader {
     private final DocumentRepository documentRepository;
 
     /**
-     * {@code [from, to)} 사이에 문서로 반영된 갱신의 문서. 처음 반영된 순서다.
+     * {@code [from, to)} 사이에 <b>만들어진</b> 갱신 중 문서에 반영된 것. 만들어진 순서다.
+     *
+     * <p>자르는 기준이 적용 시각이 아니라 생성 시각이다 — 근거는
+     * {@code DocumentRevisionSuggestionRepository#findAppliedIn} 참고.
      *
      * <p><b>같은 문서를 여러 번 고쳤어도 한 건이다.</b> 한 회의에서 같은 문서에 갱신이 두 번
      * 적용되는 일이 실제로 있는데, 사람이 보기에 그건 "그 문서가 바뀌었다" 하나다.

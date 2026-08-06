@@ -31,6 +31,6 @@ CREATE TABLE project_timeline_entries (
     CONSTRAINT uk_project_timeline_entry UNIQUE (project_id, period_start, kind)
 );
 
--- 연혁 화면은 한 프로젝트의 구간을 시간 역순으로 훑는다.
-CREATE INDEX idx_project_timeline_entries_project_period
-    ON project_timeline_entries (project_id, period_start DESC);
+-- 조회용 인덱스를 따로 두지 않는다. 연혁 화면은 (project_id, period_start DESC) 로 훑는데,
+-- 위 유니크 제약의 인덱스가 (project_id, period_start, kind) 라 그 접두사를 그대로 덮는다.
+-- Postgres 는 역방향 스캔으로 DESC 정렬까지 처리한다.

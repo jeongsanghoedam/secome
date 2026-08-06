@@ -1,8 +1,8 @@
 package com.ssafy.secome.timeline.application;
 
 import com.ssafy.secome.global.BusinessException;
-import java.time.LocalDate;
 import com.ssafy.secome.global.ErrorCode;
+import java.time.LocalDate;
 
 /**
  * 그 구간에 회의록이 하나도 없어 요약할 근거가 없을 때.

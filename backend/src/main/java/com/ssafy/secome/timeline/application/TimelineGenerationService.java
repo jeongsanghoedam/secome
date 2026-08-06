@@ -139,10 +139,15 @@ public class TimelineGenerationService {
      *
      * <p>회의록만이 아니라 회의까지 들고 나온다. 근거 링크가 걸리는 대상이 회의이고,
      * 무엇에 링크를 걸 수 있는지를 아는 곳이 여기 하나이기 때문이다.
+     *
+     * <p><b>본문이 빈 회의록은 없는 것으로 본다.</b> AI 서버가 빈 본문을 422 로 거절해서
+     * (ai/projects/schemas.py 의 {@code min_length=1}) 그런 회의록 하나가 그 구간 전체를 죽인다.
+     * 어차피 요약할 글자가 없으니 여기서 빼는 편이 맞다 — 회의 수에서도 함께 빠진다.
      */
     private List<RecordedMeeting> notesInMeetingOrder(List<PeriodMeeting> meetings) {
         Map<Long, PeriodMinutes> byMeeting = meetingMinutesReader
                 .ofMeetings(meetings.stream().map(PeriodMeeting::id).toList()).stream()
+                .filter(minutes -> minutes.content() != null && !minutes.content().isBlank())
                 .collect(Collectors.toMap(PeriodMinutes::meetingId, Function.identity()));
 
         return meetings.stream()
