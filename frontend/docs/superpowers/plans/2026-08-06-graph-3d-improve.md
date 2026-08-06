@@ -1,5 +1,17 @@
 # 지식 그래프 3D 2차 개선 구현 계획
 
+> **[2026-08-06 범위 축소 안내]** 이 계획은 Task 1-6이 전부 구현되어 MR로 올라갔고
+> 사용자가 실제 화면으로 검토했다. 검토 결과 **Task 1(엣지 흰색화·노드 3색 축소)** 과
+> **Task 5(폴더 클릭 파티클, 엣지 방향 정규화 포함)** 는 되돌리기로 결정했다 — 화면에서
+> 직접 본 뒤 마음이 바뀐 것이다. `develop`에는 어느 것도 머지된 적이 없어 이 결정에 따른
+> 되돌림 작업이 필요하지 않았다(MR 자체에서 해당 커밋 범위만 걷어냈다).
+> **Task 2(순수 로직 모듈, 단 `normalizeLinkDirection`/`linkParticleCount`는 함께 제거)**,
+> **Task 3(레이아웃 캐시 스토어)**, **Task 4(폴더 라벨)**, **Task 6(레이아웃 세션 캐시)**
+> 는 그대로 남는다. Task 1에서 나온 **폴더 반지름 확대**만은 예외적으로 유지한다.
+> 아래 각 Task의 내용과 근거는 지우지 않고 그대로 둔다 — 왜 그렇게 하려 했는지의 기록은
+> 되돌림 여부와 무관하게 남길 값어치가 있다. 해당 Task 제목에 `[드롭됨]` / `[유지]` 표시를
+> 달았다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 지식 그래프 3D 뷰의 엣지 가시성을 높이고, 폴더 라벨과 클릭 파티클로 계층 구조를 한눈에 읽히게 하며, 레이아웃을 세션 캐시해 재진입 시 즉시 표시한다.
@@ -16,7 +28,9 @@
 - 새 npm 의존성을 추가하지 않는다. `three-spritetext`는 검토 후 기각됐다.
 - 백엔드 `GraphService`, `GET /projects/{projectId}/graph` 응답 형태, `useProjectGraph` 훅, `GraphNode`/`GraphLink` 타입은 변경하지 않는다.
 - 기존 동작(카메라 오빗, 노드 드래그, 별배경, 호버 하이라이트, 문서·회의록 클릭 라우팅, 폴더 클릭 시 카메라 이동)은 전부 유지한다.
-- **예외 — 의도한 동작 제거가 하나 있다.** `REFERENCE`/`MEETING_REF` 엣지에 항상 흐르던 파티클(#408)을 걷어낸다. 선들이 평소에 이미 움직이고 있으면 폴더 클릭 효과가 눈에 띄지 않아 Task 5의 기능이 의미를 잃는다. 파티클은 폴더를 선택한 동안, 그 폴더에서 뻗어나가는 엣지에만 흐른다.
+- ~~**예외 — 의도한 동작 제거가 하나 있다.** `REFERENCE`/`MEETING_REF` 엣지에 항상 흐르던 파티클(#408)을 걷어낸다. 선들이 평소에 이미 움직이고 있으면 폴더 클릭 효과가 눈에 띄지 않아 Task 5의 기능이 의미를 잃는다. 파티클은 폴더를 선택한 동안, 그 폴더에서 뻗어나가는 엣지에만 흐른다.~~
+  **[드롭됨]** Task 5 자체가 되돌려지면서 이 예외도 무효가 됐다. `REFERENCE`/`MEETING_REF`
+  파티클은 #408 그대로 상시 2개로 남는다.
 - 테스트는 순수 함수와 스토어만 대상으로 한다. WebGL 렌더 결과는 jsdom에서 검증하지 않는다.
 - 주석과 테스트 이름은 한국어로 쓴다 (저장소 관례).
 - 명령은 `frontend/` 에서 실행한다. 테스트는 `pnpm test`, 타입 검사는 `pnpm exec tsc --noEmit`, 린트는 `pnpm lint`.
@@ -25,31 +39,35 @@
 
 ## 확정된 값
 
+> 아래 표 전체가 이 계획 당시의 확정값이었다. 되돌린 뒤 실제로 남은 값은 `nodeRadius`
+> 뿐이다 — `[드롭됨]` 표시된 항목은 원래의 값(설계 문서 1·2·4절에 있는 "변경 전" 값)으로
+> 복귀했다.
+
 ```
-LINK_COLORS
+LINK_COLORS  [드롭됨 — 타입별 색으로 복귀]
   HIERARCHY    rgba(255, 255, 255, 0.55)
   REFERENCE    rgba(255, 255, 255, 0.75)
   MEETING_REF  rgba(255, 255, 255, 0.75)
   KEYWORD      rgba(255, 255, 255, 0.20)
   DIMMED       rgba(255, 255, 255, 0.05)
 
-NODE_COLORS
+NODE_COLORS  [드롭됨 — 7색 팔레트로 복귀]
   FOLDER    #eab308
   DOCUMENT  #38bdf8
   MINUTES   #a78bfa
 
-nodeRadius
+nodeRadius  [유지]
   FOLDER  5 + sqrt(degree) * 1.6
   그 외    3 + sqrt(degree) * 1.3
 
-파티클 개수
+파티클 개수  [드롭됨 — #408 상시 파티클로 복귀]
   source 가 선택된 폴더인 엣지   4
   그 외                        0
 
   #408 의 상시 파티클(REFERENCE / MEETING_REF 에 항상 2개)은 걷어낸다.
   폴더 노드에는 HIERARCHY 엣지만 붙으므로 타입 분기가 필요 없다.
 
-파티클 속도·굵기는 기존 전역값 유지 (speed 0.006, width 2)
+파티클 속도·굵기는 기존 전역값 유지 (speed 0.006, width 2)  [유지 — 상시 파티클에도 적용]
 ```
 
 ## File Structure
@@ -74,7 +92,11 @@ nodeRadius
 
 ---
 
-### Task 1: 엣지 흰색화와 노드 색 3색 축소
+### Task 1: 엣지 흰색화와 노드 색 3색 축소 `[드롭됨 — 폴더 반지름 확대만 유지]`
+
+> 사용자가 실제 화면에서 본 뒤 되돌리기로 했다. 엣지는 타입별 색으로, 노드는 7색 팔레트로
+> 복귀했다. 아래 Step들과 근거는 기록으로 남기고, 실제로는 원복됐다. `nodeRadius`(Step 2의
+> 후반부)만은 예외적으로 유지했다.
 
 색과 크기만 바꾸는 독립적인 변경이다. 렌더 결과라 단위 테스트 대상이 아니고, 타입 검사와 린트로 검증한다.
 
@@ -153,7 +175,11 @@ git commit -m "feat: 그래프 엣지를 흰색으로 통일하고 노드 색을
 
 ---
 
-### Task 2: 순수 그래프 로직 모듈
+### Task 2: 순수 그래프 로직 모듈 `[부분 드롭됨 — normalizeLinkDirection/linkParticleCount 제거]`
+
+> `seedNodePositions`/`snapshotPositions`(와 그 테스트)는 유지했다. `normalizeLinkDirection`과
+> `linkParticleCount`(와 그 테스트, 아래 코드의 `SELECTED_FOLDER_PARTICLES` 포함)는 이 값들이
+> 서비스하던 Task 5가 되돌려지면서 함께 제거했다. 아래 Step들은 당시 구현 그대로 남긴다.
 
 `GraphView`에서 검증 가능한 판단들을 순수 함수로 뽑는다. 뒤의 Task 5·6이 이 함수들을 쓴다.
 
@@ -736,7 +762,12 @@ git commit -m "feat: 폴더 노드에 이름 라벨을 상시 표시한다
 
 ---
 
-### Task 5: 폴더 클릭 시 하위 문서로 파티클 전송
+### Task 5: 폴더 클릭 시 하위 문서로 파티클 전송 `[드롭됨]`
+
+> 사용자가 실제 화면에서 본 뒤 되돌리기로 했다. 엣지 방향 정규화, `selectedFolderId` 상태,
+> `handleBackgroundClick`, `onBackgroundClick` prop, `linkParticleCount` 연동을 모두 제거하고
+> `getLinkParticles`는 #408의 상시 파티클 accessor로 복귀했다. 아래 Step들과 근거는 기록으로
+> 남긴다.
 
 **Files:**
 - Modify: `src/app/(auth)/projects/[projectId]/graph/components/GraphView.tsx`
@@ -862,7 +893,12 @@ target 으로만 흐르므로, 프론트에서 이 타입만 방향을 뒤집는
 
 ---
 
-### Task 6: 레이아웃 세션 캐시 연결
+### Task 6: 레이아웃 세션 캐시 연결 `[유지]`
+
+> Step 2의 `graphData` 스니펫은 Task 5에서 넣은 `normalizeLinkDirection(data?.links ?? [])`를
+> 그대로 이어받은 모습이다. Task 5가 되돌려지면서 `links`는 `(data?.links ?? []).map((link) =>
+> ({ ...link }))`로 복귀했다 — 레이아웃 캐시 관련 부분(`seededNodes`/`isSeeded`/`cachedLayout`)
+> 은 이 변경과 무관하게 그대로 유지된다.
 
 **Files:**
 - Modify: `src/app/(auth)/projects/[projectId]/graph/components/GraphView.tsx`
@@ -1022,14 +1058,16 @@ Expected: 서버가 뜨고 콘솔에 에러가 없다. 브라우저에서 프로
 
 아래 항목을 하나씩 본다. 이 목록은 설계 문서의 검증 절과 같다.
 
-- [ ] 검은 배경 위에서 엣지가 뚜렷이 보이는가
+- [x] ~~검은 배경 위에서 엣지가 뚜렷이 보이는가~~ **[드롭됨]**
 - [ ] 폴더 라벨이 읽히는가, 겹쳐서 지저분하지 않은가
-- [ ] 폴더 / 문서 / 회의록 3색이 서로 뚜렷이 구분되는가
+- [x] ~~폴더 / 문서 / 회의록 3색이 서로 뚜렷이 구분되는가~~ **[드롭됨 — 7색 팔레트로 복귀]**
 - [ ] 폴더 노드가 문서보다 확실히 큰가
-- [ ] 아무것도 선택하지 않았을 때 파티클이 **전혀** 흐르지 않는가 (#408의 상시 파티클 제거 확인)
-- [ ] 폴더를 클릭하면 **폴더에서 자식 쪽으로** 파티클이 흐르는가 (역방향이면 Task 5 Step 1로)
-- [ ] 하위 폴더가 있는 폴더를 클릭하면 문서와 하위 폴더 양쪽으로 흐르는가
-- [ ] 배경을 클릭하면 파티클이 멈추는가
+- [x] ~~아무것도 선택하지 않았을 때 파티클이 **전혀** 흐르지 않는가 (#408의 상시 파티클 제거 확인)~~
+      **[드롭됨 — #408 상시 파티클이 그대로 흐른다]**
+- [x] ~~폴더를 클릭하면 **폴더에서 자식 쪽으로** 파티클이 흐르는가 (역방향이면 Task 5 Step 1로)~~
+      **[드롭됨]**
+- [x] ~~하위 폴더가 있는 폴더를 클릭하면 문서와 하위 폴더 양쪽으로 흐르는가~~ **[드롭됨]**
+- [x] ~~배경을 클릭하면 파티클이 멈추는가~~ **[드롭됨 — `onBackgroundClick` 제거]**
 - [x] ~~폴더를 선택한 뒤 빈 공간을 드래그해 카메라를 돌려도 선택이 유지되는가~~
       **코드로 확인 완료 — 육안 검증 불필요.** `react-force-graph-3d` 의 `pointerup` 핸들러는
       `state.isPointerDragging` 이면 `clickAfterDrag` 가 켜져 있을 때만 클릭을 발화시키는데,
@@ -1038,7 +1076,7 @@ Expected: 서버가 뜨고 콘솔에 에러가 없다. 브라우저에서 프로
 - [ ] 노드에 호버하면 이웃만 남고 나머지가 라벨까지 함께 흐려지는가
 - [ ] 문서·회의록 노드를 클릭하면 해당 페이지로 이동하는가
 - [ ] 그래프를 나갔다 다시 들어오면 **즉시** 완성된 화면이 뜨는가
-- [ ] 카테고리 색을 없앤 뒤 그래프가 오히려 읽기 쉬워졌는가
+- [x] ~~카테고리 색을 없앤 뒤 그래프가 오히려 읽기 쉬워졌는가~~ **[드롭됨 — 실제로 되돌렸다]**
 
 **엣지가 여전히 어두우면:** `linkWidth`가 0보다 커서 라이브러리가 선을 원통 메시로 그리고 `MeshLambertMaterial`을 입히기 때문이다. 조명 각도에 따라 흰색도 회색으로 깎인다. `LINK_COLORS`의 알파를 올리거나 `getLinkWidth`의 배수를 키워 보정한다. 설계 문서에 적힌 대로 이 값들은 확정이 아니라 시작점이다.
 
@@ -1061,7 +1099,7 @@ git push -u origin feat/graph-3d-improve-410
 
 | 위험 | 신호 | 대응 |
 | --- | --- | --- |
-| 원통 메시 조명 때문에 흰 선이 회색으로 보인다 | Task 7 Step 3 첫 항목 실패 | 알파·굵기 상향 (설계상 허용된 조정) |
-| 파티클이 문서 → 폴더로 역류한다 | Task 7 Step 3 파티클 항목 실패 | Task 5 Step 1의 방향 정규화 확인 |
+| ~~원통 메시 조명 때문에 흰 선이 회색으로 보인다~~ **[드롭됨 — Task 1 자체가 되돌려졌다]** | Task 7 Step 3 첫 항목 실패 | 알파·굵기 상향 (설계상 허용된 조정) |
+| ~~파티클이 문서 → 폴더로 역류한다~~ **[드롭됨 — Task 5 자체가 되돌려졌다]** | Task 7 Step 3 파티클 항목 실패 | Task 5 Step 1의 방향 정규화 확인 |
 | 레이아웃 저장이 리렌더 고리를 만든다 | 시뮬레이션이 멈추지 않고 계속 돈다 | 스토어를 구독하지 않고 `getState()`로만 접근하는지 확인 (Task 6 Step 1, 4) |
 | 폴더가 많은 프로젝트에서 라벨이 겹친다 | Task 7 Step 3 라벨 항목 실패 | `LABEL_WORLD_HEIGHT` 축소, 또는 후속 이슈로 거리 기반 표시 검토 |
