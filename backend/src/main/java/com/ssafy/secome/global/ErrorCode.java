@@ -81,7 +81,10 @@ public enum ErrorCode {
 
     FILE_001(HttpStatus.INTERNAL_SERVER_ERROR, "FILE_001", "파일 저장소에 접근하지 못했습니다."),
 
-    GRAPH_001(HttpStatus.FORBIDDEN, "GRAPH_001", "해당 프로젝트의 멤버가 아닙니다.");
+    GRAPH_001(HttpStatus.FORBIDDEN, "GRAPH_001", "해당 프로젝트의 멤버가 아닙니다."),
+
+    TIMELINE_001(HttpStatus.FORBIDDEN, "TIMELINE_001", "해당 프로젝트의 멤버가 아닙니다."),
+    TIMELINE_002(HttpStatus.BAD_REQUEST, "TIMELINE_002", "그 주에는 회의록이 없어 연혁을 만들 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;
