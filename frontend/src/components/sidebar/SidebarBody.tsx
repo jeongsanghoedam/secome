@@ -3,18 +3,37 @@
 import { ChartPie, FileText, Folder, MessageCircle, Plus, Video } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 
-import { dialog } from '@/components/common';
+import { Badge, dialog } from '@/components/common';
 import { CreateMeetingDialog } from '@/components/meeting/CreateMeetingDialog';
 import { useChatRooms } from '@/hooks/useChatRooms';
 import { useMeetings } from '@/hooks/useMeetings';
+import { useNow } from '@/hooks/useNow';
+import { formatMeetingStart, meetingPhase, type MeetingPhase } from '@/lib/meetingSchedule';
 import { useChatStore } from '@/store/useChatStore';
 
 import SidebarGroup from './SidebarGroup';
 import SidebarItem from './SidebarItem';
 
+/**
+ * 회의 상태 — 진행 중과 입장 가능은 "지금 눌러야 하는" 것이라 배지로 세우고,
+ * 오늘·예정은 정보라 글자만 둔다. 사이드바 폭이 좁아 배지 넷을 다 세우면 제목이 잘려 나간다.
+ */
+function MeetingPhaseTag({ phase }: { phase: MeetingPhase }) {
+  if (phase === 'LIVE') return <Badge variant="success">진행중</Badge>;
+  if (phase === 'JOINABLE') return <Badge variant="warning">입장</Badge>;
+  return (
+    <span className={phase === 'TODAY' ? 'text-text-secondary text-xs' : 'text-text-muted text-xs'}>
+      {phase === 'TODAY' ? '오늘' : '시작전'}
+    </span>
+  );
+}
+
 export default function SidebarBody() {
   const pathname = usePathname();
   const projectId = pathname.match(/\/projects\/(\d+)/)?.[1];
+  // 상태 배지는 시간이 흐르면 바뀐다 — 회의 목록이 그대로여도(폴링이 같은 데이터를 주면
+  // 리렌더가 없다) 스스로 갱신되게 시계를 둔다. 30초면 입장 창(5분)·시작 시점을 놓치지 않는다.
+  const now = useNow();
 
   const { data: meetings = [] } = useMeetings(projectId);
   const { data: chatRooms = [] } = useChatRooms();
@@ -89,6 +108,8 @@ export default function SidebarBody() {
               key={m.id}
               icon={Video}
               label={m.title}
+              sublabel={formatMeetingStart(m.startAt, now)}
+              trailing={<MeetingPhaseTag phase={meetingPhase(m.startAt, now)} />}
               isSubItem
               href={projectId ? `/projects/${projectId}/meetings/${m.id}/entry` : undefined}
               isActive={isMeetingActive(m.id)}
