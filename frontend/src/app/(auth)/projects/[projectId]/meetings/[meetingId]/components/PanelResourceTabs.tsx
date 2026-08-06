@@ -1,11 +1,17 @@
 'use client';
 
 import { ChevronLeft, FileText, ScrollText } from 'lucide-react';
-import { ReactNode } from 'react';
+import { ReactNode, useMemo } from 'react';
 
 import { Loader, MarkdownView } from '@/components/common';
-import { DOCUMENT_CATEGORY_LABELS, useDocument, useProjectDocuments } from '@/hooks/useDocuments';
+import {
+  DOCUMENT_CATEGORY_LABELS,
+  DocumentSummary,
+  useDocument,
+  useProjectDocuments,
+} from '@/hooks/useDocuments';
 import { useEndedMeetings } from '@/hooks/useEndedMeetings';
+import { useMeetingDocuments } from '@/hooks/useMeetingDocuments';
 import { useMinutes } from '@/hooks/useMinutes';
 import { formatRelativeTime } from '@/lib/utils';
 
@@ -136,6 +142,61 @@ export function DocumentsTab({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-2">
       {documents.map((document) => (
+        <ListRow
+          key={document.id}
+          icon={<FileText size={16} className="text-badge" />}
+          title={document.title}
+          meta={`${DOCUMENT_CATEGORY_LABELS[document.category] ?? '기타'} · ${formatRelativeTime(document.updatedAt)}`}
+          onClick={() => onOpen({ id: document.id, title: document.title })}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 참고 문서 탭 — 회의 입장 페이지에서 이 회의에 붙여 둔 문서만 모아 보여준다.
+ * 회의 중에 "그 문서"를 전체 목록에서 다시 찾지 않게 하는 것이 이 탭의 전부다.
+ *
+ * 서버는 문서 id 만 준다(GET /meetings/{id}/documents) — 제목·분류는 프로젝트 문서 목록에서
+ * 채운다. 문서 탭과 같은 쿼리라 캐시를 공유해 추가 요청이 나가지 않는다.
+ * 고른 순서를 그대로 두고, 그사이 삭제된 문서는 조용히 빠진다(목록에서 찾을 수 없다).
+ */
+export function ReferenceDocsTab({
+  projectId,
+  meetingId,
+  open,
+  onOpen,
+}: {
+  projectId: string;
+  meetingId: string;
+  open: OpenItem | null;
+  onOpen: (item: OpenItem | null) => void;
+}) {
+  const { data: references = [], isLoading: referencesLoading } = useMeetingDocuments(meetingId);
+  const { data: documents = [], isLoading: documentsLoading } = useProjectDocuments(projectId);
+
+  const items = useMemo(() => {
+    const byId = new Map(documents.map((document) => [document.id, document]));
+    return references
+      .map((reference) => byId.get(reference.documentId))
+      .filter((document): document is DocumentSummary => !!document);
+  }, [references, documents]);
+
+  if (open) {
+    return <DocumentReader documentId={open.id} title={open.title} onBack={() => onOpen(null)} />;
+  }
+
+  if (referencesLoading || documentsLoading) return <PanelLoader />;
+  if (items.length === 0) {
+    return (
+      <EmptyText>이 회의에 붙여 둔 참고 문서가 없습니다. 입장 페이지에서 고를 수 있어요.</EmptyText>
+    );
+  }
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      {items.map((document) => (
         <ListRow
           key={document.id}
           icon={<FileText size={16} className="text-badge" />}

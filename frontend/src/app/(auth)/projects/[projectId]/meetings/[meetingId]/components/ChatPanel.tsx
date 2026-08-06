@@ -1,39 +1,37 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Fragment, KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { ChatbotConversation } from '@/components/chatbot/ChatbotConversation';
 import { MarkdownLinkInterceptContext, toast } from '@/components/common';
 import { SendResult } from '@/hooks/useMeetingChat';
 import { useMemberNames } from '@/hooks/useMemberNames';
 import { MAX_BODY_LENGTH } from '@/lib/meetingChatProtocol';
-import { remToPx } from '@/lib/utils';
+import { pxToRem, remToPx } from '@/lib/utils';
 import { MeetingChatEntry, useMeetingChatStore } from '@/store/useMeetingChatStore';
+import { MIN_PANEL_REM, MAX_PANEL_REM, useMeetingPanelStore } from '@/store/useMeetingPanelStore';
 
 import { EmojiBurst, EmojiSendButton, isEmojiOnly } from './EmojiSendButton';
-import { DocumentsTab, MinutesTab, OpenItem } from './PanelResourceTabs';
+import { DocumentsTab, MinutesTab, OpenItem, ReferenceDocsTab } from './PanelResourceTabs';
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit' });
 
 /** 같은 사람이 5분 안에 이어 보낸 메시지는 이름·시각을 다시 쓰지 않는다. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
-/**
- * 패널 기본·최소 너비(rem). 기존 고정 너비(w-80 = 20rem)와 같다.
- * rem 인 이유: 앱 배율을 올리면 메시지 글자도 커지므로, 최소 너비가 px 로 고정되면
- * 한 줄에 담기는 글자 수가 줄어 대화가 세로로 길어진다.
- */
-const MIN_PANEL_REM = 20;
-/** 리사이즈 상한 — 문서·회의록 본문을 읽을 만한 너비까지 열어 준다 (45rem = 720px) */
-const MAX_PANEL_REM = 45;
-
+// 라벨을 짧게 유지한다 — 패널 최소 너비(20rem)에서 다섯 탭과 닫기 버튼이 한 줄에 들어가야 한다.
+// '참고'(이 회의에 붙인 문서)를 '문서'(프로젝트 전체) 앞에 둔다 — 좁은 것부터 넓은 것 순.
 const TABS = [
   { key: 'CHAT', label: '메시지' },
   { key: 'BOT', label: '챗봇' },
+  { key: 'REFS', label: '참고' },
   { key: 'DOCS', label: '문서' },
   { key: 'MINUTES', label: '회의록' },
 ] as const;
+
+/** 대화(메시지·챗봇)와 자료(참고·문서·회의록) 사이 — 이 탭 앞에 구분선을 넣는다 */
+const GROUP_BREAK_BEFORE = 'REFS';
 
 type Tab = (typeof TABS)[number]['key'];
 
@@ -46,6 +44,7 @@ function showsAuthor(entry: MeetingChatEntry, previous: MeetingChatEntry | undef
 export function ChatPanel({
   isOpen,
   projectId,
+  meetingId,
   localIdentity,
   canChat,
   isSyncing,
@@ -54,6 +53,8 @@ export function ChatPanel({
 }: {
   isOpen: boolean;
   projectId: string;
+  /** 참고 문서 탭이 이 회의에 붙은 문서를 조회하는 데 쓴다 */
+  meetingId: string;
   localIdentity: string | null;
   canChat: boolean;
   isSyncing: boolean;
@@ -64,6 +65,13 @@ export function ChatPanel({
   // 챗봇 대화는 나에게만 보인다 — 공개 메시지와 타임라인을 섞지 않고 탭으로 가른다.
   // 문서·회의록도 같은 패널의 탭이다 — 회의방을 떠나지 않고 참고할 수 있어야 한다.
   const [tab, setTab] = useState<Tab>('CHAT');
+  // 대화 탭을 보고 있는지 스토어에 알린다 — 자료 탭에 있는 동안 온 메시지는 안 읽음으로 센다.
+  // 별도 카운터를 만들지 않고 기존 unreadCount 판정을 넓혔다(토글 버튼 배지와 같은 값).
+  const unreadCount = useMeetingChatStore((state) => state.unreadCount);
+  const setChatTabActive = useMeetingChatStore((state) => state.setChatTabActive);
+  useEffect(() => {
+    setChatTabActive(tab === 'CHAT');
+  }, [tab, isOpen, setChatTabActive]);
   // 한 번이라도 연 탭만 마운트한다 — 회의에 들어오기만 해도 문서·회의록을 조회하지 않게
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(['CHAT', 'BOT']));
   const selectTab = (next: Tab) => {
@@ -75,6 +83,9 @@ export function ChatPanel({
   // 바로 리더를 열어야 해서, 탭 컴포넌트의 지역 상태로는 안 된다
   const [openDocument, setOpenDocument] = useState<OpenItem | null>(null);
   const [openMinutes, setOpenMinutes] = useState<OpenItem | null>(null);
+  // 참고 탭은 자기 리더를 따로 든다 — 문서 탭과 열어 둔 항목을 공유하면 탭을 오갈 때
+  // 보고 있던 문서가 서로 바뀐다
+  const [openReference, setOpenReference] = useState<OpenItem | null>(null);
 
   // 이 프로젝트의 문서·회의록 링크만 패널 안 리더로 가로챈다. 그 외(다른 프로젝트,
   // 폴더 경로 등)는 false — 링크 기본 동작(새 탭)으로 넘긴다.
@@ -102,8 +113,11 @@ export function ChatPanel({
   const stickToBottomRef = useRef(true);
 
   // ── 패널 너비 리사이즈 (좌측 외곽선 핸들) ──────────────────────
-  // 실측 px 로 다룬다(핸들이 clientX 로 움직인다) — 초기값만 배율을 반영해 환산한다
-  const [width, setWidth] = useState(() => remToPx(MIN_PANEL_REM));
+  // 실측 px 로 다룬다(핸들이 clientX 로 움직인다). 확정된 너비는 rem 으로 기기에 남는다 —
+  // 문서를 넓게 보려고 끌어 놓은 폭을 회의마다 다시 정하지 않게 한다.
+  const widthRem = useMeetingPanelStore((state) => state.widthRem);
+  const setWidthRem = useMeetingPanelStore((state) => state.setWidthRem);
+  const [width, setWidth] = useState(() => remToPx(widthRem));
   const [isResizing, setIsResizing] = useState(false);
   const asideRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -153,9 +167,16 @@ export function ChatPanel({
     if (!rs) return;
     if (rs.raf) cancelAnimationFrame(rs.raf);
     resizeRef.current = null;
-    // 드래그가 끝난 시점에 한 번만 상태로 확정한다
+    // 드래그가 끝난 시점에 한 번만 상태로 확정하고 기기에 남긴다
     setWidth(rs.nextWidth);
+    setWidthRem(pxToRem(rs.nextWidth));
     setIsResizing(false);
+  };
+
+  /** 두 번 클릭하면 기본 너비로 — 끌다가 어긋난 폭을 되돌리는 가장 빠른 길 */
+  const handleResizeReset = () => {
+    setWidth(remToPx(MIN_PANEL_REM));
+    setWidthRem(MIN_PANEL_REM);
   };
 
   const displayName = useMemberNames(projectId);
@@ -239,166 +260,210 @@ export function ChatPanel({
       {/* 패널 안 마크다운(챗봇 답변·문서·회의록 본문)의 내부 문서/회의록 링크는
           페이지 이동 없이 이 패널의 리더로 열린다 */}
       <MarkdownLinkInterceptContext.Provider value={{ openInternal }}>
-      {/* 회의 헤더(흰색·h-16)와 이어지는 한 장의 흰 표면 — 상단이 두 톤으로 갈라지지 않는다 */}
-      <div
-        ref={panelRef}
-        style={{ width }}
-        className="bg-bg-primary border-border relative flex h-full flex-col border-l"
-      >
-        {/* 좌측 외곽선 리사이즈 핸들 */}
+        {/* 회의 헤더(흰색·h-16)와 이어지는 한 장의 흰 표면 — 상단이 두 톤으로 갈라지지 않는다 */}
         <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="패널 너비 조절"
-          onPointerDown={handleResizeStart}
-          onPointerMove={handleResizeMove}
-          onPointerUp={handleResizeEnd}
-          onPointerCancel={handleResizeEnd}
-          className="hover:bg-bg-active absolute inset-y-0 left-0 z-10 w-1 cursor-col-resize touch-none"
-        />
-        {/* h-16 = 회의 헤더와 같은 높이 — 두 구분선이 한 줄로 이어진다 */}
-        <div className="border-border flex h-16 shrink-0 items-center justify-between border-b px-4">
-          {/* 엔트리 페이지 탭과 같은 밑줄 탭 — 밑줄이 헤더 하단 구분선에 맞닿는다 */}
-          <div className="flex h-full items-end">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                className={`border-b-2 px-1.5 pb-3 text-sm font-medium transition-colors ${
-                  tab === key
-                    ? 'border-text-primary text-text-primary'
-                    : 'text-text-muted hover:text-text-secondary border-transparent'
-                }`}
-                onClick={() => selectTab(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={onClose}
-            title="패널 닫기"
-            className="text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
+          ref={panelRef}
+          style={{ width }}
+          className="bg-bg-primary border-border relative flex h-full flex-col border-l"
+        >
+          {/* 좌측 외곽선 리사이즈 핸들. 그립을 늘 보여준다 — hover 색만으로는
+              끌 수 있다는 걸 알 방법이 없어 아무도 쓰지 않는다 */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="패널 너비 조절"
+            title="드래그로 너비 조절 · 두 번 클릭하면 기본 너비"
+            onPointerDown={handleResizeStart}
+            onPointerMove={handleResizeMove}
+            onPointerUp={handleResizeEnd}
+            onPointerCancel={handleResizeEnd}
+            onDoubleClick={handleResizeReset}
+            className="group hover:bg-bg-active absolute inset-y-0 left-0 z-10 flex w-1.5 cursor-col-resize touch-none items-center justify-center"
           >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* 두 탭 모두 마운트를 유지한다 — 전환해도 스크롤·초안·봇 대화가 남는다 */}
-        <div className={tab === 'CHAT' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          <div ref={listRef} onScroll={handleScroll} className="flex-1 overflow-y-auto py-2">
-            {isSyncing && (
-              <p className="text-text-muted px-4 py-1 text-center text-xs">
-                이전 대화를 불러오는 중...
-              </p>
-            )}
-
-            {entries.length === 0 && !isSyncing && (
-              <p className="text-text-muted px-4 py-6 text-center text-xs">
-                회의 중 주고받은 메시지가 여기에 표시됩니다.
-              </p>
-            )}
-
-            {entries.map((entry, index) => {
-              if (entry.kind === 'system') {
-                return (
-                  <p key={entry.id} className="text-text-muted px-4 py-1 text-center text-xs">
-                    {displayName(entry.actorId)}님이{' '}
-                    {entry.action === 'join' ? '입장했습니다' : '퇴장했습니다'}
-                  </p>
-                );
-              }
-
-              const withAuthor = showsAuthor(entry, entries[index - 1]);
-              return (
-                <div
-                  key={entry.id}
-                  className={`hover:bg-msg-hover relative px-4 ${withAuthor ? 'pt-2' : ''}`}
-                >
-                  {withAuthor && (
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-text-primary text-sm font-semibold">
-                        {displayName(entry.senderId)}
-                        {entry.senderId === localIdentity && ' (나)'}
-                      </span>
-                      <span className="text-text-muted text-xs">
-                        {timeFormat.format(entry.sentAt)}
-                      </span>
-                    </div>
+            <span
+              aria-hidden
+              className="bg-border group-hover:bg-text-muted h-6 w-0.5 rounded-full transition-colors"
+            />
+          </div>
+          {/* 탭바는 라벨 한 줄이면 충분하다 — 회의 헤더(h-16)에 맞춰 64px 을 쓰던 탓에
+              라벨 위로 30px 이 비어 있었다. h-11 은 라벨을 세로 중앙에 두는 최소 높이이고
+              (라벨 22px + pb 11px + 밑줄 2px), 줄어든 20px 은 그대로 대화·문서에 돌아간다.
+              회의 헤더와 구분선이 어긋나지만, 패널은 별개의 표면이라 그대로 둔다. */}
+          <div className="border-border flex h-11 shrink-0 items-center justify-between border-b px-4">
+            {/* 엔트리 페이지 탭과 같은 밑줄 탭 — 밑줄이 헤더 하단 구분선에 맞닿는다.
+              gap: 라벨끼리 붙어 읽기 힘들다는 피드백. 좌우 패딩을 늘리면 밑줄이 라벨보다
+              한참 넓어져 어느 탭인지 흐려지므로 탭 사이를 띄운다(라벨 간격 13.2 → 17.6px).
+              더 벌리면 최소 너비(20rem)에서 다섯 탭 + 닫기 버튼이 한 줄을 넘는다 */}
+            <div className="flex h-full items-end gap-1">
+              {TABS.map(({ key, label }) => (
+                <Fragment key={key}>
+                  {/* 대화 | 자료 — 성격이 다른 두 묶음을 1px 로 가른다. 라벨 다섯 개가
+                      나열된 것보다 "왼쪽은 말, 오른쪽은 읽을 것"이 한눈에 읽힌다 */}
+                  {key === GROUP_BREAK_BEFORE && (
+                    <span aria-hidden className="bg-border h-4 w-px self-center" />
                   )}
-                  <p
-                    className={`text-text-primary break-words whitespace-pre-wrap ${
-                      isEmojiOnly(entry.body) ? 'text-2xl leading-snug' : 'text-sm leading-relaxed'
+                  <button
+                    className={`relative border-b-2 px-1.5 pb-2.5 text-sm font-medium transition-colors ${
+                      tab === key
+                        ? 'border-text-primary text-text-primary'
+                        : 'text-text-muted hover:text-text-secondary border-transparent'
                     }`}
+                    onClick={() => selectTab(key)}
                   >
-                    {entry.body}
-                  </p>
-                  {/* 방금 오간 이모지(보낸 것·받은 것 모두)에서 같은 이모지가 솟아오른다 */}
-                  {bursts
-                    .filter((b) => b.entryId === entry.id)
-                    .map((b) => (
-                      <EmojiBurst
-                        key={b.entryId}
-                        emoji={b.emoji}
-                        onDone={() =>
-                          setBursts((prev) => prev.filter((p) => p.entryId !== b.entryId))
-                        }
-                      />
-                    ))}
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="border-border shrink-0 border-t p-3">
-            <div className="flex items-end gap-2">
-              {/* 잘라내지 않는다 — 말없이 사라지면 보낸 줄 안다. 넘친 걸 보여주고 전송만 막는다.
-                  fill 이 02 인 것은 패널이 흰 표면이라서다 — 흰 배경에 흰 입력은 경계가 사라진다 */}
-              <textarea
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={handleKeyDown}
-                rows={2}
-                disabled={!canChat}
-                aria-invalid={isTooLong}
-                placeholder={canChat ? '메시지 입력' : '메시지를 보낼 수 없습니다'}
-                className={`bg-bg-tertiary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none disabled:opacity-50 ${
-                  isTooLong ? 'border-error' : 'border-border'
-                }`}
-              />
-              {/* 텍스트 전송은 Enter 가 맡는다 — 버튼 자리는 이모지 반응 전용 */}
-              <EmojiSendButton onSend={sendEmoji} disabled={!canChat} />
+                    {label}
+                    {/* 자료 탭을 보는 동안 온 메시지를 놓치지 않게. 개수가 아니라 점인 이유는
+                        탭바에 남은 폭이 12px 뿐이라서다 — 숫자는 닫힌 상태의 토글 버튼이 보여준다.
+                        absolute 라 폭을 먹지 않고 px-1.5 안쪽에 앉는다(옆 탭을 가리지 않는다) */}
+                    {key === 'CHAT' && unreadCount > 0 && (
+                      <>
+                        <span
+                          aria-hidden
+                          className="bg-badge absolute top-1 right-0 h-1.5 w-1.5 rounded-full"
+                        />
+                        <span className="sr-only">읽지 않은 메시지 {unreadCount}개</span>
+                      </>
+                    )}
+                  </button>
+                </Fragment>
+              ))}
             </div>
-            {isTooLong && (
-              <p className="text-error mt-2 text-right text-xs">
-                {bodyLength} / {MAX_BODY_LENGTH}자
-              </p>
-            )}
-            {!canChat && (
-              <p className="text-text-muted mt-2 text-xs">
-                이 회의 토큰에는 메시지 전송 권한이 없습니다.
-              </p>
-            )}
+            <button
+              onClick={onClose}
+              title="패널 닫기"
+              className="text-text-secondary hover:bg-bg-hover hover:text-text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] transition-colors"
+            >
+              <X size={16} />
+            </button>
           </div>
-        </div>
 
-        {/* 챗봇 탭 — 나에게만 보이는 단발 질의응답. 프로젝트 어시스턴트와 같은 API 를 쓴다 */}
-        <div className={tab === 'BOT' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-          <ChatbotConversation projectId={projectId} active={isOpen && tab === 'BOT'} />
-        </div>
+          {/* 두 탭 모두 마운트를 유지한다 — 전환해도 스크롤·초안·봇 대화가 남는다 */}
+          <div className={tab === 'CHAT' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <div ref={listRef} onScroll={handleScroll} className="flex-1 overflow-y-auto py-2">
+              {isSyncing && (
+                <p className="text-text-muted px-4 py-1 text-center text-xs">
+                  이전 대화를 불러오는 중...
+                </p>
+              )}
 
-        {/* 문서·회의록 탭 — 열어 본 뒤에만 마운트한 채 남긴다. 회의 시작만으로 조회를 부르지
+              {entries.length === 0 && !isSyncing && (
+                <p className="text-text-muted px-4 py-6 text-center text-xs">
+                  회의 중 주고받은 메시지가 여기에 표시됩니다.
+                </p>
+              )}
+
+              {entries.map((entry, index) => {
+                if (entry.kind === 'system') {
+                  return (
+                    <p key={entry.id} className="text-text-muted px-4 py-1 text-center text-xs">
+                      {displayName(entry.actorId)}님이{' '}
+                      {entry.action === 'join' ? '입장했습니다' : '퇴장했습니다'}
+                    </p>
+                  );
+                }
+
+                const withAuthor = showsAuthor(entry, entries[index - 1]);
+                return (
+                  <div
+                    key={entry.id}
+                    className={`hover:bg-msg-hover relative px-4 ${withAuthor ? 'pt-2' : ''}`}
+                  >
+                    {withAuthor && (
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-text-primary text-sm font-semibold">
+                          {displayName(entry.senderId)}
+                          {entry.senderId === localIdentity && ' (나)'}
+                        </span>
+                        <span className="text-text-muted text-xs">
+                          {timeFormat.format(entry.sentAt)}
+                        </span>
+                      </div>
+                    )}
+                    <p
+                      className={`text-text-primary break-words whitespace-pre-wrap ${
+                        isEmojiOnly(entry.body)
+                          ? 'text-2xl leading-snug'
+                          : 'text-sm leading-relaxed'
+                      }`}
+                    >
+                      {entry.body}
+                    </p>
+                    {/* 방금 오간 이모지(보낸 것·받은 것 모두)에서 같은 이모지가 솟아오른다 */}
+                    {bursts
+                      .filter((b) => b.entryId === entry.id)
+                      .map((b) => (
+                        <EmojiBurst
+                          key={b.entryId}
+                          emoji={b.emoji}
+                          onDone={() =>
+                            setBursts((prev) => prev.filter((p) => p.entryId !== b.entryId))
+                          }
+                        />
+                      ))}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="border-border shrink-0 border-t p-3">
+              <div className="flex items-end gap-2">
+                {/* 잘라내지 않는다 — 말없이 사라지면 보낸 줄 안다. 넘친 걸 보여주고 전송만 막는다.
+                  fill 이 02 인 것은 패널이 흰 표면이라서다 — 흰 배경에 흰 입력은 경계가 사라진다 */}
+                <textarea
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={handleKeyDown}
+                  rows={2}
+                  disabled={!canChat}
+                  aria-invalid={isTooLong}
+                  placeholder={canChat ? '메시지 입력' : '메시지를 보낼 수 없습니다'}
+                  className={`bg-bg-tertiary text-text-primary placeholder:text-text-muted flex-1 resize-none rounded-[var(--radius-sm)] border px-2.5 py-2 text-sm focus:outline-none disabled:opacity-50 ${
+                    isTooLong ? 'border-error' : 'border-border'
+                  }`}
+                />
+                {/* 텍스트 전송은 Enter 가 맡는다 — 버튼 자리는 이모지 반응 전용 */}
+                <EmojiSendButton onSend={sendEmoji} disabled={!canChat} />
+              </div>
+              {isTooLong && (
+                <p className="text-error mt-2 text-right text-xs">
+                  {bodyLength} / {MAX_BODY_LENGTH}자
+                </p>
+              )}
+              {!canChat && (
+                <p className="text-text-muted mt-2 text-xs">
+                  이 회의 토큰에는 메시지 전송 권한이 없습니다.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* 챗봇 탭 — 나에게만 보이는 단발 질의응답. 프로젝트 어시스턴트와 같은 API 를 쓴다 */}
+          <div className={tab === 'BOT' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+            <ChatbotConversation projectId={projectId} active={isOpen && tab === 'BOT'} />
+          </div>
+
+          {/* 문서·회의록 탭 — 열어 본 뒤에만 마운트한 채 남긴다. 회의 시작만으로 조회를 부르지
             않으면서, 한 번 본 뒤에는 목록 스크롤과 열어 둔 항목이 탭 전환에도 남는다. */}
-        {visited.has('DOCS') && (
-          <div className={tab === 'DOCS' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-            <DocumentsTab projectId={projectId} open={openDocument} onOpen={setOpenDocument} />
-          </div>
-        )}
-        {visited.has('MINUTES') && (
-          <div className={tab === 'MINUTES' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-            <MinutesTab projectId={projectId} open={openMinutes} onOpen={setOpenMinutes} />
-          </div>
-        )}
-      </div>
+          {visited.has('REFS') && (
+            <div className={tab === 'REFS' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+              <ReferenceDocsTab
+                projectId={projectId}
+                meetingId={meetingId}
+                open={openReference}
+                onOpen={setOpenReference}
+              />
+            </div>
+          )}
+          {visited.has('DOCS') && (
+            <div className={tab === 'DOCS' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+              <DocumentsTab projectId={projectId} open={openDocument} onOpen={setOpenDocument} />
+            </div>
+          )}
+          {visited.has('MINUTES') && (
+            <div className={tab === 'MINUTES' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+              <MinutesTab projectId={projectId} open={openMinutes} onOpen={setOpenMinutes} />
+            </div>
+          )}
+        </div>
       </MarkdownLinkInterceptContext.Provider>
     </aside>
   );
