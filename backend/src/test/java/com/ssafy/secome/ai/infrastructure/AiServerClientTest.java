@@ -8,14 +8,18 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.secome.ai.application.DraftSpec;
 import com.ssafy.secome.ai.application.GeneratedDraft;
+import com.ssafy.secome.ai.application.GeneratedTimelineEntry;
 import com.ssafy.secome.ai.application.InterviewQa;
 import com.ssafy.secome.ai.application.ProjectBrief;
 import com.ssafy.secome.ai.application.SectionSummaryData;
 import com.ssafy.secome.ai.application.TemplateRecommendation;
 import com.ssafy.secome.ai.application.TemplateSuggestion;
 import com.ssafy.secome.ai.application.TranscribedUtterance;
+import com.ssafy.secome.ai.application.TimelineMeetingNote;
+import com.ssafy.secome.ai.application.TimelinePeriodInput;
 import com.ssafy.secome.ai.application.TranscriptInput;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -33,7 +37,7 @@ class AiServerClientTest {
     // 타임아웃 커스터마이저는 여기 없음 — 순서상 개입할 수 없어서 테스트에선 적용 안 됨).
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    private final AiServerClient client = new AiServerClient(builder, "http://ai-test");
+    private final AiServerClient client = new AiServerClient(builder, new ObjectMapper(), "http://ai-test");
 
     @Test
     @DisplayName("finalize()는 회의 종료 요청을 보내고 응답을 그대로 역직렬화한다")
@@ -479,6 +483,132 @@ class AiServerClientTest {
                 .andRespond(withServerError());
 
         assertThatThrownBy(() -> client.recommendQuestions(BRIEF))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    // --- 연혁 항목 (ai/docs/API.md 4.8) ----------------------------------------
+
+    private static final String TIMELINE_RESPONSE = """
+            {
+              "headline": "반품 30일로 확대",
+              "decisions": [{"statement": "반품 30일"}, {"statement": "검수 후 환불"}],
+              "openIssues": [{"statement": "재공지 담당 미정"}],
+              "resolved": [],
+              "forecasts": [
+                {"horizon": "NEXT", "statement": "담당 지정", "reason": "보류 안건", "confidence": "HIGH"},
+                {"horizon": "AFTER_NEXT", "statement": "PG 심사", "reason": "리드타임", "confidence": "LOW"},
+                {"horizon": "NEXT", "statement": "문구 수정", "reason": "담당 미정", "confidence": "HIGH"}
+              ],
+              "forecastReview": [{"statement": "지난 제안", "verdict": "DONE"}],
+              "우리가모르는필드": "여기 남아 있어야 한다"
+            }""";
+
+    private static TimelinePeriodInput timelineInput(String previousBody) {
+        return new TimelinePeriodInput(
+                "2026-08-03 ~ 2026-08-09",
+                List.of(new TimelineMeetingNote("3차 회의", "# 회의록")),
+                List.of("요구사항 명세서"),
+                List.of(),
+                previousBody);
+    }
+
+    @Test
+    @DisplayName("compose()는 응답 본문을 손대지 않고 그대로 담는다 — 다음 구간에 통째로 되돌아가야 한다")
+    void compose_본문을_그대로_담는다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(TIMELINE_RESPONSE, MediaType.APPLICATION_JSON));
+
+        GeneratedTimelineEntry entry = client.compose(timelineInput(null));
+
+        assertThat(entry.body()).isEqualTo(TIMELINE_RESPONSE);
+        // 우리가 모르는 필드가 왕복에서 사라지지 않는다는 것이 이 테스트의 요점이다
+        assertThat(entry.body()).contains("우리가모르는필드");
+    }
+
+    @Test
+    @DisplayName("compose()는 접힌 카드가 쓸 숫자를 본문에서 세어 둔다")
+    void compose_숫자를_세어_둔다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withSuccess(TIMELINE_RESPONSE, MediaType.APPLICATION_JSON));
+
+        GeneratedTimelineEntry entry = client.compose(timelineInput(null));
+
+        assertThat(entry.headline()).isEqualTo("반품 30일로 확대");
+        assertThat(entry.decisionCount()).isEqualTo(2);
+        assertThat(entry.openIssueCount()).isEqualTo(1);
+        assertThat(entry.resolvedCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("compose()는 제안을 시야별로 갈라 담는다 — 화면이 두 칸으로 나뉘어 있다")
+    void compose_제안을_시야별로_나눈다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withSuccess(TIMELINE_RESPONSE, MediaType.APPLICATION_JSON));
+
+        GeneratedTimelineEntry entry = client.compose(timelineInput(null));
+
+        assertThat(entry.next().count()).isEqualTo(2);
+        assertThat(entry.next().headline()).isEqualTo("담당 지정");
+        assertThat(entry.next().body()).contains("담당 지정", "문구 수정").doesNotContain("PG 심사");
+        assertThat(entry.afterNext().count()).isEqualTo(1);
+        assertThat(entry.afterNext().body()).contains("PG 심사").doesNotContain("담당 지정");
+    }
+
+    @Test
+    @DisplayName("compose()는 제안이 없는 시야를 빈 값으로 둔다 — 근거가 없어 못 한 것이라 빈 칸이 맞다")
+    void compose_제안이_없는_시야는_빈_값이다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withSuccess("""
+                        {"headline": "머리말", "forecasts": []}""", MediaType.APPLICATION_JSON));
+
+        GeneratedTimelineEntry entry = client.compose(timelineInput(null));
+
+        assertThat(entry.next()).isNull();
+        assertThat(entry.afterNext()).isNull();
+    }
+
+    @Test
+    @DisplayName("compose()는 직전 구간 본문을 요청에 그대로 싣는다")
+    void compose_직전_본문을_그대로_싣는다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andExpect(content().json("""
+                        {"previousEntry": {"headline": "지난주", "forecasts": []}}"""))
+                .andRespond(withSuccess(TIMELINE_RESPONSE, MediaType.APPLICATION_JSON));
+
+        client.compose(timelineInput("{\"headline\":\"지난주\",\"forecasts\":[]}"));
+
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("compose()는 머리말이 비면 통신 실패로 다룬다 — 머리말 없는 카드는 저장할 값어치가 없다")
+    void compose_머리말이_비면_실패다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withSuccess("""
+                        {"headline": "  ", "decisions": []}""", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.compose(timelineInput(null)))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("compose()는 응답이 JSON 이 아니면 통신 실패로 다룬다")
+    void compose_JSON_이_아니면_실패다() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withSuccess("not json", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.compose(timelineInput(null)))
+                .isInstanceOf(AiServerCommunicationException.class);
+    }
+
+    @Test
+    @DisplayName("compose()는 AI 서버가 non-2xx를 주면 AiServerCommunicationException으로 변환한다")
+    void compose_서버_오류() {
+        server.expect(requestTo("http://ai-test/ai/projects/timeline-entry"))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.compose(timelineInput(null)))
                 .isInstanceOf(AiServerCommunicationException.class);
     }
 }

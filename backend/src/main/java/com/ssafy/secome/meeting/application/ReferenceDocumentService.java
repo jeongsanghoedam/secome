@@ -17,6 +17,7 @@ public class ReferenceDocumentService {
 
     private final MeetingReferenceDocumentRepository referenceDocumentRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
+    private final MeetingParticipationReader meetingParticipationReader;
 
     @Transactional
     public List<ReferenceDocumentResult> replace(Long meetingId, Long memberId, Set<UUID> documentIds) {
@@ -35,11 +36,19 @@ public class ReferenceDocumentService {
 
     @Transactional(readOnly = true)
     public List<ReferenceDocumentResult> getDocuments(Long meetingId, Long memberId) {
-        requireParticipant(meetingId, memberId);
+        requireProjectMember(meetingId, memberId);
 
         return referenceDocumentRepository.findByMeetingId(meetingId).stream()
                 .map(ReferenceDocumentResult::from)
                 .toList();
+    }
+
+    // 목록에 담기는 것은 프로젝트 문서라서, 팀원이면 문서 API 로 이미 읽을 수 있다.
+    // 회의에 초대받았는지로 여기서만 다시 막을 이유가 없다 (MeetingDetailService 와 같은 규칙).
+    private void requireProjectMember(Long meetingId, Long memberId) {
+        if (!meetingParticipationReader.isProjectMember(meetingId, memberId)) {
+            throw new NotProjectMemberException(memberId);
+        }
     }
 
     private void requireParticipant(Long meetingId, Long memberId) {

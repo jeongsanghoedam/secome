@@ -13,7 +13,7 @@ import { MEETINGS_QUERY_KEY, MEETING_DETAIL_QUERY_KEY, MeetingRole } from '@/hoo
 import { SESSIONS_QUERY_KEY } from '@/hooks/useMeetingSessions';
 import { SESSION_PROGRESS_QUERY_KEY } from '@/hooks/useSessionProgress';
 import { TRANSCRIPT_QUERY_KEY } from '@/hooks/useTranscript';
-import { api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { requestNotificationPermission, useJobWatchStore } from '@/store/useJobWatchStore';
 
 export interface JoinInfo {
@@ -108,7 +108,15 @@ export function useLiveKitRoom(
           setIsCamOn(false);
         }
       })
-      .catch(() => setError('회의 입장 API 호출 실패'));
+      // 조회는 팀원 전체에 열려 있어 초대받지 않은 사람도 이 URL 로 바로 들어올 수 있다 —
+      // 그때 서버가 주는 403 을 "왜 못 들어가는지"로 바꿔 말해 준다.
+      .catch((err) =>
+        setError(
+          err instanceof ApiError && err.status === 403
+            ? '초대받지 않은 회의입니다. 호스트에게 초대를 요청해주세요.'
+            : '회의 입장에 실패했습니다.',
+        ),
+      );
 
     return () => {
       cancelled = true;

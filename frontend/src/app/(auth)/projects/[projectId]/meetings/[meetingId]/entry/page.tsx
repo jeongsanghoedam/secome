@@ -10,6 +10,7 @@ import { useCanJoin } from '@/hooks/useCanJoin';
 import { useConnectedMembers } from '@/hooks/useConnectedMembers';
 import { useMeetingDetail } from '@/hooks/useMeetings';
 import { useMeetingSessions } from '@/hooks/useMeetingSessions';
+import { getMemberIdFromToken } from '@/hooks/useMember';
 
 import { EntryActionBar } from './components/EntryActionBar';
 import { ParticipantsPanel } from './components/ParticipantsPanel';
@@ -33,6 +34,15 @@ export default function MeetingEntryPage() {
   // 시작 시각이 지난(진행 중인) 회의는 세션을 고치지 못한다 — 저장하면 세션이
   // 전부 재생성되어 진행 이력이 초기화되기 때문. useCanJoin 이 10초마다 갱신한다.
   const hasStarted = !!startAt && minutesLeft <= 0;
+
+  const participants = meeting?.participants ?? [];
+  // 초대받지 않은 팀원도 이 페이지를 볼 수 있다 — 조회는 프로젝트 멤버 전체에 열려 있고,
+  // 입장·수정만 초대받은 참가자로 제한된다. 그 경계를 서버가 403 으로 알려 주기 전에
+  // 화면에서 먼저 알려 준다.
+  // 내 memberId 는 토큰에서 바로 읽는다 — 프로필 조회(useCurrentMember)를 기다리면 그
+  // 사이 참가자인 사람도 "초대받지 않음"으로 잠깐 잘못 보인다.
+  const myMemberId = getMemberIdFromToken();
+  const isInvited = participants.some((p) => p.memberId === myMemberId);
 
   const [activeTab, setActiveTab] = useState<'SESSION' | 'REFERENCES'>('SESSION');
 
@@ -82,7 +92,7 @@ export default function MeetingEntryPage() {
           <div className="border-border flex flex-col border-b pb-6 lg:w-72 lg:shrink-0 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
             <div className="h-100 lg:h-auto lg:min-h-0 lg:flex-1">
               <ParticipantsPanel
-                participants={meeting?.participants ?? []}
+                participants={participants}
                 connectedMembers={connectedMembers}
               />
             </div>
@@ -134,10 +144,10 @@ export default function MeetingEntryPage() {
                 <SessionPlanPanel
                   meetingId={meetingId}
                   projectId={projectId}
-                  readOnly={hasStarted}
+                  readOnly={hasStarted || !isInvited}
                 />
               ) : (
-                <ReferenceDocumentsPanel meetingId={meetingId} />
+                <ReferenceDocumentsPanel meetingId={meetingId} readOnly={!isInvited} />
               )}
             </div>
           </div>
@@ -148,7 +158,8 @@ export default function MeetingEntryPage() {
       <EntryActionBar
         canJoin={canJoin}
         minutesLeft={minutesLeft}
-        participants={meeting?.participants ?? []}
+        isInvited={isInvited}
+        participants={participants}
         meetingStatus={meeting?.status}
         onJoin={handleJoin}
       />
