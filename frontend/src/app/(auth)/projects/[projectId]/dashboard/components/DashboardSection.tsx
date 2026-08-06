@@ -65,7 +65,9 @@ export function DashboardSection({
         </div>
       ) : isEmpty ? (
         <div className="flex flex-col items-start gap-3 py-6">
-          <p className="text-text-muted text-sm">{emptyText}</p>
+          {/* break-keep: 한글은 기본값(word-break: normal)에서 음절 단위로 끊겨
+              "AI 회의 / 록을" 처럼 낱말 중간에서 줄이 넘어간다. 띄어쓰기에서만 끊는다 */}
+          <p className="text-text-muted text-sm break-keep">{emptyText}</p>
           {emptyAction}
         </div>
       ) : (
@@ -111,7 +113,7 @@ export function DashboardRow({
         </div>
         <p className="text-text-secondary mt-0.5 text-xs">{meta}</p>
         {description && (
-          <p className="text-text-secondary mt-1 line-clamp-2 text-xs leading-relaxed">
+          <p className="text-text-secondary mt-1 line-clamp-2 text-xs leading-relaxed break-keep">
             {description}
           </p>
         )}

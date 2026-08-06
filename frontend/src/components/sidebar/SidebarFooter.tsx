@@ -1,25 +1,17 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, RefreshCw, Settings, User } from 'lucide-react';
+import { LogOut, Settings, User } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { toast } from '@/components/common/Toast';
-import { useCurrentMember, type Member } from '@/hooks/useMember';
-import { API_BASE_PATH, api } from '@/lib/api';
-import {
-  REISSUE_PATH,
-  accessTokenCookieValue,
-  accessTokenRemainingSeconds,
-  readAccessTokenCookie,
-} from '@/lib/auth';
+import { useCurrentMember } from '@/hooks/useMember';
+import { api } from '@/lib/api';
 
 export default function SidebarFooter() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: member, isLoading } = useCurrentMember();
-  const [isReissuing, setIsReissuing] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRootRef = useRef<HTMLDivElement>(null);
 
@@ -51,44 +43,6 @@ export default function SidebarFooter() {
     // 같은 브라우저에서 다른 계정으로 로그인했을 때 이전 계정의 프로젝트·문서 캐시가 비치지 않게 한다
     queryClient.clear();
     router.push('/login');
-  };
-
-  /**
-   * [테스트용] AT 만료 → RT 재발급 → 원요청 재시도 경로를 손으로 태운다.
-   *
-   * 리이슈 엔드포인트를 직접 부르지 않는다. 그러면 정작 검증하고 싶은
-   * api.ts 의 401 인터셉터를 건너뛰기 때문이다. 대신 AT 를 일부러 무효화해
-   * 실제 401 을 유발하고, 인터셉터가 복구하는지를 본다.
-   */
-  const handleReissueTest = async () => {
-    if (!member || isReissuing) return;
-
-    setIsMenuOpen(false);
-    setIsReissuing(true);
-    try {
-      const before = accessTokenRemainingSeconds(readAccessTokenCookie());
-
-      // RT 가 살아있는지 먼저 확인한다. AT 를 망가뜨린 뒤 리이슈가 실패하면
-      // api.ts 가 곧바로 재로그인으로 보내버리므로, 여기서 끊어야 안전하다.
-      const probe = await fetch(`${API_BASE_PATH}${REISSUE_PATH}`, { method: 'POST' });
-      if (!probe.ok) {
-        toast.error(`리이슈 거부 (${probe.status}) — RT 쿠키가 없거나 만료됐습니다`);
-        return;
-      }
-
-      // 백엔드가 확실히 401 을 주도록 AT 를 무효 토큰으로 덮는다.
-      document.cookie = accessTokenCookieValue('invalid.for.test', 60);
-      await api.get<Member>(`/api/members/${member.memberId}`);
-
-      const after = accessTokenRemainingSeconds(readAccessTokenCookie());
-      toast.success(`401 → 재발급 → 재시도 성공 (AT 잔여 ${before ?? '?'}s → ${after ?? '?'}s)`);
-    } catch (error) {
-      toast.error(
-        `재발급 경로 실패: ${error instanceof Error ? error.message : '알 수 없는 오류'}`,
-      );
-    } finally {
-      setIsReissuing(false);
-    }
   };
 
   if (isLoading) {
@@ -141,21 +95,16 @@ export default function SidebarFooter() {
         <button
           type="button"
           onClick={() => setIsMenuOpen((prev) => !prev)}
-          disabled={isReissuing}
           title="설정"
           aria-label="설정 메뉴"
           aria-expanded={isMenuOpen}
-          className="text-text-secondary hover:bg-bg-hover hover:text-text-primary rounded-md p-1.5 transition-colors disabled:opacity-50"
+          className="text-text-secondary hover:bg-bg-hover hover:text-text-primary rounded-md p-1.5 transition-colors"
         >
-          {isReissuing ? (
-            <RefreshCw size={18} className="animate-spin" />
-          ) : (
-            // 메뉴가 열려 있는 동안 살짝 돌려 "열림"을 아이콘 자체로 알린다
-            <Settings
-              size={18}
-              className={`transition-transform duration-200 ${isMenuOpen ? 'rotate-45' : ''}`}
-            />
-          )}
+          {/* 메뉴가 열려 있는 동안 살짝 돌려 "열림"을 아이콘 자체로 알린다 */}
+          <Settings
+            size={18}
+            className={`transition-transform duration-200 ${isMenuOpen ? 'rotate-45' : ''}`}
+          />
         </button>
 
         {/* 사이드바 최하단이라 위로 펼친다 */}
@@ -167,15 +116,6 @@ export default function SidebarFooter() {
               className="text-error hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors"
             >
               <LogOut size={14} /> 로그아웃
-            </button>
-            {/* [테스트용] 원래 설정 버튼에 얹혀 있던 토큰 재발급 검증 — 메뉴 항목으로 옮겨 유지한다. */}
-            <button
-              type="button"
-              onClick={handleReissueTest}
-              title="[테스트] AT 무효화 → RT 재발급 → 원요청 재시도"
-              className="text-text-secondary hover:bg-bg-hover flex w-full items-center gap-2 px-3 py-1.5 text-xs transition-colors"
-            >
-              <RefreshCw size={14} /> [테스트] 토큰 재발급
             </button>
           </div>
         )}

@@ -225,25 +225,32 @@
      LAYOUT  (Slack/Discord 3-column + Notion 문서 뷰)
      ════════════════════════════════════════════════ */
 
-  --thread-panel-width: 360px;
+  /* 레이아웃 치수도 rem 이다 — 배율을 올리면 콘텐츠와 함께 커져야 비율이 유지된다.
+     값은 루트 16px 기준 360·48·900px 와 같다. */
+  --thread-panel-width: 22.5rem;
   /* 스레드·상세 패널 (우측) */
-  --topbar-height: 48px;
+  --topbar-height: 3rem;
   /* 상단 네비게이션 바 */
 
-  --content-max-width: 900px;
+  --content-max-width: 56.25rem;
   /* 문서 본문 최대 너비 */
 
   /* ════════════════════════════════════════════════
-     SPACING  (base 4px)
-     ════════════════════════════════════════════════ */
+     SPACING  (base 4px = 0.25rem)
+     ════════════════════════════════════════════════
 
-  --spacing-1: 4px;
-  --spacing-2: 8px;
-  --spacing-3: 12px;
-  --spacing-4: 16px;
-  --spacing-5: 20px;
-  --spacing-6: 24px;
-  --spacing-8: 32px;
+     rem 으로 적는다 — px 로 박으면 p-1~8·gap-1~8·h-8 처럼 가장 많이 쓰는 단이
+     루트 글자 크기를 무시한다. 그러면 아래 html 의 앱 배율도, 사용자의 브라우저 글꼴
+     확대 설정도 "글자만 커지고 여백은 그대로"가 되어 레이아웃이 어긋난다.
+     값은 루트 16px 기준 4·8·12…px 와 정확히 같다. */
+
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
 
   /* ════════════════════════════════════════════════
      TYPOGRAPHY
@@ -254,17 +261,33 @@
      그 외 단계는 기본 유틸을 쓴다: H1=text-2xl, H2=text-lg, Body=text-sm, Caption=text-xs */
   --text-h3: 0.9375rem;
   --text-h3--line-height: 1.5;
+
+  /* 문서 제목(노션식 40px) — 본문 UI 스케일 밖의 단 하나뿐인 예외.
+     em 이라 문서 표면(.doc-surface)의 글자 크기를 따라간다 = 문서 배율에 반응한다.
+     2.8571em × 14px = 40px. */
+  --text-doc-title: 2.8571em;
+  --text-doc-title--line-height: 1.25;
 }
 
 /* ────────────────────────────────────────────────
    GLOBAL BASE STYLES
    ──────────────────────────────────────────────── */
 
+/* 앱 배율 — 요소가 자잘해서 읽기 어렵다는 피드백에, 브라우저 배율 110% 가 더 낫다는
+   의견이 모여 그 상태를 기본값으로 굳혔다. rem·em 으로 짠 모든 크기가 여기에 걸린다.
+
+   px 가 아니라 % 여야 한다: px 로 박으면 사용자가 브라우저에서 키운 기본 글꼴이
+   무력화된다(접근성 회귀). % 는 그 값에 곱해진다. */
+html {
+  font-size: 110%;
+}
+
 body {
   background-color: var(--color-bg-primary);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  /* 클래스 없는 상속 텍스트의 기준 — text-sm 과 같은 값(rem)이라 배율을 따라간다 */
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 
@@ -279,7 +302,8 @@ code,
 kbd,
 pre {
   font-family: var(--font-mono);
-  font-size: 13px;
+  /* 본문보다 한 단 작게. rem = 루트 16px 기준 13px */
+  font-size: 0.8125rem;
 }
 
 /* ────────────────────────────────────────────────
@@ -318,36 +342,47 @@ pre {
    TIPTAP EDITOR CONTENT
    ──────────────────────────────────────────────── */
 
+/* 문서 읽기·쓰기 표면 — **문서 배율(--doc-scale)의 경계**.
+   rem 은 언제나 루트 기준이라 하위 트리만 키울 수 없다. 그래서 이 표면의 글자 크기를
+   배율로 정하고, 안쪽 문서 스타일(아래 .tiptap · 제목 토큰)을 모두 em 배수로 짜서
+   이 값을 따라가게 한다. --doc-scale 이 없는 곳(회의록·채팅)은 1 로 떨어져 그대로다. */
+.doc-surface {
+  font-size: calc(var(--doc-scale, 1) * var(--text-sm));
+}
+
+/* 아래 크기는 전부 em 이다 — 문서 배율에 반응해야 하기 때문이다.
+   각 값은 "그 요소 자신의 글자 크기" 기준이라(margin 은 font-size 배수),
+   주석의 px 는 기준 글자 14px 에서의 환산값이다. rem 을 섞으면 배율에서 어긋난다. */
 .tiptap {
   outline: none;
 }
 .tiptap h2 {
-  font-size: 24px;
+  font-size: 1.7143em; /* 24px */
   font-weight: 700;
-  margin-top: var(--spacing-6);
-  margin-bottom: var(--spacing-2);
+  margin-top: 1em; /* 24px */
+  margin-bottom: 0.3333em; /* 8px */
 }
 .tiptap h3 {
-  font-size: 18px;
+  font-size: 1.2857em; /* 18px */
   font-weight: 600;
-  margin-top: var(--spacing-5);
-  margin-bottom: var(--spacing-2);
+  margin-top: 1.1111em; /* 20px */
+  margin-bottom: 0.4444em; /* 8px */
 }
 .tiptap h4 {
-  font-size: 15px;
+  font-size: 1.0714em; /* 15px */
   font-weight: 600;
-  margin-top: var(--spacing-4);
-  margin-bottom: var(--spacing-1);
+  margin-top: 1.0667em; /* 16px */
+  margin-bottom: 0.2667em; /* 4px */
 }
 .tiptap p {
-  margin-top: var(--spacing-2);
-  margin-bottom: var(--spacing-2);
+  margin-top: 0.5714em; /* 8px */
+  margin-bottom: 0.5714em;
 }
 .tiptap ul,
 .tiptap ol {
-  padding-left: var(--spacing-6);
-  margin-top: var(--spacing-2);
-  margin-bottom: var(--spacing-2);
+  padding-left: 1.7143em; /* 24px */
+  margin-top: 0.5714em; /* 8px */
+  margin-bottom: 0.5714em;
 }
 .tiptap ul {
   list-style: disc;
@@ -355,20 +390,26 @@ pre {
 .tiptap ol {
   list-style: decimal;
 }
+/* 코드는 본문보다 한 단 작다(13/14). 전역 code 규칙은 rem 이라 문서 배율을 못 따라오므로
+   문서 안에서만 em 으로 덮는다. pre > code 는 pre 에서 이미 줄어든 크기를 물려받아야
+   한다 — 1em 으로 끊지 않으면 중첩되어 두 번 작아진다. */
 .tiptap code {
+  font-size: 0.9286em; /* 13px */
   background-color: var(--color-bg-code);
   border-radius: 4px;
-  padding: 2px 4px;
+  padding: 0.1538em 0.3077em; /* 2px 4px */
 }
 .tiptap pre {
+  font-size: 0.9286em; /* 13px */
   background-color: var(--color-bg-code);
   border-radius: var(--radius-sm);
-  padding: var(--spacing-3) var(--spacing-4);
-  margin-top: var(--spacing-2);
-  margin-bottom: var(--spacing-2);
+  padding: 0.9231em 1.2308em; /* 12px 16px */
+  margin-top: 0.6154em; /* 8px */
+  margin-bottom: 0.6154em;
   overflow-x: auto;
 }
 .tiptap pre code {
+  font-size: 1em;
   background-color: transparent;
   padding: 0;
 }
@@ -384,17 +425,17 @@ pre {
    ──────────────────────────────────────────────── */
 
 .chat-markdown h1 {
-  font-size: 18px;
+  font-size: 1.125rem; /* 18px */
   font-weight: 600;
   margin: var(--spacing-2) 0 var(--spacing-1);
 }
 .chat-markdown h2 {
-  font-size: 16px;
+  font-size: 1rem; /* 16px */
   font-weight: 600;
   margin: var(--spacing-2) 0 var(--spacing-1);
 }
 .chat-markdown h3 {
-  font-size: 15px;
+  font-size: 0.9375rem; /* 15px */
   font-weight: 600;
   margin: var(--spacing-2) 0 var(--spacing-1);
 }
