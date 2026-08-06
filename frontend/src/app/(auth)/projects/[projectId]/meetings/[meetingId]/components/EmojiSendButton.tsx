@@ -142,7 +142,7 @@ export function EmojiSendButton({
             </button>
           ))}
           {/* 말풍선 꼬리 — 팝업과 같은 면·테두리를 45도 돌려 잇는다 */}
-          <span className="bg-bg-primary border-border absolute right-4 -bottom-[6px] h-2.5 w-2.5 rotate-45 border-r border-b" />
+          <span className="bg-bg-primary border-border absolute right-4 -bottom-1.5 h-2.5 w-2.5 rotate-45 border-r border-b" />
         </div>
       )}
 
