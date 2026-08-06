@@ -4,15 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ssafy.secome.project.application.ProjectNotFoundException;
+import com.ssafy.secome.timeline.application.InvalidTimelinePeriodException;
 import com.ssafy.secome.timeline.application.NotProjectMemberException;
 import com.ssafy.secome.timeline.application.TimelineEntryResult;
+import com.ssafy.secome.timeline.application.TimelineRegenerationInProgressException;
+import com.ssafy.secome.timeline.application.TimelineRegenerationJobNotFoundException;
+import com.ssafy.secome.timeline.application.TimelineRegenerationJobService;
+import com.ssafy.secome.timeline.application.TimelineRegenerationResult;
 import com.ssafy.secome.timeline.application.TimelineService;
 import com.ssafy.secome.timeline.domain.EntryKind;
+import com.ssafy.secome.timeline.domain.RegenerationStatus;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -44,6 +52,9 @@ class TimelineControllerTest {
 
     @MockitoBean
     private TimelineService timelineService;
+
+    @MockitoBean
+    private TimelineRegenerationJobService timelineRegenerationJobService;
 
     @Test
     @DisplayName("GET 정상이면 200 과 최신 구간부터의 entries 를 반환한다")
@@ -152,6 +163,67 @@ class TimelineControllerTest {
         mockMvc.perform(get("/projects/1/timeline"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_007"));
+    }
+
+    // --- 재생성 -----------------------------------------------------------------
+
+    @Test
+    @DisplayName("재생성 요청은 기다리지 않고 202 와 jobId 를 돌려준다 — AI 가 20초~2분 걸린다")
+    void 재생성_202() throws Exception {
+        when(timelineRegenerationJobService.request(eq(1L), eq("2026-08-03"), any())).thenReturn(42L);
+
+        mockMvc.perform(post("/projects/1/timeline/2026-08-03/regenerate").with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.jobId").value(42));
+    }
+
+    @Test
+    @DisplayName("월요일이 아닌 날짜면 400 TIMELINE_004 — 500 이 나가면 안 된다")
+    void 재생성_400() throws Exception {
+        when(timelineRegenerationJobService.request(eq(1L), eq("2026-08-05"), any()))
+                .thenThrow(new InvalidTimelinePeriodException("2026-08-05", new IllegalArgumentException()));
+
+        mockMvc.perform(post("/projects/1/timeline/2026-08-05/regenerate").with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TIMELINE_004"));
+    }
+
+    @Test
+    @DisplayName("이미 도는 중이면 409 TIMELINE_005 — 더블클릭으로 gpt-5 를 두 번 부르지 않는다")
+    void 재생성_409() throws Exception {
+        when(timelineRegenerationJobService.request(eq(1L), eq("2026-08-03"), any()))
+                .thenThrow(new TimelineRegenerationInProgressException(1L, LocalDate.of(2026, 8, 3)));
+
+        mockMvc.perform(post("/projects/1/timeline/2026-08-03/regenerate").with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIMELINE_005"));
+    }
+
+    @Test
+    @DisplayName("폴링은 상태와 실패 사유를 준다 — 만들어진 항목은 여기 실리지 않는다")
+    void 재생성_상태조회() throws Exception {
+        when(timelineRegenerationJobService.get(eq(1L), eq(42L), any())).thenReturn(
+                new TimelineRegenerationResult(42L, LocalDate.of(2026, 8, 3),
+                        RegenerationStatus.FAILED, "그 주에는 회의록이 없습니다.",
+                        Instant.parse("2026-08-10T00:05:00Z")));
+
+        mockMvc.perform(get("/projects/1/timeline/regenerations/42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andExpect(jsonPath("$.periodStart").value("2026-08-03"))
+                .andExpect(jsonPath("$.failureReason").value("그 주에는 회의록이 없습니다."))
+                .andExpect(jsonPath("$.body").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("없는 잡을 물으면 404 TIMELINE_006")
+    void 재생성_상태조회_404() throws Exception {
+        when(timelineRegenerationJobService.get(eq(1L), eq(99L), any()))
+                .thenThrow(new TimelineRegenerationJobNotFoundException(99L));
+
+        mockMvc.perform(get("/projects/1/timeline/regenerations/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TIMELINE_006"));
     }
 
     private static TimelineEntryResult actualResult() {

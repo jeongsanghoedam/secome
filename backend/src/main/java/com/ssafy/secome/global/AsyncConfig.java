@@ -21,4 +21,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    // 연혁 재생성. 문서 갱신보다 좁게 잡는다 — AI 서버가 이 엔드포인트만 따로 동시 3으로 막고
+    // 있어서(ai/projects/service.py 의 세마포어), 그 이상은 저쪽에서 줄만 선다.
+    //
+    // 큐를 둔다. 같은 구간의 중복 요청은 잡 서비스가 이미 막아서 한꺼번에 몰릴 수 있는 수가
+    // 프로젝트 수를 넘지 않고, 기다리는 동안의 상태(PENDING)가 화면에 그대로 정직하게 보인다.
+    // 큐 없이 튕기면 이미 저장된 잡 행이 PENDING 으로 남아 그 구간을 영원히 막는다.
+    @Bean
+    ThreadPoolTaskExecutor timelineRegenerationExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(3);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("timeline-regen-");
+        executor.initialize();
+        return executor;
+    }
 }

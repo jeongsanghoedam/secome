@@ -85,7 +85,10 @@ public enum ErrorCode {
 
     TIMELINE_001(HttpStatus.FORBIDDEN, "TIMELINE_001", "해당 프로젝트의 멤버가 아닙니다."),
     TIMELINE_002(HttpStatus.BAD_REQUEST, "TIMELINE_002", "그 주에는 회의록이 없어 연혁을 만들 수 없습니다."),
-    TIMELINE_003(HttpStatus.CONFLICT, "TIMELINE_003", "그 주의 타임라인이 방금 다른 요청으로 만들어졌습니다.");
+    TIMELINE_003(HttpStatus.CONFLICT, "TIMELINE_003", "그 주의 타임라인이 방금 다른 요청으로 만들어졌습니다."),
+    TIMELINE_004(HttpStatus.BAD_REQUEST, "TIMELINE_004", "구간은 그 주 월요일 날짜로 지정해야 합니다."),
+    TIMELINE_005(HttpStatus.CONFLICT, "TIMELINE_005", "그 주는 이미 다시 만드는 중입니다."),
+    TIMELINE_006(HttpStatus.NOT_FOUND, "TIMELINE_006", "해당 재생성 작업을 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;
