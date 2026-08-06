@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.timeline.domain.RegenerationStatus;
+import com.ssafy.secome.timeline.domain.TimelinePeriod;
 import com.ssafy.secome.timeline.domain.TimelineRegenerationJob;
 import com.ssafy.secome.timeline.domain.TimelineRegenerationJobRepository;
 import java.time.LocalDate;
@@ -33,6 +34,7 @@ class TimelineRegenerationJobServiceTest {
     private static final Long PROJECT = 1L;
     private static final Long MEMBER = 7L;
     private static final String MONDAY = "2026-08-03";
+    private static final TimelinePeriod PERIOD = new TimelinePeriod(LocalDate.of(2026, 8, 3));
 
     @Mock private ProjectMembershipReader projectMembershipReader;
     @Mock private TimelineRegenerationJobRepository jobRepository;
@@ -89,14 +91,18 @@ class TimelineRegenerationJobServiceTest {
     }
 
     @Test
-    @DisplayName("이미 도는 중이면 거절한다 — 더블클릭으로 gpt-5 를 두 번 부르지 않는다")
-    void 이미_도는_중이면_거절한다() {
+    @DisplayName("이미 도는 잡이 있으면 그것을 돌려준다 — 거절하면 부르는 쪽이 그 잡을 따라갈 수 없다")
+    void 이미_도는_잡을_돌려준다() {
         givenMember();
-        when(jobRepository.existsByProjectIdAndPeriodStartAndStatusIn(
-                eq(PROJECT), eq(LocalDate.of(2026, 8, 3)), any())).thenReturn(true);
+        when(jobRepository.findFirstByProjectIdAndPeriodStartAndStatusInOrderByIdDesc(
+                eq(PROJECT), eq(LocalDate.of(2026, 8, 3)), any()))
+                .thenReturn(Optional.of(withId(
+                        TimelineRegenerationJob.queue(PROJECT, PERIOD, MEMBER), 7L)));
 
-        assertThatThrownBy(() -> timelineRegenerationJobService.request(PROJECT, MONDAY, MEMBER))
-                .isInstanceOf(TimelineRegenerationInProgressException.class);
+        Long jobId = timelineRegenerationJobService.request(PROJECT, MONDAY, MEMBER);
+
+        assertThat(jobId).isEqualTo(7L);
+        // 더블클릭이 이 길로 흡수된다 — gpt-5 는 한 번만 나간다
         verify(jobRepository, never()).save(any());
         verify(processor, never()).process(anyLong());
     }

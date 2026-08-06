@@ -54,15 +54,15 @@ public class TimelineController {
             summary = "구간 재생성 요청",
             description = "그 구간의 요약을 다시 만듭니다. AI 호출이 20초~2분 걸려 여기서 기다리지 않고 "
                     + "202 와 jobId 를 먼저 돌려줍니다. 진행 상태는 아래 폴링 API 로 확인하고, "
-                    + "COMPLETED 를 보면 연혁 조회를 다시 하면 됩니다.\n\n"
+                    + "COMPLETED 를 보면 연혁 조회를 다시 하면 됩니다. 그 구간이 이미 재생성 중이면 "
+                    + "거절하지 않고 **도는 중인 jobId 를 그대로** 돌려줍니다 — AI 는 한 번만 호출됩니다.\n\n"
                     + "이미 도래한 구간의 제안(FORECAST)은 채점의 기준선이라 이 요청으로도 바뀌지 않습니다."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "202", description = "재생성 큐에 들어감",
                     content = @Content(schema = @Schema(implementation = TimelineRegenerationResponse.class))),
             @ApiResponse(responseCode = "400", description = "TIMELINE_004: week 가 그 주 월요일이 아님"),
-            @ApiResponse(responseCode = "403", description = "TIMELINE_001: 해당 프로젝트의 멤버가 아님"),
-            @ApiResponse(responseCode = "409", description = "TIMELINE_005: 그 주는 이미 다시 만드는 중")
+            @ApiResponse(responseCode = "403", description = "TIMELINE_001: 해당 프로젝트의 멤버가 아님")
     })
     @PostMapping("/projects/{projectId}/timeline/{week}/regenerate")
     public ResponseEntity<TimelineRegenerationResponse> regenerate(

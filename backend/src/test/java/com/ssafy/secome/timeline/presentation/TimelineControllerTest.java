@@ -14,7 +14,6 @@ import com.ssafy.secome.project.application.ProjectNotFoundException;
 import com.ssafy.secome.timeline.application.InvalidTimelinePeriodException;
 import com.ssafy.secome.timeline.application.NotProjectMemberException;
 import com.ssafy.secome.timeline.application.TimelineEntryResult;
-import com.ssafy.secome.timeline.application.TimelineRegenerationInProgressException;
 import com.ssafy.secome.timeline.application.TimelineRegenerationJobNotFoundException;
 import com.ssafy.secome.timeline.application.TimelineRegenerationJobService;
 import com.ssafy.secome.timeline.application.TimelineRegenerationResult;
@@ -186,17 +185,6 @@ class TimelineControllerTest {
         mockMvc.perform(post("/projects/1/timeline/2026-08-05/regenerate").with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("TIMELINE_004"));
-    }
-
-    @Test
-    @DisplayName("이미 도는 중이면 409 TIMELINE_005 — 더블클릭으로 gpt-5 를 두 번 부르지 않는다")
-    void 재생성_409() throws Exception {
-        when(timelineRegenerationJobService.request(eq(1L), eq("2026-08-03"), any()))
-                .thenThrow(new TimelineRegenerationInProgressException(1L, LocalDate.of(2026, 8, 3)));
-
-        mockMvc.perform(post("/projects/1/timeline/2026-08-03/regenerate").with(csrf()))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("TIMELINE_005"));
     }
 
     @Test

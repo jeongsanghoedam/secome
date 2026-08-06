@@ -7,6 +7,7 @@ import com.ssafy.secome.timeline.domain.TimelineRegenerationJob;
 import com.ssafy.secome.timeline.domain.TimelineRegenerationJobRepository;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
@@ -28,16 +29,22 @@ public class TimelineRegenerationJobService {
     private final TimelineRegenerationProcessor processor;
 
     /**
+     * <b>이미 도는 잡이 있으면 그것을 돌려준다.</b> 부르는 쪽이 원한 것("이 주를 다시 만들라")은
+     * 이미 일어나는 중이라 거절할 이유가 없고, 거절하면 부르는 쪽이 그 잡을 따라갈 방법이 없어
+     * 진행 상황을 영영 못 본다. 더블클릭도 이 길로 자연스럽게 흡수된다 — gpt-5 는 한 번만 나간다.
+     *
      * @param week 구간의 그 주 월요일 ({@code YYYY-MM-DD})
      * @return 폴링에 쓸 잡 ID
      */
     public Long request(Long projectId, String week, Long requesterId) {
         requireMember(projectId, requesterId);
         TimelinePeriod period = toPeriod(week);
-        // 더블클릭 한 번에 gpt-5 호출이 두 번 나가지 않게 요청 단계에서 끊는다.
-        if (jobRepository.existsByProjectIdAndPeriodStartAndStatusIn(
-                projectId, period.start(), RegenerationStatus.active())) {
-            throw new TimelineRegenerationInProgressException(projectId, period.start());
+        Optional<Long> running = jobRepository
+                .findFirstByProjectIdAndPeriodStartAndStatusInOrderByIdDesc(
+                        projectId, period.start(), RegenerationStatus.active())
+                .map(TimelineRegenerationJob::getId);
+        if (running.isPresent()) {
+            return running.get();
         }
 
         TimelineRegenerationJob job =

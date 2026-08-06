@@ -14,6 +14,7 @@ import { kstWeekStart } from '@/lib/timeline';
  * - 회의록 1건인 주와 2건인 주 → 한 줄 표현과 목록 표현이 둘 다 보이는지
  * - changedDocs 에 있는데 links.documents 에 없는 제목 → 링크 없이 평문으로 남는지
  * - 회의는 했지만 회의록이 없는 주(links.meetings 빈 배열) → 근거 줄이 아예 안 뜨는지
+ * - 3주 전 구간의 재생성은 늘 실패한다 → failureReason 이 그대로 보이는지
  */
 const week = (offset: number) => kstWeekStart(Date.now(), offset);
 
@@ -383,19 +384,103 @@ const THREE_WEEKS_AGO = {
   },
 };
 
+/** periodStart 내림차순 — 최신(미래)이 앞이다 */
+const ENTRIES = [
+  IN_TWO_WEEKS,
+  NEXT_WEEK,
+  CURRENT,
+  CURRENT_STALE_FORECAST,
+  LAST_WEEK,
+  TWO_WEEKS_AGO,
+  THREE_WEEKS_AGO,
+];
+
+/**
+ * 구간 재생성 잡. 실서버는 70초쯤 걸리지만 목은 8초로 줄인다 — 폴링이 도는지,
+ * 버튼이 진행 중으로 잠기는지 보는 게 목적이지 기다리는 게 목적이 아니다.
+ */
+const MOCK_REGENERATION_MS = 8_000;
+
+/** 이 구간만 실패로 끝난다 — failureReason 이 화면에 어떻게 붙는지 눌러 보는 자리다 */
+const FAILING_WEEK = THREE_WEEKS_AGO.periodStart;
+
+interface MockRegenerationJob {
+  jobId: number;
+  periodStart: string;
+  startedAt: number;
+}
+
+const jobs = new Map<number, MockRegenerationJob>();
+let nextJobId = 1;
+
+/**
+ * 그 구간을 다시 요약해 낸 시각. 완료 뒤 목록의 `generatedAt` 이 실제로 바뀌어야
+ * "COMPLETED → 연혁 다시 조회" 가 화면에서 확인된다(목 데이터는 그 밖엔 변할 게 없다).
+ */
+const regeneratedAt = new Map<string, string>();
+
+const isRunning = (job: MockRegenerationJob) => Date.now() - job.startedAt < MOCK_REGENERATION_MS;
+
+const error = (code: string, status: number, message: string) =>
+  HttpResponse.json({ code, status, message }, { status });
+
 export const timelineHandlers = [
   http.get('/api/projects/:projectId/timeline', () => {
-    // periodStart 내림차순 — 최신(미래)이 앞이다
     return HttpResponse.json({
-      entries: [
-        IN_TWO_WEEKS,
-        NEXT_WEEK,
-        CURRENT,
-        CURRENT_STALE_FORECAST,
-        LAST_WEEK,
-        TWO_WEEKS_AGO,
-        THREE_WEEKS_AGO,
-      ],
+      entries: ENTRIES.map((entry) => {
+        const regenerated = regeneratedAt.get(entry.periodStart);
+        // FORECAST 는 재생성 대상이 아니라 덮어쓸 일이 없다
+        return regenerated && entry.kind === 'ACTUAL'
+          ? { ...entry, generatedAt: regenerated }
+          : entry;
+      }),
+    });
+  }),
+
+  http.post('/api/projects/:projectId/timeline/:week/regenerate', ({ params }) => {
+    const week = String(params.week);
+
+    const parsed = Date.parse(`${week}T00:00:00Z`);
+    if (Number.isNaN(parsed) || kstWeekStart(parsed) !== week) {
+      return error('TIMELINE_004', 400, '구간 시작일은 월요일이어야 합니다.');
+    }
+
+    // 이미 도는 잡이 있으면 거절하지 않고 그것을 돌려준다 — 서버와 같은 규칙이다
+    const running = [...jobs.values()].find((job) => job.periodStart === week && isRunning(job));
+    if (running) {
+      return HttpResponse.json({ jobId: running.jobId }, { status: 202 });
+    }
+
+    const jobId = nextJobId++;
+    jobs.set(jobId, { jobId, periodStart: week, startedAt: Date.now() });
+    return HttpResponse.json({ jobId }, { status: 202 });
+  }),
+
+  http.get('/api/projects/:projectId/timeline/regenerations/:jobId', ({ params }) => {
+    const job = jobs.get(Number(params.jobId));
+    if (!job) return error('TIMELINE_006', 404, '재생성 작업을 찾을 수 없습니다.');
+
+    const elapsed = Date.now() - job.startedAt;
+    const failed = job.periodStart === FAILING_WEEK;
+    // 첫 몇 초는 큐에 걸려 있는 PENDING — 두 상태를 다 지나가야 화면이 둘을 같게 다루는지 보인다
+    const status =
+      elapsed < MOCK_REGENERATION_MS / 4
+        ? 'PENDING'
+        : elapsed < MOCK_REGENERATION_MS
+          ? 'PROCESSING'
+          : failed
+            ? 'FAILED'
+            : 'COMPLETED';
+
+    if (status === 'COMPLETED') regeneratedAt.set(job.periodStart, new Date().toISOString());
+
+    return HttpResponse.json({
+      jobId: job.jobId,
+      periodStart: job.periodStart,
+      status,
+      failureReason:
+        status === 'FAILED' ? '회의록 본문이 비어 있어 요약할 근거를 찾지 못했습니다.' : null,
+      updatedAt: new Date().toISOString(),
     });
   }),
 ];
