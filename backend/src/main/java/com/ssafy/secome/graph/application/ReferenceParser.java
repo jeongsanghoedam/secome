@@ -24,8 +24,11 @@ public final class ReferenceParser {
         if (plainText == null || plainText.isBlank()) {
             return Set.of();
         }
+        // prosemirror-markdown 직렬화기가 저장 시 [ ] 를 무조건 \[ \] 로 이스케이프한다
+        // (링크 문법으로 오인하지 않기 위해서) — 매칭 전에 되돌린다.
+        String unescaped = plainText.replace("\\[", "[").replace("\\]", "]");
         Set<String> titles = new HashSet<>();
-        Matcher matcher = WIKI_LINK.matcher(plainText);
+        Matcher matcher = WIKI_LINK.matcher(unescaped);
         while (matcher.find()) {
             String title = normalizeTitle(matcher.group(1));
             if (!title.isBlank()) {

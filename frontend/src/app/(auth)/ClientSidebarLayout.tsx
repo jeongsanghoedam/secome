@@ -58,8 +58,9 @@ export function ClientSidebarLayout({ children }: { children: React.ReactNode })
               <div id="global-header-left" className="flex min-w-0 flex-1 items-center gap-2" />
               <div className="flex shrink-0 items-center gap-2">
                 <div id="global-header-actions" className="flex items-center gap-2" />
-                {/* 우측 고정 순서: 멤버 프로필 목록 → AI 어시스턴트 → 알림 벨 */}
+                {/* 우측 고정 순서: 멤버 프로필 목록 → 알림 벨 → AI 어시스턴트 */}
                 {projectId && <ProjectMemberStack projectId={projectId} />}
+                <NotificationBell />
                 {projectId && (
                   <Tooltip content="AI 어시스턴트" position="bottom">
                     <button
@@ -73,7 +74,6 @@ export function ClientSidebarLayout({ children }: { children: React.ReactNode })
                     </button>
                   </Tooltip>
                 )}
-                <NotificationBell />
               </div>
             </header>
           )}
