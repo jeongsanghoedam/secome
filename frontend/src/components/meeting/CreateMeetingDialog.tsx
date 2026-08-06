@@ -6,8 +6,32 @@ import { useState } from 'react';
 
 import { Button, Dialog, dialog, toast } from '@/components/common';
 import { MEETINGS_QUERY_KEY } from '@/hooks/useMeetings';
+import { useNow } from '@/hooks/useNow';
 import { useProjectMembers } from '@/hooks/useProjectMembers';
 import { api } from '@/lib/api';
+import {
+  earliestStart,
+  JOIN_WINDOW_MS,
+  startInputToMs,
+  toStartInput,
+  type StartInput,
+} from '@/lib/meetingSchedule';
+
+/** 빠른 선택 — 대부분의 회의는 "지금 곧" 또는 "내일 오전"이다. 달력을 열 일을 줄인다. */
+const PRESETS = [
+  { label: '5분 뒤', at: (now: number) => earliestStart(now) },
+  { label: '30분 뒤', at: (now: number) => new Date(now + 30 * 60_000) },
+  { label: '1시간 뒤', at: (now: number) => new Date(now + 60 * 60_000) },
+  {
+    label: '내일 10시',
+    at: (now: number) => {
+      const at = new Date(now);
+      at.setDate(at.getDate() + 1);
+      at.setHours(10, 0, 0, 0);
+      return at;
+    },
+  },
+];
 
 export function CreateMeetingDialog({
   projectId,
@@ -20,8 +44,18 @@ export function CreateMeetingDialog({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [startAt, setStartAt] = useState(''); // datetime-local 원본값 유지
+  // datetime-local 하나 대신 date + time 두 입력을 쓴다. 네이티브 datetime-local 은 값을
+  // 고른 뒤에도 팝업이 남아 바깥을 눌러야 닫혔다 — date 는 날짜를 고르는 순간 닫히고,
+  // time 은 팝업 없이 자리에서 입력된다.
+  const [start, setStart] = useState<StartInput>(() => toStartInput(earliestStart(Date.now())));
   const [participantIds, setParticipantIds] = useState<number[]>([]);
+  // 하한 안내가 시간이 흐르면서 켜지고 꺼진다(고른 시각이 지금에 가까워질 수 있다)
+  const now = useNow(10_000);
+
+  const startMs = startInputToMs(start);
+  const earliest = earliestStart(now);
+  /** 만든 즉시 입장 상태가 되는 회의는 준비할 시간이 없다 — 5분 하한을 둔다 */
+  const tooSoon = Number.isFinite(startMs) && startMs - now < JOIN_WINDOW_MS;
 
   const { data: members = [] } = useProjectMembers(projectId);
 
@@ -57,12 +91,19 @@ export function CreateMeetingDialog({
       toast.error('참가자를 최소 1명 이상 추가해주세요.');
       return;
     }
-    // submit 시점에 ISO 변환
-    const isoStartAt = new Date(startAt).toISOString();
+    if (!Number.isFinite(startMs)) {
+      toast.error('시작 일시를 입력해주세요.');
+      return;
+    }
+    if (tooSoon) {
+      // 기본값을 그대로 두고 오래 머문 경우도 여기로 온다 — 눌러도 조용히 실패하지 않게 알린다
+      toast.error('시작 시간은 지금부터 5분 뒤 이후여야 합니다.');
+      return;
+    }
     createMeeting({
       projectId: Number(projectId),
       title,
-      startAt: isoStartAt,
+      startAt: new Date(startMs).toISOString(),
       participantMemberIds: participantIds,
     });
   };
@@ -84,16 +125,46 @@ export function CreateMeetingDialog({
             />
           </div>
 
-          {/* 시작 일시 */}
+          {/* 시작 일시 — 날짜·시간을 따로 받는다(위 상태 주석 참고) */}
           <div className="flex flex-col gap-1.5">
             <label className="text-text-primary text-sm font-medium">시작 일시</label>
-            <input
-              required
-              type="datetime-local"
-              value={startAt}
-              onChange={(e) => setStartAt(e.target.value)}
-              className="border-border text-text-primary focus:border-text-primary rounded-md border px-3 py-2 text-sm focus:outline-none"
-            />
+            <div className="flex gap-2">
+              <input
+                required
+                type="date"
+                value={start.date}
+                min={toStartInput(new Date(now)).date}
+                onChange={(e) => setStart((prev) => ({ ...prev, date: e.target.value }))}
+                className="border-border text-text-primary focus:border-text-primary flex-1 rounded-md border px-3 py-2 text-sm focus:outline-none"
+              />
+              <input
+                required
+                type="time"
+                value={start.time}
+                onChange={(e) => setStart((prev) => ({ ...prev, time: e.target.value }))}
+                className="border-border text-text-primary focus:border-text-primary rounded-md border px-3 py-2 text-sm focus:outline-none"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setStart(toStartInput(preset.at(Date.now())))}
+                  className="border-border text-text-secondary hover:bg-bg-hover hover:text-text-primary rounded-full border px-2.5 py-1 text-xs transition-colors"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            {tooSoon ? (
+              <p className="text-error text-xs">
+                시작 시간은 지금부터 5분 뒤 이후여야 합니다 (가장 이른 시각{' '}
+                {toStartInput(earliest).time}).
+              </p>
+            ) : (
+              <p className="text-text-muted text-xs">시작 5분 전부터 입장할 수 있습니다.</p>
+            )}
           </div>
 
           {/* 참가자 선택 */}
