@@ -17,6 +17,7 @@ import {
   type GraphNode,
   type GraphNodeType,
 } from '@/hooks/useProjectGraph';
+import { createLabelSprite, disposeLabelSprite } from '@/lib/graphLabelSprite';
 
 /** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
 type SimNode = NodeObject & GraphNode;
@@ -76,6 +77,16 @@ const nodeRadius = (node: GraphNode) =>
 const endpointId = (end: string | number | SimNode): string =>
   typeof end === 'object' && end !== null ? String(end.id) : String(end);
 
+/**
+ * 노드별 렌더 자원. 호버 시 전체 리렌더 없이 opacity 만 바꾸려고 머티리얼을 직접 들고 있고,
+ * 노드가 재생성되거나 언마운트될 때 GPU 자원을 해제하려고 dispose 도 함께 담는다.
+ */
+interface NodeVisual {
+  sphereMaterial: THREE.MeshLambertMaterial;
+  labelMaterial: THREE.SpriteMaterial | null;
+  dispose: () => void;
+}
+
 export default function GraphView({ projectId }: { projectId: string }) {
   const router = useRouter();
   const { data, isLoading, isError } = useProjectGraph(projectId);
@@ -85,8 +96,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
   const hasPositionedRef = useRef(false);
   const starsAddedRef = useRef(false);
-  // 노드별 구 메시의 머티리얼 — 호버 시 전체 리렌더 없이 opacity 만 바꾸려고 직접 들고 있는다
-  const materialsRef = useRef(new Map<string, THREE.MeshLambertMaterial>());
+  const visualsRef = useRef(new Map<string, NodeVisual>());
 
   // 시뮬레이션이 객체를 직접 변형하므로 react-query 캐시를 복사해서 넘긴다
   const graphData = useMemo(
@@ -132,12 +142,14 @@ export default function GraphView({ projectId }: { projectId: string }) {
     fg.d3Force('charge')?.strength(-120);
   }, [data]);
 
-  // 호버된 노드가 바뀔 때마다 모든 노드 구의 opacity 를 다시 계산한다 (리렌더 없이 머티리얼만 갱신)
+  // 호버된 노드가 바뀔 때마다 opacity 를 다시 계산한다 (리렌더 없이 머티리얼만 갱신)
   useEffect(() => {
     const neighborIds = hoverNode ? neighbors.get(hoverNode.id) : null;
-    materialsRef.current.forEach((material, id) => {
+    visualsRef.current.forEach((visual, id) => {
       const highlighted = !hoverNode || id === hoverNode.id || neighborIds?.has(id);
-      material.opacity = highlighted ? 1 : 0.15;
+      const opacity = highlighted ? 1 : 0.15;
+      visual.sphereMaterial.opacity = opacity;
+      if (visual.labelMaterial) visual.labelMaterial.opacity = opacity;
     });
   }, [hoverNode, neighbors]);
 
@@ -179,9 +191,19 @@ export default function GraphView({ projectId }: { projectId: string }) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
+  // 언마운트 시 노드 지오메트리·머티리얼·텍스처를 해제한다. 안 하면 그래프 페이지를
+  // 드나들 때마다 GPU 자원이 샌다 — 노드마다 캔버스 텍스처가 붙으면서 무시할 수 없게 됐다.
+  useEffect(() => {
+    const visuals = visualsRef.current;
+    return () => {
+      visuals.forEach((visual) => visual.dispose());
+      visuals.clear();
+    };
+  }, []);
+
   // react-force-graph-3d(react-kapsule)는 각 accessor prop 을 참조 동일성으로 diff 한다 —
   // 매 렌더마다 새 함수 리터럴을 넘기면 nodeThreeObject/link* 가 "바뀐 것"으로 잡혀 노드·링크
-  // 메시가 통째로 재생성되고, materialsRef 에 새 머티리얼이 들어와 호버 opacity 가 리셋된다.
+  // 메시가 통째로 재생성되고, visualsRef 에 새 머티리얼이 들어와 호버 opacity 가 리셋된다.
   // 그래서 아래 렌더링 accessor prop 들(nodeLabel/nodeThreeObject/link*)은 useCallback 으로
   // 참조를 고정한다 — onEngineStop 같은 이벤트 콜백까지 전부 그렇다는 뜻은 아니다.
   const handleNodeClick = useCallback(
@@ -224,15 +246,49 @@ export default function GraphView({ projectId }: { projectId: string }) {
 
   const getNodeThreeObject = useCallback((node: NodeObject) => {
     const simNode = node as SimNode;
-    const geometry = new THREE.SphereGeometry(nodeRadius(simNode), 16, 16);
+    // 같은 노드로 다시 불릴 수 있다 — 이전 자원을 먼저 해제해야 텍스처가 새지 않는다
+    visualsRef.current.get(simNode.id)?.dispose();
+
+    const radius = nodeRadius(simNode);
+    const geometry = new THREE.SphereGeometry(radius, 16, 16);
     // 라이브러리가 기본 조명(ambient + camera-attached directional)을 깔아줘서 Lambert 로 입체감이 보인다
     const material = new THREE.MeshLambertMaterial({
       color: nodeColor(simNode),
       transparent: true,
       opacity: 1,
     });
-    materialsRef.current.set(simNode.id, material);
-    return new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
+
+    // 라벨은 폴더에만 단다. 문서·회의록까지 달면 노드가 많을 때 글자가 겹쳐 오히려 못 읽는다.
+    if (simNode.type !== 'FOLDER') {
+      visualsRef.current.set(simNode.id, {
+        sphereMaterial: material,
+        labelMaterial: null,
+        dispose: () => {
+          geometry.dispose();
+          material.dispose();
+        },
+      });
+      return mesh;
+    }
+
+    const sprite = createLabelSprite(simNode.label);
+    sprite.position.set(0, -(radius + 6), 0);
+
+    const group = new THREE.Group();
+    group.add(mesh);
+    group.add(sprite);
+
+    visualsRef.current.set(simNode.id, {
+      sphereMaterial: material,
+      labelMaterial: sprite.material,
+      dispose: () => {
+        geometry.dispose();
+        material.dispose();
+        disposeLabelSprite(sprite);
+      },
+    });
+    return group;
   }, []);
 
   // hoverNode 는 의도적으로 의존성에 둔다 — 호버에 따라 링크 색이 바뀌어야 하는 유일한 accessor
