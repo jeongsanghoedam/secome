@@ -813,7 +813,7 @@ POST /ai/projects/timeline-entry
 | 필드 | 비고 |
 | --- | --- |
 | `headline` | 그 구간을 대표하는 **한 줄**. 25자 이내, 명사형. 회의 제목을 베끼지 않고 **결과**를 쓴다 |
-| `decisions` | 회의록에 **결정으로 명시된 것만**. 결정 절이 없는 회의록이면 **빈 배열** |
+| `decisions` | 회의록이 **확정된 것으로 적은 것만**. `결정 사항` 절이 있는지로 판단하지 않는다 — 확정된 것이 하나도 없을 때만 **빈 배열** |
 | `changedDocs` | `appliedDocuments` 의 부분집합 |
 | `openIssues` | 보류·다음 회의 안건, **담당이 미정인** 액션 아이템. 기한만 미정인 것은 제외 |
 | `resolved` | `previousEntry.openIssues` 중 해소된 것 |
