@@ -18,7 +18,14 @@ import {
   type GraphNodeType,
 } from '@/hooks/useProjectGraph';
 import { createLabelSprite, disposeLabelSprite } from '@/lib/graphLabelSprite';
-import { linkParticleCount, normalizeLinkDirection } from '@/lib/graphModel';
+import {
+  linkParticleCount,
+  normalizeLinkDirection,
+  seedNodePositions,
+  snapshotPositions,
+  type LayoutSnapshot,
+} from '@/lib/graphModel';
+import { useGraphLayoutStore } from '@/store/useGraphLayoutStore';
 
 /** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
 type SimNode = NodeObject & GraphNode;
@@ -97,17 +104,34 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
   // 폴더를 클릭하면 그 폴더에서 하위 문서로 파티클을 흘려 소속 관계를 보여준다
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  /**
+   * 마운트 시점의 캐시만 쓴다. 스토어를 구독하면 안정화 직후 save 로 리렌더가 일어나고,
+   * graphData 가 다시 만들어지면서 시뮬레이션이 재시작되는 고리가 생긴다.
+   */
+  const [cachedLayout] = useState<LayoutSnapshot | null>(
+    () => useGraphLayoutStore.getState().layouts[projectId] ?? null,
+  );
   const hasPositionedRef = useRef(false);
   const starsAddedRef = useRef(false);
   const visualsRef = useRef(new Map<string, NodeVisual>());
 
+  /**
+   * 캐시된 좌표로 시드한 노드. 캐시에 모든 노드가 있지 않으면 null 이고, 그때는 시뮬레이션을 돌린다.
+   * seedNodePositions 가 이미 새 객체를 만들어 주므로 여기서 또 복사하지 않는다.
+   */
+  const seededNodes = useMemo(
+    () => seedNodePositions(data?.nodes ?? [], cachedLayout ?? undefined),
+    [data, cachedLayout],
+  );
+  const isSeeded = seededNodes !== null;
+
   // 시뮬레이션이 객체를 직접 변형하므로 react-query 캐시를 복사해서 넘긴다
   const graphData = useMemo(
     () => ({
-      nodes: (data?.nodes ?? []).map((node) => ({ ...node })),
+      nodes: seededNodes ?? (data?.nodes ?? []).map((node) => ({ ...node })),
       links: normalizeLinkDirection(data?.links ?? []),
     }),
-    [data],
+    [data, seededNodes],
   );
 
   // hover 하이라이트용 인접 목록 — 변형 전의 원본(문자열 id)으로 만든다
@@ -183,6 +207,13 @@ export default function GraphView({ projectId }: { projectId: string }) {
     });
     fg.scene().add(new THREE.Points(geometry, material));
   }, [data]);
+
+  // 캐시로 시작한 경우엔 onEngineStop 을 기다리지 않고 바로 카메라를 잡는다
+  useEffect(() => {
+    if (!isSeeded || hasPositionedRef.current) return;
+    hasPositionedRef.current = true;
+    fgRef.current?.cameraPosition({ x: 0, y: 0, z: 600 }, { x: 0, y: 0, z: 0 }, 0);
+  }, [isSeeded]);
 
   // 탭이 안 보이는 동안은 시뮬레이션을 멈춘다
   useEffect(() => {
@@ -361,13 +392,16 @@ export default function GraphView({ projectId }: { projectId: string }) {
         height={size.height}
         graphData={graphData}
         backgroundColor="#0b0e14"
-        cooldownTicks={200}
+        cooldownTicks={isSeeded ? 0 : 200}
         onEngineStop={() => {
           // 첫 안정화 때만 카메라 초기 위치를 잡는다 — 드래그 후 재안정화 때 시점이 튀지 않게
           if (!hasPositionedRef.current) {
             hasPositionedRef.current = true;
             fgRef.current?.cameraPosition({ x: 0, y: 0, z: 600 }, { x: 0, y: 0, z: 0 }, 0);
           }
+          // 다음 진입 때 200틱을 다시 돌리지 않도록 안정화된 좌표를 남긴다.
+          // getState() 로 쓴다 — 구독하면 리렌더 고리가 생긴다.
+          useGraphLayoutStore.getState().save(projectId, snapshotPositions(graphData.nodes));
         }}
         onNodeHover={handleNodeHover}
         onNodeClick={handleNodeClick}
