@@ -23,6 +23,14 @@ class ReferenceParserTest {
     }
 
     @Test
+    @DisplayName("에디터가 이스케이프해 저장한 [[제목]] 도 인식한다")
+    void 이스케이프된_위키링크() {
+        // prosemirror-markdown 직렬화기가 텍스트 속 [ ] 를 무조건 \[ \] 로 이스케이프해 저장한다
+        assertThat(ReferenceParser.wikiTitles("이건 \\[\\[API 명세\\]\\] 참고"))
+                .containsExactly("api 명세");
+    }
+
+    @Test
     @DisplayName("내부 문서 링크의 UUID 를 뽑는다")
     void 내부_링크_추출() {
         UUID id = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
