@@ -112,7 +112,6 @@ export default function GraphView({ projectId }: { projectId: string }) {
     () => useGraphLayoutStore.getState().layouts[projectId] ?? null,
   );
   const hasPositionedRef = useRef(false);
-  const starsAddedRef = useRef(false);
   const visualsRef = useRef(new Map<string, NodeVisual>());
   /** 별배경 지오메트리·머티리얼·Points — 언마운트 시 해제하려고 들고 있는다 */
   const starFieldRef = useRef<{
@@ -186,11 +185,11 @@ export default function GraphView({ projectId }: { projectId: string }) {
     });
   }, [hoverNode, neighbors]);
 
-  // 별배경 — 마운트 시 한 번만 심는다. 데이터 리페치돼도 다시 만들지 않는다.
+  // 별배경 — 마운트 시 한 번만 심는다. 언마운트 시 cleanup 이 starFieldRef 를 null 로 초기화하므로
+  // starFieldRef.current 가 null 이면 다시 심는다. 데이터 리페치돼도 다시 만들지 않는다.
   useEffect(() => {
     const fg = fgRef.current;
-    if (!fg || starsAddedRef.current) return;
-    starsAddedRef.current = true;
+    if (!fg || starFieldRef.current) return;
 
     const STAR_COUNT = 2000;
     const STAR_FIELD_RADIUS = 4000;
