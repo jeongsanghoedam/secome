@@ -38,6 +38,9 @@ class SessionServiceTest {
     @Mock
     private MeetingRepository meetingRepository;
 
+    @Mock
+    private MeetingParticipationReader meetingParticipationReader;
+
     @InjectMocks
     private SessionService sessionService;
 
@@ -129,10 +132,9 @@ class SessionServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 조회하면 회의별 세션을 반환한다")
+    @DisplayName("프로젝트 멤버가 조회하면 회의별 세션을 반환한다 — 초대받지 않아도 된다")
     void 조회() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
+        givenProjectMember();
         given(sessionRepository.findByMeetingIdOrderById(10L))
                 .willReturn(List.of(Session.create(10L, "주제A", 20, List.of("목표"))));
         givenMeeting();
@@ -147,8 +149,7 @@ class SessionServiceTest {
     @Test
     @DisplayName("회의가 존재하지 않으면 조회 시 NotFoundException")
     void 조회_회의없음() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
+        givenProjectMember();
         given(meetingRepository.findById(10L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> sessionService.getSessions(10L, 1L))
@@ -156,18 +157,14 @@ class SessionServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 아니면 조회 시 예외")
+    @DisplayName("프로젝트 멤버가 아니면 조회 시 예외")
     void 조회_권한없음() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
-
         assertThatThrownBy(() -> sessionService.getSessions(10L, 99L))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 
-    private void givenParticipant() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
+    private void givenProjectMember() {
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
     }
 
     private Session session(Long id, String topic) {
@@ -186,7 +183,7 @@ class SessionServiceTest {
         Session first = session(1L, "주제A");
         Session second = session(2L, "주제B");
         first.start(Instant.now());
-        givenParticipant();
+        givenProjectMember();
         givenSessions(first, second);
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -206,7 +203,7 @@ class SessionServiceTest {
         Session second = session(2L, "주제B");
         first.start(Instant.now());
         first.end(Instant.now());
-        givenParticipant();
+        givenProjectMember();
         givenSessions(first, second);
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -222,7 +219,7 @@ class SessionServiceTest {
     @Test
     @DisplayName("첫 세션 시작 전이면 첫 세션이 다음 세션으로 나온다")
     void 진행상태_시작_전() {
-        givenParticipant();
+        givenProjectMember();
         givenSessions(session(1L, "주제A"), session(2L, "주제B"));
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -241,7 +238,7 @@ class SessionServiceTest {
         first.start(Instant.now());
         first.end(Instant.now());
         second.start(Instant.now());
-        givenParticipant();
+        givenProjectMember();
         givenSessions(first, second);
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -255,7 +252,7 @@ class SessionServiceTest {
     @Test
     @DisplayName("계획된 세션이 없으면 total 0 으로 구분된다")
     void 진행상태_계획_없음() {
-        givenParticipant();
+        givenProjectMember();
         givenSessions();
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -272,7 +269,7 @@ class SessionServiceTest {
         Session only = session(1L, "주제A");
         only.start(Instant.now());
         only.end(Instant.now());
-        givenParticipant();
+        givenProjectMember();
         givenSessions(only);
 
         SessionProgressResult progress = sessionService.getProgress(10L, 1L);
@@ -284,12 +281,9 @@ class SessionServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 아니면 진행 상태 조회 시 예외")
+    @DisplayName("프로젝트 멤버가 아니면 진행 상태 조회 시 예외")
     void 진행상태_권한없음() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
-
         assertThatThrownBy(() -> sessionService.getProgress(10L, 99L))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }

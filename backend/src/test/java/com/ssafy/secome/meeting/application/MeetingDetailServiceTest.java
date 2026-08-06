@@ -9,6 +9,7 @@ import com.ssafy.secome.meeting.domain.MeetingParticipant;
 import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.ParticipantRole;
+import com.ssafy.secome.project.application.ProjectMembershipReader;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -32,16 +33,25 @@ class MeetingDetailServiceTest {
     private MeetingParticipantRepository meetingParticipantRepository;
 
     @Mock
+    private ProjectMembershipReader projectMembershipReader;
+
+    @Mock
     private MemberReader memberReader;
 
     @InjectMocks
     private MeetingDetailService meetingDetailService;
 
+    private static final Long PROJECT_ID = 1L;
+
     private Meeting meeting(Long meetingId) {
         Instant now = Instant.now();
-        Meeting meeting = Meeting.create(1L, "킥오프", now.plusSeconds(3600), now);
+        Meeting meeting = Meeting.create(PROJECT_ID, "킥오프", now.plusSeconds(3600), now);
         ReflectionTestUtils.setField(meeting, "id", meetingId);
         return meeting;
+    }
+
+    private void givenProjectMember(Long memberId) {
+        given(projectMembershipReader.isMember(PROJECT_ID, memberId)).willReturn(true);
     }
 
     @Test
@@ -54,15 +64,30 @@ class MeetingDetailServiceTest {
     }
 
     @Test
-    @DisplayName("요청자가 참가자가 아니면 NotMeetingParticipantException")
-    void 참가자_아님() {
+    @DisplayName("요청자가 프로젝트 멤버가 아니면 NotProjectMemberException")
+    void 프로젝트_멤버_아님() {
         Long meetingId = 1L;
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting(meetingId)));
-        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
-                List.of(MeetingParticipant.host(meetingId, 1L)));
 
         assertThatThrownBy(() -> meetingDetailService.getDetail(meetingId, 999L))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
+    }
+
+    @Test
+    @DisplayName("초대받지 않은 팀원도 상세를 볼 수 있다")
+    void 초대받지_않은_팀원() {
+        Long meetingId = 1L;
+        given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting(meetingId)));
+        givenProjectMember(99L);
+        given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
+                List.of(MeetingParticipant.host(meetingId, 1L)));
+        given(memberReader.profilesOf(Set.of(1L))).willReturn(
+                Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
+
+        MeetingDetailResult result = meetingDetailService.getDetail(meetingId, 99L);
+
+        assertThat(result.participants()).extracting(MeetingDetailResult.Participant::memberId)
+                .containsExactly(1L);
     }
 
     @Test
@@ -71,6 +96,7 @@ class MeetingDetailServiceTest {
         Long meetingId = 1L;
         Meeting meeting = meeting(meetingId);
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        givenProjectMember(1L);
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(List.of(
                 MeetingParticipant.host(meetingId, 1L),
                 MeetingParticipant.participant(meetingId, 2L)));
@@ -101,6 +127,7 @@ class MeetingDetailServiceTest {
         meeting.beginEnding(endedAt);
         meeting.end(endedAt);
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        givenProjectMember(1L);
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
         given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
@@ -118,6 +145,7 @@ class MeetingDetailServiceTest {
         Meeting meeting = meeting(meetingId);
         meeting.beginEnding(Instant.now());
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        givenProjectMember(1L);
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
         given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
@@ -134,6 +162,7 @@ class MeetingDetailServiceTest {
         Meeting meeting = meeting(meetingId);
         meeting.cancel(Instant.now());
         given(meetingRepository.findById(meetingId)).willReturn(Optional.of(meeting));
+        givenProjectMember(1L);
         given(meetingParticipantRepository.findByMeetingId(meetingId)).willReturn(
                 List.of(MeetingParticipant.host(meetingId, 1L)));
         given(memberReader.profilesOf(Set.of(1L))).willReturn(Map.of(1L, new MemberProfile(1L, "김균호", "1@a.com", "url1")));
