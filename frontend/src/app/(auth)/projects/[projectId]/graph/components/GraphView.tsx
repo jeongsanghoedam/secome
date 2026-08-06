@@ -114,6 +114,12 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const hasPositionedRef = useRef(false);
   const starsAddedRef = useRef(false);
   const visualsRef = useRef(new Map<string, NodeVisual>());
+  /** 별배경 지오메트리·머티리얼·Points — 언마운트 시 해제하려고 들고 있는다 */
+  const starFieldRef = useRef<{
+    geometry: THREE.BufferGeometry;
+    material: THREE.PointsMaterial;
+    points: THREE.Points;
+  } | null>(null);
 
   /**
    * 캐시된 좌표로 시드한 노드. 캐시에 모든 노드가 있지 않으면 null 이고, 그때는 시뮬레이션을 돌린다.
@@ -205,7 +211,9 @@ export default function GraphView({ projectId }: { projectId: string }) {
       size: 2,
       sizeAttenuation: true,
     });
-    fg.scene().add(new THREE.Points(geometry, material));
+    const points = new THREE.Points(geometry, material);
+    fg.scene().add(points);
+    starFieldRef.current = { geometry, material, points };
   }, [data]);
 
   // 캐시로 시작한 경우엔 onEngineStop 을 기다리지 않고 바로 카메라를 잡는다
@@ -225,13 +233,39 @@ export default function GraphView({ projectId }: { projectId: string }) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // 언마운트 시 노드 지오메트리·머티리얼·텍스처를 해제한다. 안 하면 그래프 페이지를
-  // 드나들 때마다 GPU 자원이 샌다 — 노드마다 캔버스 텍스처가 붙으면서 무시할 수 없게 됐다.
+  // graphData 가 바뀔 때(리페치로 노드가 삭제되는 경우 등)마다 사라진 노드의 시각 자원을
+  // 해제한다. getNodeThreeObject 는 같은 id 가 다시 불릴 때만 이전 자원을 지우므로, 데이터에서
+  // 완전히 빠진 노드는 이 효과가 없으면 지오메트리·머티리얼·텍스처가 페이지를 나갈 때까지
+  // 살아남고, 호버 효과도 더 이상 화면에 없는 머티리얼에 계속 opacity 를 쓰게 된다.
+  // force-graph 는 이 렌더 사이클 안에서 새 노드용 오브젝트를 이미 동기적으로 만들어 두므로,
+  // 여기서 현재 id 집합과 비교해 지워진 노드만 골라 지워도 방금 만든 자원을 건드리지 않는다.
+  useEffect(() => {
+    const currentIds = new Set(graphData.nodes.map((node) => node.id));
+    visualsRef.current.forEach((visual, id) => {
+      if (!currentIds.has(id)) {
+        visual.dispose();
+        visualsRef.current.delete(id);
+      }
+    });
+  }, [graphData]);
+
+  // 언마운트 시 노드 지오메트리·머티리얼·텍스처와 별배경 자원을 해제한다. 안 하면 그래프
+  // 페이지를 드나들 때마다 GPU 자원이 샌다 — 노드마다 캔버스 텍스처가 붙으면서 무시할 수
+  // 없게 됐다.
   useEffect(() => {
     const visuals = visualsRef.current;
+    const fg = fgRef.current;
     return () => {
       visuals.forEach((visual) => visual.dispose());
       visuals.clear();
+
+      const starField = starFieldRef.current;
+      if (starField) {
+        fg?.scene().remove(starField.points);
+        starField.geometry.dispose();
+        starField.material.dispose();
+        starFieldRef.current = null;
+      }
     };
   }, []);
 
@@ -393,6 +427,11 @@ export default function GraphView({ projectId }: { projectId: string }) {
         graphData={graphData}
         backgroundColor="#0b0e14"
         cooldownTicks={isSeeded ? 0 : 200}
+        // cooldownTime 기본값(15000ms)은 벽시계 기준이라 탭이 백그라운드에 있는 동안에도
+        // 흐른다. 탭을 숨겼다가 늦게 돌아오면 틱 수와 무관하게 시간 초과로 onEngineStop 이
+        // 먼저 불려, 아직 뭉쳐 있는 좌표가 "안정화된 레이아웃"으로 캐시에 저장되고 그 뒤로는
+        // 세션 내내 원점 근처 뭉치로만 보이게 된다. 틱 카운터만으로 멈추게 하려고 무한대로 둔다.
+        cooldownTime={Infinity}
         onEngineStop={() => {
           // 첫 안정화 때만 카메라 초기 위치를 잡는다 — 드래그 후 재안정화 때 시점이 튀지 않게
           if (!hasPositionedRef.current) {

@@ -117,7 +117,7 @@ describe('linkParticleCount', () => {
     expect(linkParticleCount('MINUTES:m1', null)).toBe(0);
   });
 
-  // #408 은 REFERENCE/MEETING_REF 에 항상 2개를 흘렀다 — 그 동작을 걷어냈다
+  // #408 은 REFERENCE/MEETING_REF 에 항상 2개를 흘렸다 — 그 동작을 걷어냈다
   it('문서·회의록에서 나가는 엣지는 폴더 선택 중에도 흘리지 않는다', () => {
     expect(linkParticleCount('DOCUMENT:d1', 'FOLDER:f1')).toBe(0);
     expect(linkParticleCount('MINUTES:m1', 'FOLDER:f1')).toBe(0);

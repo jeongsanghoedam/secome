@@ -43,6 +43,11 @@ export function createLabelSprite(text: string): THREE.Sprite {
 
   const sprite = new THREE.Sprite(material);
   sprite.scale.set((width / height) * LABEL_WORLD_HEIGHT, LABEL_WORLD_HEIGHT, 1);
+
+  // 스프라이트의 기본 레이캐스트는 알파를 무시하는 사각형 판정이라, 투명한 여백까지 클릭을
+  // 가로챈다. 라벨 뒤에 있는 문서 노드를 클릭할 수 없게 되므로 히트 테스트에서 아예 뺀다.
+  sprite.raycast = () => {};
+
   return sprite;
 }
 

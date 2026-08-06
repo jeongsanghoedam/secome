@@ -35,9 +35,11 @@
 
 - `frontend/src/app/(auth)/projects/[projectId]/graph/components/GraphView.tsx` — 색 상수,
   `nodeThreeObject`, 파티클 accessor, 캐시 연동
-- `frontend/src/app/(auth)/projects/[projectId]/graph/lib/labelSprite.ts` (신규) — 텍스트
-  스프라이트 생성/해제
+- `frontend/src/lib/graphLabelSprite.ts` (신규) — 텍스트 스프라이트 생성/해제
 - `frontend/src/store/useGraphLayoutStore.ts` (신규) — 레이아웃 좌표 캐시
+- `frontend/src/lib/graphModel.ts` (신규) — 엣지 방향 정규화, 캐시 시드, 파티클 개수 판정 등
+  컴포넌트 밖으로 뽑은 순수 로직 (가장 큰 신규 모듈)
+- `frontend/src/lib/graphModel.test.ts` (신규) — 위 순수 로직에 대한 단위 테스트
 
 **안 바뀌는 것**
 
@@ -113,7 +115,7 @@ string>`에서 `Record<GraphNodeType, string>`으로 단순해지고, `nodeColor
 을 반환한다. 문서·회의록은 지금처럼 구만 반환한다.
 
 스프라이트는 캔버스에 텍스트를 그려 `CanvasTexture`로 올리는 방식이고, 생성·해제 로직은
-`graph/lib/labelSprite.ts`로 분리한다. `GraphView.tsx`가 이미 314줄이라 더 불리지 않는 게
+`src/lib/graphLabelSprite.ts`로 분리한다. `GraphView.tsx`가 이미 419줄이라 더 불리지 않는 게
 목적이다.
 
 `three-spritetext` 패키지를 쓰는 선택지를 검토했으나 기각했다. 30줄 남짓이면 직접 만들 수 있고,
