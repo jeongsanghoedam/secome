@@ -3,13 +3,16 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import { FileX, Pencil, Trash2 } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
+import type { CSSProperties } from 'react';
 
 import { Button, dialog, Loader } from '@/components/common';
 import { GlobalHeaderPortal } from '@/components/layout/GlobalHeaderPortal';
 import { DOCUMENT_CATEGORY_LABELS, useDocument } from '@/hooks/useDocuments';
 import { useMember } from '@/hooks/useMember';
 import { markdownToEditorHtml } from '@/lib/documentMarkdown';
+import { useDocScaleStore } from '@/store/useDocScaleStore';
 
+import { DocScaleControl } from '../components/DocScaleControl';
 import { PathBreadcrumb } from '../components/PathBreadcrumb';
 import { documentExtensions } from '../editorExtensions';
 
@@ -32,6 +35,7 @@ export default function DocumentDetailPage() {
   const { projectId, documentId } = useParams<{ projectId: string; documentId: string }>();
   const { data: doc, isLoading, isError } = useDocument(documentId);
   const { data: author } = useMember(doc?.authorId);
+  const docScale = useDocScaleStore((state) => state.scale);
 
   if (isLoading) {
     return (
@@ -78,6 +82,7 @@ export default function DocumentDetailPage() {
 
       {/* 문서 액션 — 흰 바탕에서 안 보이던 플로팅 버튼 대신 탐색기와 같은 헤더 ghost 버튼 */}
       <GlobalHeaderPortal slot="actions">
+        <DocScaleControl />
         <Button
           size="sm"
           variant="ghost"
@@ -97,9 +102,13 @@ export default function DocumentDetailPage() {
       </GlobalHeaderPortal>
 
       <div className="relative flex-1 overflow-x-hidden overflow-y-auto">
-        {/* 노션식 본문 컬럼 — A4 용지 대신 흰 페이지 위 고정폭 텍스트 컬럼 */}
-        <article className="mx-auto flex w-full max-w-(--content-max-width) flex-col px-6 py-12">
-          <h1 className="text-text-primary mb-4 text-[40px] leading-tight font-bold break-all">
+        {/* 노션식 본문 컬럼 — A4 용지 대신 흰 페이지 위 고정폭 텍스트 컬럼.
+            doc-surface: 문서 배율의 경계. 안쪽 문서 스타일은 모두 이 글자 크기의 em 배수다 */}
+        <article
+          className="doc-surface mx-auto flex w-full max-w-(--content-max-width) flex-col px-6 py-12"
+          style={{ '--doc-scale': docScale } as CSSProperties}
+        >
+          <h1 className="text-text-primary text-doc-title mb-4 font-bold break-all">
             {doc.title}
           </h1>
 

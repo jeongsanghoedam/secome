@@ -22,3 +22,13 @@ export function formatRelativeTime(iso: string): string {
   if (Math.abs(diffDays) <= 7) return relativeFormat.format(diffDays, 'day');
   return fallbackDateFormat.format(new Date(iso));
 }
+
+/**
+ * rem → px. **루트 글자 크기(= 앱 배율)가 반영된 값**이라, 실측 px(ResizeObserver·clientX)와
+ * 비교하는 임계값에 쓴다. 임계값을 px 상수로 박아 두면 배율을 올려도 그대로여서,
+ * 콘텐츠만 커진 채 같은 지점에서 레이아웃이 전환된다.
+ */
+export function remToPx(rem: number): number {
+  if (typeof document === 'undefined') return rem * 16;
+  return rem * parseFloat(getComputedStyle(document.documentElement).fontSize);
+}

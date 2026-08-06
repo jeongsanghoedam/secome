@@ -3,6 +3,8 @@
 import { LocalParticipant, RemoteParticipant, Track, TrackPublication } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { remToPx } from '@/lib/utils';
+
 import { ParticipantAvatar } from './ParticipantAvatar';
 import { ParticipantCard } from './ParticipantCard';
 import { VideoTrack } from './VideoTrack';
@@ -11,10 +13,14 @@ import { VideoTrack } from './VideoTrack';
  * 화면 공유 레이아웃 전환 폭. **뷰포트가 아니라 스테이지(메인 섹션) 실제 폭** 기준이다 —
  * 우측 패널을 넓히면 뷰포트는 그대로인데 스테이지만 좁아지므로, 미디어 쿼리로는
  * 이 상황을 잡을 수 없다(패널을 720px 까지 열면 공유 화면이 참가자 열에 짓눌렸다).
+ *
+ * <p>단위는 rem 이다 — 앱 배율을 올리면 타일·이름도 함께 커지므로 전환 지점도 같이
+ * 올라가야 같은 밀도가 유지된다. px 로 박으면 배율만 오른 채 전환 폭은 그대로여서
+ * 화면이 짓눌린다.
  */
-const SIDE_COLUMN_MIN_WIDTH = 1280;
+const SIDE_COLUMN_MIN_REM = 80; /* 배율 100% 에서 1280px */
 /** 이 아래로 좁아지면 참가자 영상을 접고 프로필만 남긴다 */
-const VIDEO_STRIP_MIN_WIDTH = 700;
+const VIDEO_STRIP_MIN_REM = 43.75; /* 700px */
 
 /**
  * 스테이지의 실제 폭. ResizeObserver 는 관찰 직후 한 번 불려 첫 페인트 전에 값이 채워진다.
@@ -74,8 +80,8 @@ export function MeetingStage({
   const screenShare = findScreenShare(participants);
   const [stageRef, stageWidth] = useStageWidth();
   // 넓으면 공유 화면 옆에 열 / 좁으면 아래에 가로 배치 / 더 좁으면 프로필만
-  const sideColumn = stageWidth >= SIDE_COLUMN_MIN_WIDTH;
-  const showVideoStrip = stageWidth >= VIDEO_STRIP_MIN_WIDTH;
+  const sideColumn = stageWidth >= remToPx(SIDE_COLUMN_MIN_REM);
+  const showVideoStrip = stageWidth >= remToPx(VIDEO_STRIP_MIN_REM);
 
   // 공유 화면은 잘리면 내용이 사라지므로 박스를 트랙의 실제 비율에 맞춘다.
   // 참가자 카드(16:9 고정)와 달리 여기만 비율이 유동적이다.
@@ -136,7 +142,7 @@ export function MeetingStage({
                 (부모에 justify-center 를 주면 넘칠 때 앞쪽 카드가 잘려 접근할 수 없다) */}
             <div className="mx-auto flex w-max gap-2">
               {participants.map((p) => (
-                <div key={p.identity} className="relative h-[90px] w-40 shrink-0">
+                <div key={p.identity} className="relative h-22.5 w-40 shrink-0">
                   <div className="absolute inset-0">
                     <ParticipantCard participant={p} count={count} forceCameraOnly />
                   </div>
