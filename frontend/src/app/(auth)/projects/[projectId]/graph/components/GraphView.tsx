@@ -18,6 +18,7 @@ import {
   type GraphNodeType,
 } from '@/hooks/useProjectGraph';
 import { createLabelSprite, disposeLabelSprite } from '@/lib/graphLabelSprite';
+import { linkParticleCount, normalizeLinkDirection } from '@/lib/graphModel';
 
 /** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
 type SimNode = NodeObject & GraphNode;
@@ -94,6 +95,8 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
+  // 폴더를 클릭하면 그 폴더에서 하위 문서로 파티클을 흘려 소속 관계를 보여준다
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const hasPositionedRef = useRef(false);
   const starsAddedRef = useRef(false);
   const visualsRef = useRef(new Map<string, NodeVisual>());
@@ -102,7 +105,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const graphData = useMemo(
     () => ({
       nodes: (data?.nodes ?? []).map((node) => ({ ...node })),
-      links: (data?.links ?? []).map((link) => ({ ...link })),
+      links: normalizeLinkDirection(data?.links ?? []),
     }),
     [data],
   );
@@ -217,7 +220,8 @@ export default function GraphView({ projectId }: { projectId: string }) {
         router.push(`/projects/${projectId}/meetings/${simNode.refId}`);
         return;
       }
-      // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가는 것으로 답한다
+      // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가고 하위 문서로 파티클이 흐른다
+      setSelectedFolderId(simNode.id);
       const fg = fgRef.current;
       const x = simNode.x ?? 0;
       const y = simNode.y ?? 0;
@@ -236,6 +240,8 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const handleNodeHover = useCallback((node: NodeObject | null) => {
     setHoverNode((node as SimNode) ?? null);
   }, []);
+
+  const handleBackgroundClick = useCallback(() => setSelectedFolderId(null), []);
 
   const getNodeLabel = useCallback((node: NodeObject) => {
     const simNode = node as SimNode;
@@ -310,10 +316,18 @@ export default function GraphView({ projectId }: { projectId: string }) {
     [],
   );
 
-  const getLinkParticles = useCallback((link: LinkObject) => {
-    const type = (link as SimLink).type;
-    return type === 'REFERENCE' || type === 'MEETING_REF' ? 2 : 0;
-  }, []);
+  // selectedFolderId 를 의존성에 둔다 — getLinkColor 가 hoverNode 에 대해 하는 것과 같은 패턴이고,
+  // 링크 파티클만 다시 만들어질 뿐 노드 메시는 건드리지 않는다
+  const getLinkParticles = useCallback(
+    (link: LinkObject) => {
+      const simLink = link as SimLink;
+      return linkParticleCount(
+        endpointId(simLink.source as string | number | SimNode),
+        selectedFolderId,
+      );
+    },
+    [selectedFolderId],
+  );
 
   if (isLoading) {
     return (
@@ -357,6 +371,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
         }}
         onNodeHover={handleNodeHover}
         onNodeClick={handleNodeClick}
+        onBackgroundClick={handleBackgroundClick}
         nodeLabel={getNodeLabel}
         nodeThreeObject={getNodeThreeObject}
         linkColor={getLinkColor}
