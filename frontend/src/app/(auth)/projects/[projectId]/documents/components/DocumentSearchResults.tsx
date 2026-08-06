@@ -9,7 +9,7 @@ import { splitHighlight, tokenize, type SearchResult } from '@/lib/documentSearc
 import { formatRelativeTime } from '@/lib/utils';
 
 /** 맞은 구간만 강조한다. 배경을 칠하는 대신 굵게 — 목록 여러 줄에 형광펜이 깔리면 시끄럽다 */
-function Highlighted({ text, keyword }: { text: string; keyword: string }) {
+export function Highlighted({ text, keyword }: { text: string; keyword: string }) {
   return (
     <>
       {splitHighlight(text, tokenize(keyword)).map((part, index) =>
