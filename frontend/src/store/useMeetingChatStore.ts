@@ -37,6 +37,11 @@ interface MeetingChatState {
   unreadCount: number;
   isOpen: boolean;
   /**
+   * 패널이 열려 있어도 지금 대화 탭을 보고 있는지. 패널에 자료 탭(참고·문서·회의록)이
+   * 생기면서 "열려 있다 = 읽고 있다"가 깨졌다 — 문서를 읽는 동안 온 메시지는 안 읽음이다.
+   */
+  isChatTabActive: boolean;
+  /**
    * 패널이 닫힌 동안 도착한 메시지. 토글 버튼 위에 잠깐 쌓아 보여준다.
    * unreadCount 와 같은 조건으로 채워지므로 백필·내가 보낸 메시지는 들어오지 않는다.
    */
@@ -47,6 +52,7 @@ interface MeetingChatState {
   receiveMany: (entries: ChatEntry[]) => void;
   addSystem: (actorId: string, action: SystemEntry['action']) => void;
   setOpen: (isOpen: boolean) => void;
+  setChatTabActive: (active: boolean) => void;
   toggleOpen: () => void;
   dismissPopup: (id: string) => void;
 }
@@ -101,6 +107,8 @@ export const useMeetingChatStore = create<MeetingChatState>()(
       seen: {},
       unreadCount: 0,
       isOpen: false,
+      // 패널의 기본 탭이 대화다 — 패널이 열리는 순간부터 읽는 중으로 본다
+      isChatTabActive: true,
       popups: [],
 
       // 다른 회의로 들어왔으면 이전 로그를 버린다. 같은 회의면 새로고침 복구로 보고 그대로 쓴다.
@@ -124,11 +132,14 @@ export const useMeetingChatStore = create<MeetingChatState>()(
       receive: (entry, countUnread) =>
         set((state) => {
           if (state.seen[entry.id]) return state;
-          // 놓친 메시지 = 라이브 수신인데 패널이 닫혀 있었다. 배지와 팝업이 같은 판정을 쓴다.
+          // 안 읽음 = 라이브 수신인데 대화를 보고 있지 않았다(닫혀 있거나 자료 탭에 있었다).
+          const unread = countUnread && !(state.isOpen && state.isChatTabActive);
+          // 팝업은 패널이 **닫혀** 있을 때만 띄운다 — 열려 있으면 탭의 점이 알려주므로
+          // 스테이지 위에 말풍선까지 쌓을 이유가 없다.
           const missed = countUnread && !state.isOpen;
           return {
             ...applyChat(state, entry),
-            unreadCount: missed ? state.unreadCount + 1 : state.unreadCount,
+            unreadCount: unread ? state.unreadCount + 1 : state.unreadCount,
             popups: missed ? [...state.popups, entry].slice(-MAX_POPUPS) : state.popups,
           };
         }),
@@ -159,6 +170,15 @@ export const useMeetingChatStore = create<MeetingChatState>()(
 
       // 패널을 열면 안 읽은 표시가 의미를 잃으므로 배지와 팝업을 함께 비운다.
       setOpen: (isOpen) => set(isOpen ? { isOpen, unreadCount: 0, popups: [] } : { isOpen }),
+
+      // 대화 탭으로 돌아오면 읽은 것이다. 닫힌 동안에는 비우지 않는다 —
+      // 자료 탭에 둔 채로 패널을 닫아도 그동안 쌓인 배지는 남아 있어야 한다.
+      setChatTabActive: (active) =>
+        set((state) =>
+          active && state.isOpen
+            ? { isChatTabActive: true, unreadCount: 0, popups: [] }
+            : { isChatTabActive: active },
+        ),
       toggleOpen: () =>
         set((state) =>
           state.isOpen ? { isOpen: false } : { isOpen: true, unreadCount: 0, popups: [] },

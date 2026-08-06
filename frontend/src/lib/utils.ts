@@ -29,6 +29,15 @@ export function formatRelativeTime(iso: string): string {
  * 콘텐츠만 커진 채 같은 지점에서 레이아웃이 전환된다.
  */
 export function remToPx(rem: number): number {
-  if (typeof document === 'undefined') return rem * 16;
-  return rem * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return rem * rootFontSizePx();
+}
+
+/** px → rem. 드래그처럼 실측 px 로 나온 값을 배율과 무관하게 저장할 때 쓴다. */
+export function pxToRem(px: number): number {
+  return px / rootFontSizePx();
+}
+
+function rootFontSizePx(): number {
+  if (typeof document === 'undefined') return 16;
+  return parseFloat(getComputedStyle(document.documentElement).fontSize);
 }
