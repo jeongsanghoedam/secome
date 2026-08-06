@@ -42,9 +42,11 @@ nodeRadius
   그 외    3 + sqrt(degree) * 1.3
 
 파티클 개수
-  선택된 폴더가 source 인 HIERARCHY   4
-  REFERENCE / MEETING_REF            2
-  그 외                              0
+  source 가 선택된 폴더인 엣지   4
+  그 외                        0
+
+  #408 의 상시 파티클(REFERENCE / MEETING_REF 에 항상 2개)은 걷어낸다.
+  폴더 노드에는 HIERARCHY 엣지만 붙으므로 타입 분기가 필요 없다.
 
 파티클 속도·굵기는 기존 전역값 유지 (speed 0.006, width 2)
 ```
@@ -159,14 +161,14 @@ git commit -m "feat: 그래프 엣지를 흰색으로 통일하고 노드 색을
 - Test: `src/lib/graphModel.test.ts`
 
 **Interfaces:**
-- Consumes: `GraphNode`, `GraphLink`, `GraphEdgeType` (from `@/hooks/useProjectGraph`)
+- Consumes: `GraphNode`, `GraphLink` (from `@/hooks/useProjectGraph`)
 - Produces:
   - `interface NodePosition { x: number; y: number; z: number }`
   - `type LayoutSnapshot = Record<string, NodePosition>`
   - `normalizeLinkDirection(links: GraphLink[]): GraphLink[]`
   - `seedNodePositions<T extends GraphNode>(nodes: T[], layout: LayoutSnapshot | undefined): (T & NodePosition)[] | null`
   - `snapshotPositions(nodes: Array<GraphNode & Partial<NodePosition>>): LayoutSnapshot`
-  - `linkParticleCount(type: GraphEdgeType, sourceId: string, selectedFolderId: string | null): number`
+  - `linkParticleCount(sourceId: string, selectedFolderId: string | null): number`
 
 - [ ] **Step 1: 실패하는 테스트를 쓴다**
 
@@ -277,25 +279,25 @@ describe('snapshotPositions', () => {
 });
 
 describe('linkParticleCount', () => {
-  it('선택된 폴더가 source 인 HIERARCHY 는 4개를 흘린다', () => {
-    expect(linkParticleCount('HIERARCHY', 'FOLDER:f1', 'FOLDER:f1')).toBe(4);
+  it('선택된 폴더에서 뻗어나가는 엣지는 4개를 흘린다', () => {
+    expect(linkParticleCount('FOLDER:f1', 'FOLDER:f1')).toBe(4);
   });
 
-  it('선택되지 않은 폴더의 HIERARCHY 는 흘리지 않는다', () => {
-    expect(linkParticleCount('HIERARCHY', 'FOLDER:f2', 'FOLDER:f1')).toBe(0);
+  it('선택되지 않은 폴더에서 뻗어나가는 엣지는 흘리지 않는다', () => {
+    expect(linkParticleCount('FOLDER:f2', 'FOLDER:f1')).toBe(0);
   });
 
-  it('선택이 없으면 HIERARCHY 는 흘리지 않는다', () => {
-    expect(linkParticleCount('HIERARCHY', 'FOLDER:f1', null)).toBe(0);
+  // 평소에는 완전히 정지해 있어야 클릭 순간의 변화가 읽힌다
+  it('아무것도 선택하지 않았으면 어떤 엣지도 흘리지 않는다', () => {
+    expect(linkParticleCount('FOLDER:f1', null)).toBe(0);
+    expect(linkParticleCount('DOCUMENT:d1', null)).toBe(0);
+    expect(linkParticleCount('MINUTES:m1', null)).toBe(0);
   });
 
-  it('REFERENCE 와 MEETING_REF 는 선택과 무관하게 2개를 유지한다', () => {
-    expect(linkParticleCount('REFERENCE', 'DOCUMENT:d1', null)).toBe(2);
-    expect(linkParticleCount('MEETING_REF', 'MINUTES:m1', 'FOLDER:f1')).toBe(2);
-  });
-
-  it('KEYWORD 는 흘리지 않는다', () => {
-    expect(linkParticleCount('KEYWORD', 'DOCUMENT:d1', 'FOLDER:f1')).toBe(0);
+  // #408 은 REFERENCE/MEETING_REF 에 항상 2개를 흘렸다 — 그 동작을 걷어냈다
+  it('문서·회의록에서 나가는 엣지는 폴더 선택 중에도 흘리지 않는다', () => {
+    expect(linkParticleCount('DOCUMENT:d1', 'FOLDER:f1')).toBe(0);
+    expect(linkParticleCount('MINUTES:m1', 'FOLDER:f1')).toBe(0);
   });
 });
 ```
@@ -310,7 +312,7 @@ Expected: FAIL — `Failed to resolve import "./graphModel"` (모듈이 아직 �
 `src/lib/graphModel.ts` 를 새로 만든다.
 
 ```ts
-import { type GraphEdgeType, type GraphLink, type GraphNode } from '@/hooks/useProjectGraph';
+import { type GraphLink, type GraphNode } from '@/hooks/useProjectGraph';
 
 export interface NodePosition {
   x: number;
@@ -322,7 +324,6 @@ export interface NodePosition {
 export type LayoutSnapshot = Record<string, NodePosition>;
 
 const SELECTED_FOLDER_PARTICLES = 4;
-const REFERENCE_PARTICLES = 2;
 
 /**
  * 백엔드는 HIERARCHY 를 자식 → 부모(문서 → 폴더, 하위 폴더 → 상위 폴더) 방향으로 준다.
@@ -372,27 +373,27 @@ export function snapshotPositions(
 }
 
 /**
- * 엣지에 흘릴 파티클 개수. 선택된 폴더에서 뻗어나가는 계층 엣지를 도드라지게 해
- * "이 폴더에 무엇이 들어 있는지"를 눈으로 따라갈 수 있게 한다.
+ * 엣지에 흘릴 파티클 개수. 선택된 폴더에서 뻗어나가는 엣지만 흐르고 나머지는 전부 멈춰 있다 —
+ * 평소에 정지해 있어야 클릭 순간의 변화가 읽힌다. (#408 은 REFERENCE/MEETING_REF 에 항상
+ * 2개를 흘렸는데, 그 상태에서는 폴더를 클릭해도 눈에 띄는 변화가 없다.)
+ *
+ * 타입을 보지 않는 이유: 백엔드에서 폴더 노드에 붙을 수 있는 엣지는 HIERARCHY 뿐이다.
+ * 참조는 문서↔문서, 회의 참조는 회의록↔문서, 키워드는 문서·회의록끼리만 잇는다.
+ * 따라서 source 가 선택된 폴더인지만 보면 되고, 하위 폴더로 뻗는 엣지도 자연히 포함된다.
+ *
  * sourceId 는 normalizeLinkDirection 을 거친 뒤의 값이어야 한다(폴더가 source).
  */
-export function linkParticleCount(
-  type: GraphEdgeType,
-  sourceId: string,
-  selectedFolderId: string | null,
-): number {
-  if (selectedFolderId !== null && type === 'HIERARCHY' && sourceId === selectedFolderId) {
-    return SELECTED_FOLDER_PARTICLES;
-  }
-
-  return type === 'REFERENCE' || type === 'MEETING_REF' ? REFERENCE_PARTICLES : 0;
+export function linkParticleCount(sourceId: string, selectedFolderId: string | null): number {
+  return selectedFolderId !== null && sourceId === selectedFolderId
+    ? SELECTED_FOLDER_PARTICLES
+    : 0;
 }
 ```
 
 - [ ] **Step 4: 테스트를 돌려 통과를 확인한다**
 
 Run: `pnpm exec vitest run src/lib/graphModel.test.ts`
-Expected: PASS — 14개 테스트 전부 통과 (`normalizeLinkDirection` 4, `seedNodePositions` 4, `snapshotPositions` 1, `linkParticleCount` 5)
+Expected: PASS — 13개 테스트 전부 통과 (`normalizeLinkDirection` 4, `seedNodePositions` 4, `snapshotPositions` 1, `linkParticleCount` 4)
 
 - [ ] **Step 5: 커밋**
 
@@ -810,7 +811,6 @@ const getLinkParticles = useCallback(
   (link: LinkObject) => {
     const simLink = link as SimLink;
     return linkParticleCount(
-      simLink.type,
       endpointId(simLink.source as string | number | SimNode),
       selectedFolderId,
     );
@@ -818,6 +818,10 @@ const getLinkParticles = useCallback(
   [selectedFolderId],
 );
 ```
+
+이로써 #408의 상시 파티클(`REFERENCE`/`MEETING_REF` 에 항상 2개)이 사라진다. **의도한 제거다** —
+선들이 평소에 이미 움직이고 있으면 폴더를 클릭해도 눈에 띄는 변화가 없다. `simLink` 는 여전히
+`SimLink` 로 좁히는 데 쓰이므로 남긴다.
 
 - [ ] **Step 5: `ForceGraph3D`에 배경 클릭 핸들러를 넘긴다**
 
@@ -836,11 +840,19 @@ Expected: 전부 통과
 
 ```bash
 git add 'src/app/(auth)/projects/[projectId]/graph/components/GraphView.tsx'
-git commit -m "feat: 폴더를 클릭하면 하위 문서로 파티클을 흘린다
+git commit -m "feat: 폴더를 클릭했을 때만 그 폴더에서 파티클을 흘린다
 
 폴더를 클릭해도 카메라만 다가갈 뿐, 어떤 문서가 그 폴더에 속하는지는
-선을 눈으로 따라가야 알 수 있었다. 이제 선택된 폴더의 계층 엣지에
+선을 눈으로 따라가야 알 수 있었다. 이제 선택된 폴더에서 자식 쪽으로
 파티클이 흘러 소속 관계가 즉시 보인다. 배경을 클릭하면 해제된다.
+
+REFERENCE/MEETING_REF 에 항상 흐르던 파티클은 걷어낸다. 선들이 평소에
+이미 움직이고 있으면 폴더를 클릭해도 눈에 띄는 변화가 없어서, 이번
+기능이 의미를 잃는다. 평소에 정지해 있어야 클릭 순간이 읽힌다.
+
+타입을 보지 않고 source 만 보면 되는 이유는 폴더 노드에 붙을 수 있는
+엣지가 HIERARCHY 뿐이기 때문이다 — 참조는 문서끼리, 회의 참조는
+회의록과 문서끼리, 키워드는 문서·회의록끼리만 잇는다.
 
 백엔드가 HIERARCHY 를 문서 → 폴더 방향으로 주는데 파티클은 source →
 target 으로만 흐르므로, 프론트에서 이 타입만 방향을 뒤집는다. 시뮬레이션은
@@ -998,7 +1010,7 @@ git commit -m "feat: 안정화된 그래프 레이아웃을 세션 동안 재사
 - [ ] **Step 1: 기계적 검사를 전부 돌린다**
 
 Run: `pnpm exec tsc --noEmit && pnpm lint && pnpm test`
-Expected: 세 명령 모두 에러 없이 종료. `graphModel` 14개 + `useGraphLayoutStore` 3개 + 기존 테스트가 전부 통과.
+Expected: 세 명령 모두 에러 없이 종료. `graphModel` 13개 + `useGraphLayoutStore` 3개 + 기존 테스트가 전부 통과.
 
 - [ ] **Step 2: 개발 서버를 띄운다**
 
@@ -1013,7 +1025,9 @@ Expected: 서버가 뜨고 콘솔에 에러가 없다. 브라우저에서 프로
 - [ ] 폴더 라벨이 읽히는가, 겹쳐서 지저분하지 않은가
 - [ ] 폴더 / 문서 / 회의록 3색이 서로 뚜렷이 구분되는가
 - [ ] 폴더 노드가 문서보다 확실히 큰가
-- [ ] 폴더를 클릭하면 **폴더에서 문서 쪽으로** 파티클이 흐르는가 (역방향이면 Task 5 Step 1로)
+- [ ] 아무것도 선택하지 않았을 때 파티클이 **전혀** 흐르지 않는가 (#408의 상시 파티클 제거 확인)
+- [ ] 폴더를 클릭하면 **폴더에서 자식 쪽으로** 파티클이 흐르는가 (역방향이면 Task 5 Step 1로)
+- [ ] 하위 폴더가 있는 폴더를 클릭하면 문서와 하위 폴더 양쪽으로 흐르는가
 - [ ] 배경을 클릭하면 파티클이 멈추는가
 - [ ] 노드에 호버하면 이웃만 남고 나머지가 라벨까지 함께 흐려지는가
 - [ ] 문서·회의록 노드를 클릭하면 해당 페이지로 이동하는가
