@@ -9,7 +9,7 @@ import ForceGraph3D, {
 } from 'react-force-graph-3d';
 import * as THREE from 'three';
 
-import { DOCUMENT_CATEGORY_LABELS } from '@/hooks/useDocuments';
+import { DOCUMENT_CATEGORY_LABELS, type DocumentCategory } from '@/hooks/useDocuments';
 import {
   useProjectGraph,
   type GraphEdgeType,
@@ -18,13 +18,7 @@ import {
   type GraphNodeType,
 } from '@/hooks/useProjectGraph';
 import { createLabelSprite, disposeLabelSprite } from '@/lib/graphLabelSprite';
-import {
-  linkParticleCount,
-  normalizeLinkDirection,
-  seedNodePositions,
-  snapshotPositions,
-  type LayoutSnapshot,
-} from '@/lib/graphModel';
+import { seedNodePositions, snapshotPositions, type LayoutSnapshot } from '@/lib/graphModel';
 import { useGraphLayoutStore } from '@/store/useGraphLayoutStore';
 
 /** 시뮬레이션이 좌표(x, y, z)를 덧붙이므로 원본 타입을 넓힌다 */
@@ -57,27 +51,29 @@ const LINK_STRENGTH: Record<GraphEdgeType, number> = {
   KEYWORD: 0.08,
 };
 
-// 선은 색으로 종류를 나누지 않는다 — 굵기(weight)와 파티클이 그 일을 한다.
-// 검은 배경에서 확실히 보이도록 흰색 계열로 통일하고 알파로만 강약을 준다.
 const LINK_COLORS: Record<GraphEdgeType, string> = {
-  HIERARCHY: 'rgba(255, 255, 255, 0.55)',
-  REFERENCE: 'rgba(255, 255, 255, 0.75)',
-  MEETING_REF: 'rgba(255, 255, 255, 0.75)',
-  KEYWORD: 'rgba(255, 255, 255, 0.2)',
+  HIERARCHY: 'rgba(148, 163, 184, 0.35)',
+  REFERENCE: 'rgba(56, 189, 248, 0.5)',
+  MEETING_REF: 'rgba(167, 139, 250, 0.5)',
+  KEYWORD: 'rgba(148, 163, 184, 0.15)',
 };
-const LINK_COLOR_DIMMED = 'rgba(255, 255, 255, 0.05)';
+const LINK_COLOR_DIMMED = 'rgba(100, 116, 139, 0.06)';
 
-// 색은 계층만 지시한다. 문서 카테고리는 호버 툴팁이 담당한다 —
-// 7색은 3D 공간을 돌리는 동안 기억하고 대조할 수 없어서 지시력을 잃는다.
-const NODE_COLORS: Record<GraphNodeType, string> = {
+// 문서는 카테고리별, 폴더·회의록은 타입 고정색
+const NODE_COLORS: Record<Exclude<GraphNodeType, 'DOCUMENT'> | DocumentCategory, string> = {
   FOLDER: '#eab308',
-  DOCUMENT: '#38bdf8',
   MINUTES: '#a78bfa',
+  PLANNING: '#f59e0b',
+  MEETING_NOTE: '#38bdf8',
+  SPECIFICATION: '#34d399',
+  RETROSPECTIVE: '#f472b6',
+  OTHER: '#94a3b8',
 };
 
-const nodeColor = (node: GraphNode) => NODE_COLORS[node.type];
+const nodeColor = (node: GraphNode) =>
+  node.type === 'DOCUMENT' ? NODE_COLORS[node.category ?? 'OTHER'] : NODE_COLORS[node.type];
 
-// 폴더는 허브이므로 색뿐 아니라 크기로도 구분되게 한다 (색약 사용자 배려도 겸한다)
+// 폴더는 허브이므로 색뿐 아니라 크기로도 구분되게 한다 (라벨이 붙을 자리도 안정적으로 잡힌다)
 const nodeRadius = (node: GraphNode) =>
   node.type === 'FOLDER' ? 5 + Math.sqrt(node.degree) * 1.6 : 3 + Math.sqrt(node.degree) * 1.3;
 
@@ -102,8 +98,6 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [hoverNode, setHoverNode] = useState<SimNode | null>(null);
-  // 폴더를 클릭하면 그 폴더에서 하위 문서로 파티클을 흘려 소속 관계를 보여준다
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   /**
    * 마운트 시점의 캐시만 쓴다. 스토어를 구독하면 안정화 직후 save 로 리렌더가 일어나고,
    * graphData 가 다시 만들어지면서 시뮬레이션이 재시작되는 고리가 생긴다.
@@ -134,7 +128,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const graphData = useMemo(
     () => ({
       nodes: seededNodes ?? (data?.nodes ?? []).map((node) => ({ ...node })),
-      links: normalizeLinkDirection(data?.links ?? []),
+      links: (data?.links ?? []).map((link) => ({ ...link })),
     }),
     [data, seededNodes],
   );
@@ -284,8 +278,7 @@ export default function GraphView({ projectId }: { projectId: string }) {
         router.push(`/projects/${projectId}/meetings/${simNode.refId}`);
         return;
       }
-      // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가고 하위 문서로 파티클이 흐른다
-      setSelectedFolderId(simNode.id);
+      // 폴더는 상세 페이지가 없으니, 카메라가 그 지점 근처로 날아가는 것으로 답한다
       const fg = fgRef.current;
       const x = simNode.x ?? 0;
       const y = simNode.y ?? 0;
@@ -304,8 +297,6 @@ export default function GraphView({ projectId }: { projectId: string }) {
   const handleNodeHover = useCallback((node: NodeObject | null) => {
     setHoverNode((node as SimNode) ?? null);
   }, []);
-
-  const handleBackgroundClick = useCallback(() => setSelectedFolderId(null), []);
 
   const getNodeLabel = useCallback((node: NodeObject) => {
     const simNode = node as SimNode;
@@ -380,18 +371,10 @@ export default function GraphView({ projectId }: { projectId: string }) {
     [],
   );
 
-  // selectedFolderId 를 의존성에 둔다 — getLinkColor 가 hoverNode 에 대해 하는 것과 같은 패턴이고,
-  // 링크 파티클만 다시 만들어질 뿐 노드 메시는 건드리지 않는다
-  const getLinkParticles = useCallback(
-    (link: LinkObject) => {
-      const simLink = link as SimLink;
-      return linkParticleCount(
-        endpointId(simLink.source as string | number | SimNode),
-        selectedFolderId,
-      );
-    },
-    [selectedFolderId],
-  );
+  const getLinkParticles = useCallback((link: LinkObject) => {
+    const type = (link as SimLink).type;
+    return type === 'REFERENCE' || type === 'MEETING_REF' ? 2 : 0;
+  }, []);
 
   if (isLoading) {
     return (
@@ -443,7 +426,6 @@ export default function GraphView({ projectId }: { projectId: string }) {
         }}
         onNodeHover={handleNodeHover}
         onNodeClick={handleNodeClick}
-        onBackgroundClick={handleBackgroundClick}
         nodeLabel={getNodeLabel}
         nodeThreeObject={getNodeThreeObject}
         linkColor={getLinkColor}
