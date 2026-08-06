@@ -89,10 +89,17 @@ export default function MeetingEntryPage() {
           </div>
 
           <div className="relative flex min-h-112.5 flex-1 flex-col">
-            <div className="border-border flex items-center justify-between border-b px-6 pt-4">
+            {/* items-end(하단 정렬) — session-action-portal 에 꽂히는 내용이 탭마다 높이가
+                다르다(세션 설계: 변경 없으면 텍스트만, 참고 문서: 저장하기 버튼이 항상 렌더링돼
+                더 크다). items-center 였을 때는 더 짧은 쪽이 행 높이 안에서 위아래로 똑같이
+                남는 공간과 함께 가운데 정렬돼, 짧은 쪽 탭 버튼과 하단 구분선 사이에 틈이 생겼다. */}
+            <div className="border-border flex items-end justify-between border-b px-6 pt-4">
               <div className="flex">
+                {/* focus-visible 링은 공용 Button 과 같은 값을 쓴다 — 이 둘만 그 리셋이
+                    없어서 브라우저 기본 포커스 사각형이 border-b-2 밑줄과 다른 자리에
+                    떠 보였다(탭마다 위치가 달라 보이는 원인). */}
                 <button
-                  className={`border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
+                  className={`border-b-2 px-2 pb-3 text-sm font-medium transition-colors focus-visible:ring-[var(--color-border)] ring-offset-[var(--color-bg-primary)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${
                     activeTab === 'SESSION'
                       ? 'border-text-primary text-text-primary'
                       : 'text-text-muted hover:text-text-secondary border-transparent'
@@ -102,7 +109,7 @@ export default function MeetingEntryPage() {
                   세션 설계
                 </button>
                 <button
-                  className={`ml-4 border-b-2 px-2 pb-3 text-sm font-medium transition-colors ${
+                  className={`ml-4 border-b-2 px-2 pb-3 text-sm font-medium transition-colors focus-visible:ring-[var(--color-border)] ring-offset-[var(--color-bg-primary)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${
                     activeTab === 'REFERENCES'
                       ? 'border-text-primary text-text-primary'
                       : 'text-text-muted hover:text-text-secondary border-transparent'
@@ -115,9 +122,14 @@ export default function MeetingEntryPage() {
               <div id="session-action-portal" className="pb-3"></div>
             </div>
 
-            {/* min-h-0 이 없으면 flex 자식의 최소 크기가 콘텐츠 높이가 되어 overflow 가
-                안 걸리고, 탭마다 콘텐츠 높이만큼 패널이 늘었다 줄었다 한다 */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+            {/* lg 이상(가로 배치, ParticipantsPanel 과 나란히)에서는 이 열이 h-full 을 타고
+                내려오는 정해진 높이를 flex-1 로 나눠 받으므로 min-h-0 이 필요하다 — 없으면
+                flex 자식의 최소 크기가 콘텐츠 높이가 되어 overflow 가 안 걸리고, 탭마다
+                콘텐츠 높이만큼 패널이 늘었다 줄었다 한다.
+                lg 미만(세로 스택)에서는 위 열에 그런 정해진 높이가 없어 이 트릭이 무력하다 —
+                두 탭의 바디 최소 높이를 min-h-96 으로 맞춰, 내용이 짧은 탭으로 바꿔도
+                레이아웃이 그만큼 줄어들지 않게 한다. */}
+            <div className="flex min-h-96 flex-1 flex-col overflow-y-auto p-6 lg:min-h-0">
               {activeTab === 'SESSION' ? (
                 <SessionPlanPanel
                   meetingId={meetingId}
