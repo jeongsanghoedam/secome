@@ -20,7 +20,7 @@ const idle = { requesting: false };
 describe('regenerateButtonState', () => {
   it('아직 아무것도 안 눌렀으면 그냥 누를 수 있다', () => {
     expect(regenerateButtonState(idle)).toEqual({
-      label: '다시 요약',
+      label: '지금 만들기',
       busy: false,
       note: null,
     });
@@ -58,14 +58,14 @@ describe('regenerateButtonState', () => {
 
   it('실패인데 이유가 비어 있어도 빈 줄을 남기지 않는다', () => {
     expect(regenerateButtonState({ ...idle, status: 'FAILED', failureReason: null }).note).toEqual({
-      text: '요약을 만들지 못했어요.',
+      text: '타임라인을 만들지 못했어요.',
       tone: 'error',
     });
   });
 
   it('COMPLETED 는 처음 상태로 돌아간다 — 결과는 연혁 목록이 보여 준다', () => {
     expect(regenerateButtonState({ ...idle, status: 'COMPLETED' })).toEqual({
-      label: '다시 요약',
+      label: '지금 만들기',
       busy: false,
       note: null,
     });
