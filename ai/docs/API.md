@@ -97,6 +97,7 @@ RAG 검색을 위해 문서를 벡터로 바꿔 저장하는 일은 **AI 서버�
 | `/ai/documents/revision-document` | gpt-4.1-mini | 없음 | 불필요 | 회의록 + 문서 **제목 목록**만 보고 고칠 문서를 추린다 (아래 revision-suggest 앞단) |
 | `/ai/documents/revision-suggest` | gpt-5 | 없음 | 불필요 | 최종 회의록을 근거로 문서 1건을 고쳐 **전문**으로 돌려준다 |
 | `/ai/meetings/session-transcribe` | whisper-1 | 없음 | 불필요 | 세션 녹음(서명된 URL) → 구간 타임스탬프가 붙은 발화 배열 |
+| `/ai/projects/timeline-entry` | gpt-5 | 없음 | 불필요 | 한 주치 회의록·문서 변경 + 직전 구간 항목 → 연혁 항목 1건 (요약·미결·제안·채점) |
 
 > **응답 시간 감각** — `gpt-4.1-mini` 는 보통 1~5초, `gpt-5` 는 **20초~2분**이 걸린다. gpt-5 계열은 프론트에서 동기 대기하게 만들면 안 된다. (로딩 상태 + 백그라운드 처리 필요)
 
@@ -755,6 +756,95 @@ whisper-1 의 제한이다. 넘으면 `400` 이고 실제 크기를 메시지에
 #### 응답 시간
 
 `gpt-5` 계열만큼 느리지는 않지만 즉답도 아니다. 파일 다운로드 + 변환이라 **녹음 길이에 비례**한다. 프론트에서 동기 대기하게 만들지 말 것.
+
+---
+
+### 4.8 프로젝트 연혁 항목 생성
+
+```
+POST /ai/projects/timeline-entry
+```
+
+한 구간(1주)의 회의록·문서 변경과 **직전 구간 항목**을 받아, 연혁 항목 하나를 만든다.
+과거 요약·미결·다음 구간 제안·직전 제안 채점이 **한 응답에 함께** 온다.
+
+무엇을 한 구간으로 보는지, 무엇을 넣고 빼는지는 백엔드가 정한다 — `backend/docs/spec/project-timeline.md` 참고. 이 엔드포인트는 **DB 를 보지 않고** 받은 재료만 읽는다.
+
+**요청**
+
+```json
+{
+  "periodLabel": "2026-07-27 ~ 2026-08-02",
+  "meetingNotes": [
+    { "title": "2차 회의 (기능 정의 및 역할 분담)", "content": "# ...\n## 결정 사항\n..." }
+  ],
+  "appliedDocuments": ["쇼핑몰 요구사항 명세서", "ShopEasy 프론트엔드 기술 검토서"],
+  "createdDocuments": ["ShopEasy 브랜드 컨셉 및 톤앤매너 정의서"],
+  "previousEntry": { "headline": "...", "openIssues": [], "forecasts": [] }
+}
+```
+
+| 필드 | 타입 | 필수 | 비고 |
+| --- | --- | --- | --- |
+| `periodLabel` | string | O | 사람이 읽는 구간 표기. 프롬프트에 그대로 들어간다 |
+| `meetingNotes` | object[] | O | 그 구간의 회의록. **빈 배열이면 `422`** — 회의록이 없는 구간은 항목을 만들지 않는다 |
+| `appliedDocuments` | string[] | O | 그 구간에 **적용된** 갱신의 문서 제목. 없으면 빈 배열 |
+| `createdDocuments` | string[] | O | 그 구간에 새로 만들어진 문서 제목. 없으면 빈 배열 |
+| `previousEntry` | object \| null | O | 직전 구간 응답 **그대로**. 첫 구간이면 `null` |
+
+> **`previousEntry` 가 이 엔드포인트의 핵심 입력이다.** 미결 전환(`resolved`)과 제안 채점(`forecastReview`)이 전부 여기서 나온다. `null` 로 보내면 그 둘은 빈 배열로 온다.
+
+**응답 `200`**
+
+```json
+{
+  "headline": "MVP 스코프·R&R·마일스톤 확정",
+  "decisions":   [{ "statement": "웹은 Next.js, 앱은 웹뷰로 시작", "rationale": "모바일 퍼스트 전제" }],
+  "changedDocs": [{ "title": "쇼핑몰 요구사항 명세서", "summary": "MVP 범위·필터 UX 반영" }],
+  "openIssues":  [{ "statement": "'500스코' 표현 의미 확인", "reason": "목표 지표 용어 불명확" }],
+  "resolved":    [{ "statement": "파트별 R&R 산정", "evidence": "역할 분담표 확정" }],
+  "forecasts":   [{ "horizon": "NEXT", "statement": "스프린트 1 시작",
+                    "reason": "PM 액션 아이템: 내일 오전", "confidence": "HIGH" }],
+  "forecastReview": [{ "statement": "PRD 작성 및 핵심 기능 범위 합의",
+                       "verdict": "DONE", "evidence": "MVP 스코프 확정·요구사항 문서 반영" }]
+}
+```
+
+| 필드 | 비고 |
+| --- | --- |
+| `headline` | 그 구간을 대표하는 **한 줄**. 25자 이내, 명사형. 회의 제목을 베끼지 않고 **결과**를 쓴다 |
+| `decisions` | 회의록에 **결정으로 명시된 것만**. 결정 절이 없는 회의록이면 **빈 배열** |
+| `changedDocs` | `appliedDocuments` 의 부분집합 |
+| `openIssues` | 보류·다음 회의 안건, **담당이 미정인** 액션 아이템. 기한만 미정인 것은 제외 |
+| `resolved` | `previousEntry.openIssues` 중 해소된 것 |
+| `forecasts` | `horizon` 은 `NEXT` \| `AFTER_NEXT`, `confidence` 는 `HIGH` \| `LOW`. **`reason` 은 항상 채워진다** |
+| `forecastReview` | `previousEntry.forecasts` **전부**에 대한 판정. `verdict` 는 `DONE` \| `NOT_DONE` \| `NOT_MENTIONED` |
+
+#### 개수를 제한하지 않는다 — 중요
+
+**모든 배열에 상한이 없다.** 회의에서 결정이 열 건 났으면 열 건 다 온다. 대신 **중요한 순서로 정렬**돼 오므로, 화면에서 앞부터 잘라 보여주면 된다.
+
+실측(2026-08-06, 프로젝트 9 의 3구간)에서 상한을 두자 두 가지가 깨졌다.
+
+- 잘린 미결·제안이 다음 구간의 `resolved` / `forecastReview` 입력에서 빠져 **추적에서 영구 누락**됐다.
+- 모델이 상한을 **목표치로 읽어** 오히려 개수가 늘었다 (미결 3건 → 5건).
+
+#### `NOT_MENTIONED` 를 `NOT_DONE` 으로 묶지 말 것
+
+채점은 회의록과 문서 변경만 보고 판정한다. 그래서 **실제로 안 한 것**과 **했지만 회의에서 언급되지 않은 것**을 구분할 수 없는 경우가 많다. 후자는 `NOT_MENTIONED` 로 온다. 둘을 합쳐 세면 채점이 팀을 실제보다 나쁘게 평가한다.
+
+#### 오류
+
+| 상태 | 상황 | `detail` |
+| --- | --- | --- |
+| `422` | `meetingNotes` 누락 또는 빈 배열 | Pydantic 검증 오류 배열 |
+| `502` | GMS 호출 실패, JSON 파싱 실패 | `연혁 항목을 생성하지 못했습니다.` |
+
+**`403` 은 없다.** `memberId` 를 받지 않아 멤버십 검증이 없다 — 백엔드가 먼저 검증할 것.
+
+#### 응답 시간
+
+모델은 `gpt-5` 다. 구간당 **20초~2분**. 주 1회 배치라 동기 대기가 문제되지 않지만, 사용자가 재생성을 요청하는 경로에서는 문서 갱신과 같이 **비동기로 처리**해야 한다.
 
 ---
 
