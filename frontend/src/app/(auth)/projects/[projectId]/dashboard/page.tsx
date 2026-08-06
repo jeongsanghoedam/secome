@@ -7,7 +7,6 @@ import {
   Key,
   PenLine,
   Plus,
-  ScrollText,
   Tags,
   UserPlus,
   Users,
@@ -235,12 +234,13 @@ function DashboardContent() {
 
             <DashboardSection
               title="최신 회의록"
-              icon={ScrollText}
-              iconColor="text-warning"
+              // 사이드바의 회의록 아이콘과 같은 것으로 — 같은 기능을 두 곳에서 다른 그림으로
+              // 부르지 않는다. 색은 다른 대시보드 섹션과 같은 기본값(text-secondary)이다.
+              icon={FileText}
               href={`${basePath}/minutes`}
               isLoading={minutesLoading}
               isEmpty={!latestMinutes}
-              emptyText="아직 작성된 회의록이 없습니다. 회의가 끝나면 AI 회의록을 만들 수 있어요."
+              emptyText="아직 작성된 회의록이 없습니다."
             >
               {latestMinutes && (
                 <DashboardRow
