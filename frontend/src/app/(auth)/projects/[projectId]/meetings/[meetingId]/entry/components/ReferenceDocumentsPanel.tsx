@@ -96,9 +96,14 @@ export function ReferenceDocumentsPanel({ meetingId }: { meetingId: string }) {
             <span className="text-text-muted mt-1 text-xs font-normal">
               {selected.size}개 선택
             </span>
-            <Button size="sm" onClick={handleSave} disabled={!dirty} isLoading={isSaving}>
-              저장
-            </Button>
+            {/* 변경 사항이 있을 때만 노출 — 세션 설계 탭의 저장하기와 같은 규칙.
+                이전엔 dirty 와 무관하게 항상 렌더링(비활성화만)돼 있어, 포털 콘텐츠 높이가
+                탭마다 달라 헤더 정렬이 어긋나는 원인이기도 했다. */}
+            {dirty && (
+              <Button size="sm" onClick={handleSave} isLoading={isSaving}>
+                저장하기
+              </Button>
+            )}
           </div>,
           portalTarget,
         )}
@@ -108,10 +113,13 @@ export function ReferenceDocumentsPanel({ meetingId }: { meetingId: string }) {
           <p className="text-text-muted text-sm">프로젝트에 문서가 없습니다.</p>
         </div>
       ) : (
-        <ul className="flex flex-col gap-1">
+        // 세션 설계 탭과 같은 플랫 행 — 카드형 hover(rounded-md + bg-bg-hover) 대신
+        // border-b 하나로 다음 행과 나뉜다. 두 탭을 오갈 때 행 스타일이 갑자기
+        // 바뀌어 보이던(카드 ↔ 플랫) 어긋남을 없앤다.
+        <ul className="flex flex-col">
           {documents.map((doc) => (
             <li key={doc.id}>
-              <label className="hover:bg-bg-hover flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 transition-colors">
+              <label className="border-border hover:bg-msg-hover flex cursor-pointer items-center gap-3 border-b px-2 py-3 transition-colors">
                 <input
                   type="checkbox"
                   checked={selected.has(doc.id)}
