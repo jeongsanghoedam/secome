@@ -21,7 +21,7 @@ export default function GoogleLoginButton() {
       type="button"
       onClick={handleLogin}
       disabled={isLoading}
-      className="border-border bg-bg-primary text-text-primary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-md border p-3 text-sm font-medium disabled:opacity-50"
+      className="border-btn-outline bg-bg-primary text-text-primary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-md border p-3 text-sm font-medium transition-[transform,background-color] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
     >
       {isLoading ? (
         <svg
