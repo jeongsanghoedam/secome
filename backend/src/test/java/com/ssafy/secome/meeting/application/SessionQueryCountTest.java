@@ -8,6 +8,9 @@ import com.ssafy.secome.meeting.domain.MeetingParticipantRepository;
 import com.ssafy.secome.meeting.domain.MeetingRepository;
 import com.ssafy.secome.meeting.domain.Session;
 import com.ssafy.secome.meeting.domain.SessionRepository;
+import com.ssafy.secome.project.application.ProjectMembershipReader;
+import com.ssafy.secome.project.domain.ProjectMember;
+import com.ssafy.secome.project.domain.ProjectMemberRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,17 +37,20 @@ import org.springframework.transaction.annotation.Transactional;
  * 조회 메서드에 fetch join 이 끼어들면 여기서 걸린다.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Import({SessionService.class, SessionStartService.class, SessionEndService.class})
+@Import({SessionService.class, SessionStartService.class, SessionEndService.class,
+        MeetingParticipationReader.class, ProjectMembershipReader.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SessionQueryCountTest {
 
+    private static final Long PROJECT_ID = 1L;
     private static final Long MEMBER_ID = 1L;
 
-    // 참가자 확인 + 세션 목록 + 회의 + goals 배치 1회.
+    // 프로젝트 멤버 확인(회의 + project_member) + 세션 목록 + goals 배치 1회.
+    // 회의는 멤버 확인에서 이미 읽어 영속성 컨텍스트에 있으므로 startAt 을 볼 때 다시 안 읽는다.
     private static final long GET_SESSIONS_QUERY_COUNT = 4;
 
-    // 참가자 확인 + 세션 목록 + current/next 두 건의 goals 배치 1회. 회의는 안 읽는다.
-    private static final long GET_PROGRESS_QUERY_COUNT = 3;
+    // 프로젝트 멤버 확인(회의 + project_member) + 세션 목록 + current/next 두 건의 goals 배치 1회.
+    private static final long GET_PROGRESS_QUERY_COUNT = 4;
 
     // 호스트 확인 + 세션 조회 + 대상 세션의 goals + 상태 UPDATE.
     private static final long START_QUERY_COUNT = 4;
@@ -73,6 +79,9 @@ class SessionQueryCountTest {
     private SessionRepository sessionRepository;
 
     @Autowired
+    private ProjectMemberRepository projectMemberRepository;
+
+    @Autowired
     private EntityManagerFactory entityManagerFactory;
 
     private Statistics statistics() {
@@ -82,9 +91,18 @@ class SessionQueryCountTest {
     private Long givenMeetingWithHost() {
         Instant now = Instant.now();
         Meeting meeting = meetingRepository.saveAndFlush(
-                Meeting.create(1L, "킥오프", now.plus(1, ChronoUnit.HOURS), now));
+                Meeting.create(PROJECT_ID, "킥오프", now.plus(1, ChronoUnit.HOURS), now));
         meetingParticipantRepository.saveAndFlush(MeetingParticipant.host(meeting.getId(), MEMBER_ID));
+        givenProjectMember();
         return meeting.getId();
+    }
+
+    // 트랜잭션 없이(NOT_SUPPORTED) 도는 클래스라 테스트끼리 DB 를 공유한다.
+    // 프로젝트는 하나로 두고, (project_id, member_id) 유니크 제약에 걸리지 않게 한 번만 넣는다.
+    private void givenProjectMember() {
+        if (!projectMemberRepository.existsByProjectIdAndMemberId(PROJECT_ID, MEMBER_ID)) {
+            projectMemberRepository.saveAndFlush(ProjectMember.leader(PROJECT_ID, MEMBER_ID));
+        }
     }
 
     private List<Session> givenSessions(Long meetingId, int count) {
