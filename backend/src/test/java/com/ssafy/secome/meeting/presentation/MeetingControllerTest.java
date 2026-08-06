@@ -28,7 +28,6 @@ import com.ssafy.secome.meeting.application.CancelMeetingService;
 import com.ssafy.secome.meeting.application.MeetingCancelResult;
 import com.ssafy.secome.meeting.domain.MeetingNotModifiableException;
 import com.ssafy.secome.meeting.application.NotInvitedException;
-import com.ssafy.secome.meeting.application.NotMeetingParticipantException;
 import com.ssafy.secome.meeting.application.NotProjectMemberException;
 import com.ssafy.secome.meeting.application.ParticipantNotFoundException;
 import com.ssafy.secome.meeting.application.ConnectedMember;
@@ -436,13 +435,13 @@ class MeetingControllerTest {
     }
 
     @Test
-    @DisplayName("요청자가 참가자가 아니면 403 MEETING_005로 응답한다")
-    void 상세_조회_참가자아님_403() throws Exception {
+    @DisplayName("요청자가 프로젝트 멤버가 아니면 403 MEETING_004로 응답한다")
+    void 상세_조회_프로젝트멤버아님_403() throws Exception {
         when(meetingDetailService.getDetail(eq(1L), nullable(Long.class)))
-                .thenThrow(new NotMeetingParticipantException(999L));
+                .thenThrow(new NotProjectMemberException(999L));
 
         mockMvc.perform(get("/meetings/1"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("MEETING_005"));
+                .andExpect(jsonPath("$.code").value("MEETING_004"));
     }
 }

@@ -29,6 +29,9 @@ class ReferenceDocumentServiceTest {
     @Mock
     private MeetingParticipantRepository meetingParticipantRepository;
 
+    @Mock
+    private MeetingParticipationReader meetingParticipationReader;
+
     @InjectMocks
     private ReferenceDocumentService referenceDocumentService;
 
@@ -71,11 +74,10 @@ class ReferenceDocumentServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 조회하면 회의별 문서를 반환한다")
+    @DisplayName("프로젝트 멤버가 조회하면 회의별 문서를 반환한다 — 초대받지 않아도 된다")
     void 조회() {
         UUID documentId = UUID.randomUUID();
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.participant(10L, 1L)));
+        given(meetingParticipationReader.isProjectMember(10L, 1L)).willReturn(true);
         given(referenceDocumentRepository.findByMeetingId(10L))
                 .willReturn(List.of(MeetingReferenceDocument.create(10L, documentId)));
 
@@ -85,12 +87,9 @@ class ReferenceDocumentServiceTest {
     }
 
     @Test
-    @DisplayName("참가자가 아니면 조회 시 예외")
+    @DisplayName("프로젝트 멤버가 아니면 조회 시 예외")
     void 조회_권한없음() {
-        given(meetingParticipantRepository.findByMeetingId(10L))
-                .willReturn(List.of(MeetingParticipant.host(10L, 1L)));
-
         assertThatThrownBy(() -> referenceDocumentService.getDocuments(10L, 99L))
-                .isInstanceOf(NotMeetingParticipantException.class);
+                .isInstanceOf(NotProjectMemberException.class);
     }
 }
