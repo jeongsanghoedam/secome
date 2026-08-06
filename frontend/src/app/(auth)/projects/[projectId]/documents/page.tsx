@@ -286,7 +286,11 @@ function DocumentsExplorer() {
                 ) : (
                   <FileText size={40} strokeWidth={1.25} className="text-badge" />
                 )}
-                <span className="text-text-primary line-clamp-2 w-full text-center text-xs break-all">
+                {/* 이름은 낱말 단위로 넘긴다. break-all 은 '회의 / 록' 처럼 글자 중간을
+                    끊었다 — break-keep 은 띄어쓰기에서만 끊고(한글은 기본값이 음절 단위로
+                    끊는다), 띄어쓰기가 없어 한 줄에 안 들어가는 이름만 break-words 가
+                    비상용으로 쪼갠다. 그래도 넘치면 line-clamp-2 가 줄임표로 자른다. */}
+                <span className="text-text-primary line-clamp-2 w-full text-center text-xs break-words break-keep">
                   {node.title}
                 </span>
               </button>
