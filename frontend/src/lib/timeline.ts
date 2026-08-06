@@ -1,7 +1,7 @@
 import type { TimelineEntry, TimelineLinks } from '@/hooks/useTimeline';
 
 /**
- * 연혁(timeline)의 한 구간 = **한국 시각 기준 월요일~일요일**이고, 서버가 주는
+ * 타임라인의 한 구간 = **한국 시각 기준 월요일~일요일**이고, 서버가 주는
  * `periodStart` 는 그 주 월요일의 날짜(`YYYY-MM-DD`)다.
  *
  * 계산을 전부 KST 로 고정하는 이유: 로컬 `Date` 로 주를 구하면 브라우저 타임존에 따라
@@ -61,32 +61,52 @@ export function weekRelativeLabel(periodStart: string, now: number): string | nu
   }
 }
 
+/** 구간이 보여 주는 숫자 한 쌍. 라벨과 수를 붙이지 않고 따로 주는 이유는 아래 참고. */
+export interface TimelineCount {
+  label: string;
+  count: number;
+  /** `제안 2건` 처럼 수 뒤에 붙는 단위. 없으면 수로 끝난다 */
+  unit?: string;
+}
+
 /**
- * 접힌 구간이 보여 주는 숫자 한 줄 — `결정 8 · 문서 4 · 미결 4`.
+ * 구간의 숫자들 — 결정 8, 문서 4, 미결 4…
+ *
+ * **문자열로 붙여 내보내지 않는다.** `결정 8 · 문서 4 · 미결 4` 한 덩어리는 훑어서
+ * 읽히지 않는다는 지적이 있었다 — 화면이 라벨과 수를 다른 색·굵기로 세울 수 있어야
+ * 눈이 "무엇이 몇 건인지"를 따로 집는다.
  *
  * 0 인 항목은 지운다. "해결 0"은 알려 주는 게 없으면서 다른 숫자를 묻히게 한다.
  * FORECAST 는 숫자가 전부 0 이라(계약) 대신 제안 건수를 세어 준다.
  */
-export function countsLabel(entry: TimelineEntry): string {
+export function timelineCounts(entry: TimelineEntry): TimelineCount[] {
   if (entry.kind === 'FORECAST') {
     const forecasts = entry.body.forecasts?.length ?? 0;
-    return forecasts > 0 ? `제안 ${forecasts}건` : '제안 없음';
+    // '제안 2' 는 무엇의 2 인지 흐리다 — 이 갈래만 단위를 붙인다
+    return forecasts > 0 ? [{ label: '제안', count: forecasts, unit: '건' }] : [];
   }
 
-  const parts = [
-    ['결정', entry.decisionCount],
-    ['문서', entry.appliedRevisionCount],
-    ['미결', entry.openIssueCount],
-    ['해결', entry.resolvedCount],
-    ['회의', entry.meetingCount],
-  ] as const;
-
   return (
-    parts
-      .filter(([, count]) => count > 0)
-      .map(([label, count]) => `${label} ${count}`)
-      .join(' · ') || '기록 없음'
-  );
+    [
+      ['결정', entry.decisionCount],
+      ['문서', entry.appliedRevisionCount],
+      ['미결', entry.openIssueCount],
+      ['해결', entry.resolvedCount],
+      ['회의', entry.meetingCount],
+    ] as const
+  )
+    .filter(([, count]) => count > 0)
+    .map(([label, count]) => ({ label, count }));
+}
+
+/**
+ * 셀 것이 하나도 없을 때 숫자 자리를 대신하는 한 줄, 그리고 숫자들의 글자 표현.
+ * 빈 자리를 비워 두면 "아직 안 만들어졌다"와 "만들었는데 아무것도 없다"가 구별되지 않는다.
+ */
+export function countsLabel(entry: TimelineEntry): string {
+  const counts = timelineCounts(entry);
+  if (counts.length === 0) return entry.kind === 'FORECAST' ? '제안 없음' : '기록 없음';
+  return counts.map(({ label, count, unit }) => `${label} ${count}${unit ?? ''}`).join(' · ');
 }
 
 /**

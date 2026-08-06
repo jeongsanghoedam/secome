@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { kstWeekStart } from '@/lib/timeline';
 
 /**
- * 프로젝트 연혁 Mock API. 백엔드가 아직 안 붙은 동안에도 화면을 볼 수 있어야 한다 —
+ * 프로젝트 타임라인 Mock API. 백엔드가 아직 안 붙은 동안에도 화면을 볼 수 있어야 한다 —
  * 과거 3주(ACTUAL) + 미래 2주(FORECAST)를 **오늘 기준으로** 만들어, 언제 열어도
  * 가운데가 이번 주가 되게 한다.
  *
@@ -328,11 +328,74 @@ const IN_TWO_WEEKS = {
   links: null,
 };
 
+/**
+ * 긴 머리말과 긴 근거가 있는 주. 목록 카드가 제목을 두 줄까지 펴는지, 상세 패널이 본문과
+ * 근거를 줄을 나눠 끝까지 보여 주는지(좁은 화면에서도 근거를 숨기지 않는지) 확인하는 자리다.
+ */
+const THREE_WEEKS_AGO = {
+  periodStart: week(-3),
+  kind: 'ACTUAL',
+  headline: '사전 조사 · 결제 대행사 비교와 개인정보 처리 범위 1차 정리, 외주 계약 조건 확인',
+  meetingCount: 1,
+  decisionCount: 2,
+  appliedRevisionCount: 1,
+  openIssueCount: 1,
+  resolvedCount: 0,
+  generatedAt: generatedAfter(week(-3)),
+  body: {
+    headline: '사전 조사 · 결제 대행사 비교와 개인정보 처리 범위 1차 정리, 외주 계약 조건 확인',
+    decisions: [
+      {
+        statement: '결제 대행사는 수수료보다 정산 주기를 우선해 고른다',
+        rationale:
+          '초기 현금 흐름이 빠듯해 정산이 늦으면 재고 매입이 막힌다. 수수료 0.2%p 차이보다 D+2 정산이 실제 운영에 더 크게 걸린다는 재무팀 의견이 있었다.',
+      },
+      {
+        statement: '개인정보는 주문 이행에 필요한 항목만 수집한다',
+        rationale: '수집 항목이 늘수록 파기 절차와 위탁 고지 대상이 함께 늘어난다',
+      },
+    ],
+    changedDocs: [
+      {
+        title: '사전 조사 메모',
+        summary: '결제 대행사 3곳 비교표와 개인정보 수집 항목 초안을 붙였다',
+      },
+    ],
+    openIssues: [
+      {
+        statement: '외주 계약서 검토 담당',
+        reason: '법무 대리인을 아직 정하지 못했고, 계약 회신 기한이 다음 주 금요일이다',
+      },
+    ],
+    resolved: [],
+    forecasts: [
+      {
+        horizon: 'NEXT',
+        statement: '킥오프 일정을 잡는다',
+        reason: '사전 조사가 끝났다',
+        confidence: 'HIGH',
+      },
+    ],
+  },
+  links: {
+    meetings: [{ id: 7, title: '사전 조사 공유' }],
+    documents: [{ id: 'c17d9a52-8f04-4e61-95b3-2a6d0b8e4f19', title: '사전 조사 메모' }],
+  },
+};
+
 export const timelineHandlers = [
   http.get('/api/projects/:projectId/timeline', () => {
     // periodStart 내림차순 — 최신(미래)이 앞이다
     return HttpResponse.json({
-      entries: [IN_TWO_WEEKS, NEXT_WEEK, CURRENT, CURRENT_STALE_FORECAST, LAST_WEEK, TWO_WEEKS_AGO],
+      entries: [
+        IN_TWO_WEEKS,
+        NEXT_WEEK,
+        CURRENT,
+        CURRENT_STALE_FORECAST,
+        LAST_WEEK,
+        TWO_WEEKS_AGO,
+        THREE_WEEKS_AGO,
+      ],
     });
   }),
 ];

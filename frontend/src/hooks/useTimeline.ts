@@ -135,9 +135,9 @@ export const TIMELINE_QUERY_KEY = (projectId: string | number) => [
 ];
 
 /**
- * 프로젝트 연혁 — 주 단위 요약과 다음 주 제안. 최신 주가 앞에 온다.
+ * 프로젝트 타임라인 — 주 단위 요약과 다음 주 제안. 최신 주가 앞에 온다.
  *
- * 배치로 만들어지는 요약이라 몇 초 단위로 바뀌지 않는다 — 대시보드 위젯과 연혁 페이지가
+ * 배치로 만들어지는 요약이라 몇 초 단위로 바뀌지 않는다 — 대시보드 위젯과 타임라인 페이지가
  * 같은 캐시를 나눠 쓰도록 staleTime 을 넉넉히 둔다.
  */
 export const useTimeline = (projectId: string | undefined) => {
