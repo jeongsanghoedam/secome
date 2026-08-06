@@ -28,19 +28,24 @@ public class DocumentChangeReader {
     private final DocumentRepository documentRepository;
 
     /**
-     * {@code [from, to)} 사이에 문서로 반영된 갱신의 문서 제목. 처음 반영된 순서다.
+     * {@code [from, to)} 사이에 문서로 반영된 갱신의 문서. 처음 반영된 순서다.
      *
      * <p><b>같은 문서를 여러 번 고쳤어도 한 건이다.</b> 한 회의에서 같은 문서에 갱신이 두 번
      * 적용되는 일이 실제로 있는데, 사람이 보기에 그건 "그 문서가 바뀌었다" 하나다.
      * 제목은 그중 마지막 것을 쓴다 — 구간이 끝난 시점의 이름이 화면에 맞다.
+     *
+     * <p>제목만이 아니라 {@code documentId} 까지 주는 이유는, 연혁 카드가 바뀐 문서로 링크를
+     * 걸기 때문이다. ID 는 우리가 아는 값이라 AI 에 물어보지 않는다.
      */
-    public List<String> appliedTitles(Long projectId, Instant from, Instant to) {
+    public List<AppliedDocument> appliedDocuments(Long projectId, Instant from, Instant to) {
         Map<UUID, String> titleByDocument = new LinkedHashMap<>();
         for (AppliedRevision revision :
                 documentRevisionSuggestionRepository.findAppliedIn(projectId, utc(from), utc(to))) {
             titleByDocument.put(revision.documentId(), revision.title());
         }
-        return List.copyOf(titleByDocument.values());
+        return titleByDocument.entrySet().stream()
+                .map(entry -> new AppliedDocument(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     /** {@code [from, to)} 사이에 새로 만들어진 문서의 제목. 만든 순서다. */

@@ -1,4 +1,4 @@
-import type { TimelineEntry } from '@/hooks/useTimeline';
+import type { TimelineEntry, TimelineLinks } from '@/hooks/useTimeline';
 
 /**
  * 연혁(timeline)의 한 구간 = **한국 시각 기준 월요일~일요일**이고, 서버가 주는
@@ -87,4 +87,27 @@ export function countsLabel(entry: TimelineEntry): string {
       .map(([label, count]) => `${label} ${count}`)
       .join(' · ') || '기록 없음'
   );
+}
+
+/**
+ * 문서 제목 → 문서 id 색인. `body.changedDocs` 에는 id 가 없고 제목만 있어서,
+ * `links.documents` 와 **제목으로** 맞춰야 문서로 갈 수 있다(둘의 제목이 같다는 것이 계약).
+ *
+ * 색인에 없는 제목은 링크를 걸지 않는다 — 문서가 지워졌거나 계약이 어긋난 경우인데,
+ * 링크를 못 걸어도 그 줄의 내용은 그대로 보여야 한다.
+ *
+ * 같은 제목의 문서가 둘이면 그 제목은 아예 뺀다. 어느 쪽인지 고를 근거가 없는데
+ * 먼저 온 것으로 보내면 절반은 엉뚱한 문서로 간다 — 그럴 바엔 평문이 낫다.
+ */
+export function documentIdsByTitle(links?: TimelineLinks | null): Map<string, string> {
+  const byTitle = new Map<string, string>();
+  const duplicated = new Set<string>();
+
+  for (const doc of links?.documents ?? []) {
+    if (byTitle.has(doc.title)) duplicated.add(doc.title);
+    else byTitle.set(doc.title, doc.id);
+  }
+  for (const title of duplicated) byTitle.delete(title);
+
+  return byTitle;
 }

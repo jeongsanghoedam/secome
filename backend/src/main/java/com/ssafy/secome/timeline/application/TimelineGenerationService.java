@@ -1,10 +1,13 @@
 package com.ssafy.secome.timeline.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.secome.ai.application.ForecastGroup;
 import com.ssafy.secome.ai.application.GeneratedTimelineEntry;
 import com.ssafy.secome.ai.application.TimelineEntryAiService;
 import com.ssafy.secome.ai.application.TimelineMeetingNote;
 import com.ssafy.secome.ai.application.TimelinePeriodInput;
+import com.ssafy.secome.document.application.AppliedDocument;
 import com.ssafy.secome.document.application.DocumentChangeReader;
 import com.ssafy.secome.meeting.application.MeetingPeriodReader;
 import com.ssafy.secome.meeting.application.PeriodMeeting;
@@ -12,6 +15,7 @@ import com.ssafy.secome.minutes.application.MeetingMinutesReader;
 import com.ssafy.secome.minutes.application.PeriodMinutes;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.timeline.domain.EntryKind;
+import com.ssafy.secome.timeline.domain.TimelineContent;
 import com.ssafy.secome.timeline.domain.TimelineCounts;
 import com.ssafy.secome.timeline.domain.TimelineEntry;
 import com.ssafy.secome.timeline.domain.TimelineEntryRepository;
@@ -20,7 +24,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -46,6 +49,7 @@ public class TimelineGenerationService {
     private final DocumentChangeReader documentChangeReader;
     private final TimelineEntryAiService timelineEntryAiService;
     private final TimelineEntryRepository timelineEntryRepository;
+    private final ObjectMapper objectMapper;
 
     /**
      * 주간 배치가 부른다.
@@ -88,35 +92,68 @@ public class TimelineGenerationService {
     private Optional<PeriodMaterials> collect(Long projectId, TimelinePeriod period) {
         List<PeriodMeeting> meetings =
                 meetingPeriodReader.startedIn(projectId, period.startsAt(), period.endsAt());
-        List<TimelineMeetingNote> notes = notesInMeetingOrder(meetings);
-        if (notes.isEmpty()) {
+        List<RecordedMeeting> recorded = notesInMeetingOrder(meetings);
+        if (recorded.isEmpty()) {
             return Optional.empty();
         }
 
-        List<String> applied =
-                documentChangeReader.appliedTitles(projectId, period.startsAt(), period.endsAt());
-        List<String> created =
-                documentChangeReader.createdTitles(projectId, period.startsAt(), period.endsAt());
+        List<AppliedDocument> applied =
+                documentChangeReader.appliedDocuments(projectId, period.startsAt(), period.endsAt());
 
-        TimelinePeriodInput input = new TimelinePeriodInput(
-                period.label(), notes, applied, created, previousBody(projectId, period));
-        return Optional.of(new PeriodMaterials(input, notes.size(), applied.size()));
+        // AI 에 보낼 제목과 링크에 담을 (id, 제목) 이 applied 하나에서 함께 나온다. 그래서
+        // links.documents[].title 과 body.changedDocs[].title 이 글자까지 같다 — AI 는 우리가 준
+        // 표기를 그대로 되돌려 주고, 화면은 그 제목으로 둘을 맞춰 링크를 건다.
+        return Optional.of(new PeriodMaterials(
+                aiInput(projectId, period, recorded, applied),
+                links(recorded, applied)));
+    }
+
+    private TimelinePeriodInput aiInput(Long projectId, TimelinePeriod period,
+            List<RecordedMeeting> recorded, List<AppliedDocument> applied) {
+        return new TimelinePeriodInput(
+                period.label(),
+                recorded.stream().map(RecordedMeeting::note).toList(),
+                applied.stream().map(AppliedDocument::title).toList(),
+                documentChangeReader.createdTitles(projectId, period.startsAt(), period.endsAt()),
+                previousBody(projectId, period));
     }
 
     /**
      * 회의록을 회의가 열린 순서로 세운다. 회의록이 없는 회의는 여기서 빠지므로,
      * <b>남은 개수가 곧 "회의록 있는 회의" 수</b>다 — 연혁이 세는 회의는 그것뿐이다.
+     *
+     * <p>회의록만이 아니라 회의까지 들고 나온다. 근거 링크가 걸리는 대상이 회의이고,
+     * 무엇에 링크를 걸 수 있는지를 아는 곳이 여기 하나이기 때문이다.
      */
-    private List<TimelineMeetingNote> notesInMeetingOrder(List<PeriodMeeting> meetings) {
+    private List<RecordedMeeting> notesInMeetingOrder(List<PeriodMeeting> meetings) {
         Map<Long, PeriodMinutes> byMeeting = meetingMinutesReader
                 .ofMeetings(meetings.stream().map(PeriodMeeting::id).toList()).stream()
                 .collect(Collectors.toMap(PeriodMinutes::meetingId, Function.identity()));
 
         return meetings.stream()
-                .map(meeting -> byMeeting.get(meeting.id()))
-                .filter(Objects::nonNull)
-                .map(minutes -> new TimelineMeetingNote(minutes.title(), minutes.content()))
+                .filter(meeting -> byMeeting.containsKey(meeting.id()))
+                .map(meeting -> new RecordedMeeting(meeting, byMeeting.get(meeting.id())))
                 .toList();
+    }
+
+    /** 요약의 근거 목록. 여기 담기는 ID 는 전부 우리가 아는 값이라 AI 에 물어보지 않는다. */
+    private static TimelineLinks links(List<RecordedMeeting> recorded, List<AppliedDocument> applied) {
+        return new TimelineLinks(
+                recorded.stream()
+                        .map(meeting -> new TimelineLinks.MeetingLink(meeting.id(), meeting.title()))
+                        .toList(),
+                applied.stream()
+                        .map(document -> new TimelineLinks.DocumentLink(document.id(), document.title()))
+                        .toList());
+    }
+
+    /** 우리가 방금 만든 record 라 직렬화가 실패할 수 없다. 실패했다면 조용히 넘길 일이 아니다. */
+    private String toJson(TimelineLinks links) {
+        try {
+            return objectMapper.writeValueAsString(links);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("연혁 근거 링크를 JSON 으로 쓰지 못했다", e);
+        }
     }
 
     /**
@@ -149,14 +186,17 @@ public class TimelineGenerationService {
                 materials.appliedRevisionCount(),
                 generated.openIssueCount(),
                 generated.resolvedCount());
+        // 근거 링크는 요약(ACTUAL)에만 붙는다 — 이 구간에서 실제로 일어난 일만 가리킬 수 있다.
+        TimelineContent content = new TimelineContent(
+                generated.headline(), generated.body(), toJson(materials.links()));
 
         return findEntry(projectId, period, EntryKind.ACTUAL)
                 .map(entry -> {
-                    entry.regenerate(generated.headline(), generated.body(), counts, now);
+                    entry.regenerate(content, counts, now);
                     return entry;
                 })
-                .orElseGet(() -> TimelineEntry.create(projectId, period, EntryKind.ACTUAL,
-                        generated.headline(), generated.body(), counts, now));
+                .orElseGet(() -> TimelineEntry.create(
+                        projectId, period, EntryKind.ACTUAL, content, counts, now));
     }
 
     /**
@@ -168,22 +208,24 @@ public class TimelineGenerationService {
      *   <li>그 밖 → 최신 제안으로 갈아끼운다. 2주 전 제안보다 지난주 회의를 반영한 쪽이 낫다.</li>
      * </ul>
      *
-     * <p>제안 칸에는 셀 것이 없어 숫자가 전부 0 이다 — 개수는 본문에 든 제안 수로 화면이 센다.
+     * <p>제안 칸에는 셀 것이 없어 숫자가 전부 0 이고 근거 링크도 없다 — 아직 일어나지 않은 일이라
+     * 걸 회의록도 바뀐 문서도 없다. 개수는 본문에 든 제안 수로 화면이 센다.
      */
     private Optional<TimelineEntry> forecastEntry(Long projectId, TimelinePeriod period,
             ForecastGroup group, Instant now) {
         if (group == null) {
             return Optional.empty();
         }
+        TimelineContent content = TimelineContent.forecast(group.headline(), group.body());
         TimelineEntry existing = findEntry(projectId, period, EntryKind.FORECAST).orElse(null);
         if (existing == null) {
-            return Optional.of(TimelineEntry.create(projectId, period, EntryKind.FORECAST,
-                    group.headline(), group.body(), TimelineCounts.none(), now));
+            return Optional.of(TimelineEntry.create(
+                    projectId, period, EntryKind.FORECAST, content, TimelineCounts.none(), now));
         }
         if (existing.isFrozenAt(now)) {
             return Optional.empty();
         }
-        existing.regenerate(group.headline(), group.body(), TimelineCounts.none(), now);
+        existing.regenerate(content, TimelineCounts.none(), now);
         return Optional.of(existing);
     }
 
@@ -198,7 +240,36 @@ public class TimelineGenerationService {
         }
     }
 
-    /** AI 에 보낼 재료와, 응답에 없어서 우리가 세어 둬야 하는 숫자 둘. */
-    private record PeriodMaterials(TimelinePeriodInput input, int meetingCount, int appliedRevisionCount) {
+    /** 회의록이 있는 회의 하나와 그 회의록. 링크는 회의를 가리키고, AI 에는 회의록만 간다. */
+    private record RecordedMeeting(PeriodMeeting meeting, PeriodMinutes minutes) {
+
+        Long id() {
+            return meeting.id();
+        }
+
+        String title() {
+            return meeting.title();
+        }
+
+        TimelineMeetingNote note() {
+            return new TimelineMeetingNote(minutes.title(), minutes.content());
+        }
+    }
+
+    /**
+     * AI 에 보낼 재료와 근거 링크.
+     *
+     * <p>회의 수와 문서 변경 수는 AI 응답에 없어서 우리가 세어 두는 값인데, <b>세는 대상이 링크에
+     * 담긴 목록 그 자체</b>라 따로 들고 다니지 않는다.
+     */
+    private record PeriodMaterials(TimelinePeriodInput input, TimelineLinks links) {
+
+        int meetingCount() {
+            return links.meetings().size();
+        }
+
+        int appliedRevisionCount() {
+            return links.documents().size();
+        }
     }
 }

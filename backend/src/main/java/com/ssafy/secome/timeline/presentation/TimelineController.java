@@ -26,7 +26,8 @@ public class TimelineController {
             summary = "프로젝트 연혁 조회",
             description = "프로젝트의 연혁 항목을 구간(그 주 월요일) 내림차순으로 반환합니다. "
                     + "각 항목은 지난 구간의 요약(ACTUAL)이거나 아직 오지 않은 구간의 제안(FORECAST)이며, "
-                    + "결정·문서 변경·미결·해결·제안·채점은 body 에 JSON 객체로 담깁니다."
+                    + "결정·문서 변경·미결·해결·제안·채점은 body 에 JSON 객체로 담깁니다. "
+                    + "links 에는 그 구간의 회의록과 바뀐 문서의 ID·제목이 담기며, FORECAST 는 null 입니다."
     )
     @ApiResponses({
             @ApiResponse(

@@ -84,7 +84,7 @@ class TimelinePeriodTest {
 
     private static TimelineEntry entryOf(EntryKind kind) {
         return TimelineEntry.create(1L, new TimelinePeriod(MONDAY), kind,
-                "머리말", "{}", TimelineCounts.none(), KOREA_MONDAY_START);
+                new TimelineContent("머리말", "{}", null), TimelineCounts.none(), KOREA_MONDAY_START);
     }
 
     @Test

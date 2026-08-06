@@ -10,10 +10,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.secome.ai.application.ForecastGroup;
 import com.ssafy.secome.ai.application.GeneratedTimelineEntry;
 import com.ssafy.secome.ai.application.TimelineEntryAiService;
 import com.ssafy.secome.ai.application.TimelinePeriodInput;
+import com.ssafy.secome.document.application.AppliedDocument;
 import com.ssafy.secome.document.application.DocumentChangeReader;
 import com.ssafy.secome.meeting.application.MeetingPeriodReader;
 import com.ssafy.secome.meeting.application.PeriodMeeting;
@@ -21,6 +24,7 @@ import com.ssafy.secome.minutes.application.MeetingMinutesReader;
 import com.ssafy.secome.minutes.application.PeriodMinutes;
 import com.ssafy.secome.project.application.ProjectMembershipReader;
 import com.ssafy.secome.timeline.domain.EntryKind;
+import com.ssafy.secome.timeline.domain.TimelineContent;
 import com.ssafy.secome.timeline.domain.TimelineCounts;
 import com.ssafy.secome.timeline.domain.TimelineEntry;
 import com.ssafy.secome.timeline.domain.TimelineEntryRepository;
@@ -29,6 +33,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +42,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -55,6 +61,8 @@ class TimelineGenerationServiceTest {
     @Mock private DocumentChangeReader documentChangeReader;
     @Mock private TimelineEntryAiService timelineEntryAiService;
     @Mock private TimelineEntryRepository timelineEntryRepository;
+    // 링크 JSON 을 실제로 쓰는지 보려는 것이라 흉내내지 않고 진짜를 넣는다.
+    @Spy private ObjectMapper objectMapper = new ObjectMapper();
 
     @InjectMocks private TimelineGenerationService timelineGenerationService;
 
@@ -215,7 +223,8 @@ class TimelineGenerationServiceTest {
         when(meetingMinutesReader.ofMeetings(any())).thenReturn(List.of(
                 new PeriodMinutes(12L, "2차 회의록", "나중 본문"),
                 new PeriodMinutes(10L, "1차 회의록", "먼저 본문")));
-        when(documentChangeReader.appliedTitles(eq(PROJECT), any(), any())).thenReturn(List.of("문서"));
+        when(documentChangeReader.appliedDocuments(eq(PROJECT), any(), any()))
+                .thenReturn(List.of(appliedDocument("문서")));
         when(documentChangeReader.createdTitles(eq(PROJECT), any(), any())).thenReturn(List.of());
         when(timelineEntryAiService.compose(any())).thenReturn(generated());
 
@@ -235,8 +244,8 @@ class TimelineGenerationServiceTest {
                 new PeriodMeeting(11L, "회의록 없는 회의", Instant.parse("2026-08-05T01:00:00Z"))));
         when(meetingMinutesReader.ofMeetings(any()))
                 .thenReturn(List.of(new PeriodMinutes(10L, "1차 회의록", "본문")));
-        when(documentChangeReader.appliedTitles(eq(PROJECT), any(), any()))
-                .thenReturn(List.of("문서 하나", "문서 둘"));
+        when(documentChangeReader.appliedDocuments(eq(PROJECT), any(), any()))
+                .thenReturn(List.of(appliedDocument("문서 하나"), appliedDocument("문서 둘")));
         when(documentChangeReader.createdTitles(eq(PROJECT), any(), any())).thenReturn(List.of());
         when(timelineEntryAiService.compose(any())).thenReturn(generated());
 
@@ -278,14 +287,88 @@ class TimelineGenerationServiceTest {
         assertThat(input.getValue().previousEntryBody()).isNull();
     }
 
+    // --- 근거 링크 --------------------------------------------------------------
+
+    @Test
+    @DisplayName("요약에 그 구간의 회의와 바뀐 문서를 링크로 붙인다 — 회의록 없는 회의는 빠진다")
+    void 요약에_근거_링크를_붙인다() throws Exception {
+        AppliedDocument document = appliedDocument("쇼핑몰 요구사항 명세서");
+        givenMeetingsWithLinkableMaterials(document);
+        when(timelineEntryAiService.compose(any())).thenReturn(generated());
+
+        timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+
+        JsonNode links = savedLinks();
+        assertThat(links.path("meetings")).hasSize(1);
+        assertThat(links.path("meetings").get(0).path("id").asLong()).isEqualTo(15L);
+        assertThat(links.path("meetings").get(0).path("title").asText())
+                .isEqualTo("3차 회의 (운영 정책 변경 및 관련 문서 갱신)");
+        assertThat(links.path("documents")).hasSize(1);
+        assertThat(links.path("documents").get(0).path("id").asText())
+                .isEqualTo(document.id().toString());
+        assertThat(links.path("documents").get(0).path("title").asText())
+                .isEqualTo("쇼핑몰 요구사항 명세서");
+    }
+
+    @Test
+    @DisplayName("문서 링크의 제목은 AI 에 보낸 제목 그대로다 — 그래야 body.changedDocs[].title 과 글자까지 맞는다")
+    void 문서_링크의_제목은_AI_에_보낸_제목과_같다() throws Exception {
+        givenMeetingsWithLinkableMaterials(
+                appliedDocument("쇼핑몰 요구사항 명세서"), appliedDocument("ShopEasy 프론트엔드 기술 검토서"));
+        when(timelineEntryAiService.compose(any())).thenReturn(generated());
+
+        timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+
+        // AI 는 changedDocs 를 appliedDocuments 의 부분집합으로, 준 표기 그대로 되돌려 준다
+        // (ai/docs/API.md 4.8). 출처가 하나이므로 화면이 제목으로 맞추는 것이 항상 성립한다.
+        ArgumentCaptor<TimelinePeriodInput> input = ArgumentCaptor.forClass(TimelinePeriodInput.class);
+        verify(timelineEntryAiService).compose(input.capture());
+        assertThat(savedLinks().path("documents")).extracting(node -> node.path("title").asText())
+                .containsExactlyElementsOf(input.getValue().appliedDocuments());
+    }
+
+    @Test
+    @DisplayName("제안 칸에는 링크가 없다 — 아직 일어나지 않은 일이라 댈 근거가 없다")
+    void 제안_칸에는_링크가_없다() {
+        givenMeetingsWithMinutes();
+        when(timelineEntryAiService.compose(any())).thenReturn(generated());
+
+        timelineGenerationService.generate(PROJECT, PERIOD, BEFORE_NEXT_PERIOD);
+
+        verify(timelineEntryRepository).saveAll(savedCaptor.capture());
+        assertThat(savedCaptor.getValue())
+                .filteredOn(entry -> entry.getKind() == EntryKind.FORECAST)
+                .hasSize(2)
+                .allSatisfy(entry -> assertThat(entry.getLinks()).isNull());
+    }
+
     // --- 만들기 ----------------------------------------------------------------
+
+    /** 저장된 요약(ACTUAL)의 links 를 JSON 으로 읽는다. */
+    private JsonNode savedLinks() throws Exception {
+        verify(timelineEntryRepository).saveAll(savedCaptor.capture());
+        return objectMapper.readTree(savedCaptor.getValue().getFirst().getLinks());
+    }
+
+    private void givenMeetingsWithLinkableMaterials(AppliedDocument... applied) {
+        when(meetingPeriodReader.startedIn(eq(PROJECT), any(), any())).thenReturn(List.of(
+                new PeriodMeeting(15L, "3차 회의 (운영 정책 변경 및 관련 문서 갱신)",
+                        Instant.parse("2026-08-04T01:00:00Z")),
+                new PeriodMeeting(16L, "회의록 없는 회의", Instant.parse("2026-08-05T01:00:00Z"))));
+        when(meetingMinutesReader.ofMeetings(any()))
+                .thenReturn(List.of(new PeriodMinutes(15L, "3차 회의록", "본문")));
+        when(documentChangeReader.appliedDocuments(eq(PROJECT), any(), any()))
+                .thenReturn(List.of(applied));
+        when(documentChangeReader.createdTitles(eq(PROJECT), any(), any())).thenReturn(List.of());
+    }
 
     private void givenMeetingsWithMinutes() {
         when(meetingPeriodReader.startedIn(eq(PROJECT), any(), any()))
                 .thenReturn(List.of(new PeriodMeeting(10L, "회의", Instant.parse("2026-08-04T01:00:00Z"))));
         when(meetingMinutesReader.ofMeetings(any()))
                 .thenReturn(List.of(new PeriodMinutes(10L, "회의록", "본문")));
-        when(documentChangeReader.appliedTitles(eq(PROJECT), any(), any())).thenReturn(List.of("문서"));
+        when(documentChangeReader.appliedDocuments(eq(PROJECT), any(), any()))
+                .thenReturn(List.of(appliedDocument("문서")));
         when(documentChangeReader.createdTitles(eq(PROJECT), any(), any())).thenReturn(List.of());
     }
 
@@ -307,12 +390,18 @@ class TimelineGenerationServiceTest {
     }
 
     private static TimelineEntry entryWithBody(TimelinePeriod period, String body) {
-        return TimelineEntry.create(PROJECT, period, EntryKind.ACTUAL, "옛 머리말", body,
+        return TimelineEntry.create(PROJECT, period, EntryKind.ACTUAL,
+                new TimelineContent("옛 머리말", body, "{\"meetings\":[],\"documents\":[]}"),
                 TimelineCounts.none(), BEFORE_NEXT_PERIOD);
     }
 
     private static TimelineEntry forecastEntry(TimelinePeriod period, String headline) {
-        return TimelineEntry.create(PROJECT, period, EntryKind.FORECAST, headline,
-                "{\"forecasts\":[]}", TimelineCounts.none(), BEFORE_NEXT_PERIOD);
+        return TimelineEntry.create(PROJECT, period, EntryKind.FORECAST,
+                TimelineContent.forecast(headline, "{\"forecasts\":[]}"),
+                TimelineCounts.none(), BEFORE_NEXT_PERIOD);
+    }
+
+    private static AppliedDocument appliedDocument(String title) {
+        return new AppliedDocument(UUID.randomUUID(), title);
     }
 }

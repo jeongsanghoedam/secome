@@ -4,6 +4,7 @@ import type { TimelineEntry } from '@/hooks/useTimeline';
 
 import {
   countsLabel,
+  documentIdsByTitle,
   kstWeekStart,
   weekOffsetFrom,
   weekRangeLabel,
@@ -102,5 +103,48 @@ describe('countsLabel', () => {
 
   it('셀 것이 하나도 없으면 빈 문자열 대신 말로 적는다', () => {
     expect(countsLabel(entry({}))).toBe('기록 없음');
+  });
+});
+
+describe('documentIdsByTitle', () => {
+  it('제목으로 문서 id 를 찾는다', () => {
+    const index = documentIdsByTitle({
+      meetings: [],
+      documents: [
+        { id: 'uuid-a', title: '쇼핑몰 요구사항 명세서' },
+        { id: 'uuid-b', title: '반품·환불 정책' },
+      ],
+    });
+
+    expect(index.get('쇼핑몰 요구사항 명세서')).toBe('uuid-a');
+    expect(index.get('반품·환불 정책')).toBe('uuid-b');
+  });
+
+  it('links 가 없거나 null 이면 빈 색인이다 — FORECAST 구간이 그렇다', () => {
+    expect(documentIdsByTitle(null).size).toBe(0);
+    expect(documentIdsByTitle(undefined).size).toBe(0);
+  });
+
+  it('색인에 없는 제목은 undefined — 그 줄은 링크 없이 평문으로 남는다', () => {
+    const index = documentIdsByTitle({
+      meetings: [],
+      documents: [{ id: 'uuid-a', title: '쇼핑몰 요구사항 명세서' }],
+    });
+
+    expect(index.get('API 명세 - 주문')).toBeUndefined();
+  });
+
+  it('같은 제목이 둘이면 아예 뺀다 — 절반은 엉뚱한 문서로 갈 링크다', () => {
+    const index = documentIdsByTitle({
+      meetings: [],
+      documents: [
+        { id: 'uuid-a', title: '회의록' },
+        { id: 'uuid-b', title: '회의록' },
+        { id: 'uuid-c', title: '팀 R&R' },
+      ],
+    });
+
+    expect(index.has('회의록')).toBe(false);
+    expect(index.get('팀 R&R')).toBe('uuid-c');
   });
 });

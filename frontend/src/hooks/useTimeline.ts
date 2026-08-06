@@ -66,6 +66,33 @@ export interface TimelineBody {
   forecastReview?: TimelineForecastReview[];
 }
 
+/** 근거로 걸 수 있는 회의. `id` 는 회의 번호(숫자)라 `/minutes/{id}` 로 간다. */
+export interface TimelineMeetingLink {
+  id: number;
+  title: string;
+}
+
+/** 근거로 걸 수 있는 문서. `id` 는 UUID 문자열이다. */
+export interface TimelineDocumentLink {
+  id: string;
+  title: string;
+}
+
+/**
+ * 구간의 근거 링크. `body` 와 형제로 따로 온다 — `body` 는 AI 응답 원본이라 손대지 않는다.
+ *
+ * - `meetings` 는 그 구간에서 **회의록이 있는** 회의만, 회의가 열린 순서다.
+ *   `meetingCount` 도 같은 목록을 세므로 **길이가 늘 같다** — 어긋난 경우를 대비하지 않는다.
+ * - `documents[].title` 은 `body.changedDocs[].title` 과 글자까지 같다(같은 출처라 서버가 보장).
+ *   변경 항목에는 id 가 없어서, 화면은 이 일치를 이용해 제목으로 맞춘다.
+ * - 결정·미결·해결에는 **개별 회의 링크가 없다.** 구간에 회의가 둘 이상이면 어느 회의에서
+ *   나왔는지 알 수 없어서다 — 그래서 카드 수준의 회의록 목록으로 대신한다.
+ */
+export interface TimelineLinks {
+  meetings: TimelineMeetingLink[];
+  documents: TimelineDocumentLink[];
+}
+
 export interface TimelineEntry {
   /** 그 주 월요일(한국 시각) `YYYY-MM-DD` */
   periodStart: string;
@@ -78,6 +105,11 @@ export interface TimelineEntry {
   resolvedCount: number;
   generatedAt: string;
   body: TimelineBody;
+  /**
+   * 근거 링크. **`null` 일 수 있다** — `FORECAST` 는 아직 일어나지 않은 일이라 항상 `null` 이다.
+   * 필드가 아예 없는 응답(서버 배포 전에 만들어진 것)도 같은 뜻으로 다룬다.
+   */
+  links?: TimelineLinks | null;
 }
 
 interface TimelineResponse {

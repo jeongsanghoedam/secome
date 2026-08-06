@@ -24,6 +24,9 @@ import lombok.NoArgsConstructor;
  *
  * <p>{@code headline} 과 숫자들은 그 JSON 에서 뽑아 따로 둔다. 접힌 카드와 푸시 알림이 본문을
  * 파싱하지 않고 이것만 읽기 때문이다.
+ *
+ * <p>{@code links} 는 {@code body} 와 형제인 근거 링크 JSON 이다. 백엔드가 아는 ID 를
+ * {@code body} 안에 넣지 않는 이유는 그 왕복이 무손실이어야 해서다.
  */
 @Entity
 @Getter
@@ -60,6 +63,10 @@ public class TimelineEntry {
     @Column(name = "body", columnDefinition = "TEXT", nullable = false)
     private String body;
 
+    /** 제안(FORECAST)에는 없다 — 근거로 걸 회의록도 바뀐 문서도 아직 없다. */
+    @Column(name = "links", columnDefinition = "TEXT")
+    private String links;
+
     @Column(name = "meeting_count", nullable = false)
     private int meetingCount;
 
@@ -79,17 +86,17 @@ public class TimelineEntry {
     private Instant generatedAt;
 
     private TimelineEntry(Long projectId, TimelinePeriod period, EntryKind kind,
-            String headline, String body, TimelineCounts counts, Instant generatedAt) {
+            TimelineContent content, TimelineCounts counts, Instant generatedAt) {
         this.projectId = projectId;
         this.periodStart = period.start();
         this.kind = kind;
         this.generatedAt = generatedAt;
-        applyContent(headline, body, counts);
+        applyContent(content, counts);
     }
 
     public static TimelineEntry create(Long projectId, TimelinePeriod period, EntryKind kind,
-            String headline, String body, TimelineCounts counts, Instant generatedAt) {
-        return new TimelineEntry(projectId, period, kind, headline, body, counts, generatedAt);
+            TimelineContent content, TimelineCounts counts, Instant generatedAt) {
+        return new TimelineEntry(projectId, period, kind, content, counts, generatedAt);
     }
 
     /**
@@ -99,8 +106,8 @@ public class TimelineEntry {
      * <p><b>부를 수 있는지는 부르는 쪽이 판단한다.</b> 도래한 구간의 제안은 채점의 기준선이라
      * 얼려야 하는데, 그 판단에는 "지금"이 필요해서 엔티티가 혼자 결정할 수 없다.
      */
-    public void regenerate(String headline, String body, TimelineCounts counts, Instant generatedAt) {
-        applyContent(headline, body, counts);
+    public void regenerate(TimelineContent content, TimelineCounts counts, Instant generatedAt) {
+        applyContent(content, counts);
         this.generatedAt = generatedAt;
     }
 
@@ -113,9 +120,10 @@ public class TimelineEntry {
         return new TimelinePeriod(periodStart);
     }
 
-    private void applyContent(String headline, String body, TimelineCounts counts) {
-        this.headline = headline;
-        this.body = body;
+    private void applyContent(TimelineContent content, TimelineCounts counts) {
+        this.headline = content.headline();
+        this.body = content.body();
+        this.links = content.links();
         this.meetingCount = counts.meetings();
         this.decisionCount = counts.decisions();
         this.appliedRevisionCount = counts.appliedRevisions();

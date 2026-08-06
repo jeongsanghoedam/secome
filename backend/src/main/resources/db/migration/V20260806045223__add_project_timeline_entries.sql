@@ -15,6 +15,11 @@ CREATE TABLE project_timeline_entries (
     kind                   VARCHAR(16) NOT NULL,
     headline               VARCHAR(100) NOT NULL,
     body                   TEXT        NOT NULL,
+    -- 근거 링크(그 구간의 회의록·바뀐 문서)를 담은 JSON. body 안이 아니라 형제로 두는 이유는
+    -- body 가 다음 구간 생성에 통째로 되돌아가는 AI 응답 원본이라, 우리가 아는 ID 를 섞어 넣으면
+    -- 그 왕복이 더 이상 무손실이 아니기 때문이다.
+    -- nullable 인 이유: FORECAST 칸은 아직 일어나지 않은 일이라 링크할 회의록도 문서도 없다.
+    links                  TEXT,
     meeting_count          INT         NOT NULL DEFAULT 0,
     decision_count         INT         NOT NULL DEFAULT 0,
     applied_revision_count INT         NOT NULL DEFAULT 0,

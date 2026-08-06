@@ -49,7 +49,8 @@ class DocumentChangeReaderTest {
         applied(UUID.randomUUID(), "반영된 문서", INSIDE);
         rejected(UUID.randomUUID(), "거절된 문서", INSIDE);
 
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO))
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .extracting(AppliedDocument::title)
                 .containsExactly("반영된 문서");
     }
 
@@ -60,8 +61,8 @@ class DocumentChangeReaderTest {
         applied(documentId, "옛 제목", INSIDE);
         applied(documentId, "새 제목", INSIDE.plusSeconds(120));
 
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO))
-                .containsExactly("새 제목");
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .containsExactly(new AppliedDocument(documentId, "새 제목"));
     }
 
     @Test
@@ -70,7 +71,8 @@ class DocumentChangeReaderTest {
         applied(UUID.randomUUID(), "시작 경계", FROM);
         applied(UUID.randomUUID(), "끝 경계", TO);
 
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO))
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .extracting(AppliedDocument::title)
                 .containsExactly("시작 경계");
     }
 
@@ -80,7 +82,8 @@ class DocumentChangeReaderTest {
         applied(PROJECT, UUID.randomUUID(), "내 문서", INSIDE);
         applied(999L, UUID.randomUUID(), "남의 문서", INSIDE);
 
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO))
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .extracting(AppliedDocument::title)
                 .containsExactly("내 문서");
     }
 
@@ -160,7 +163,7 @@ class DocumentChangeReaderTest {
     @Test
     @DisplayName("아무것도 없으면 빈 목록이다")
     void 없으면_빈_목록() {
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO)).isEmpty();
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO)).isEmpty();
         assertThat(documentChangeReader.createdTitles(PROJECT, FROM, TO)).isEmpty();
     }
 
@@ -171,7 +174,21 @@ class DocumentChangeReaderTest {
         applied(ids.get(1), "나중", INSIDE.plusSeconds(600));
         applied(ids.get(0), "먼저", INSIDE);
 
-        assertThat(documentChangeReader.appliedTitles(PROJECT, FROM, TO))
-                .containsExactly("먼저", "나중");
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .containsExactly(
+                        new AppliedDocument(ids.get(0), "먼저"),
+                        new AppliedDocument(ids.get(1), "나중"));
+    }
+
+    @Test
+    @DisplayName("제목만이 아니라 문서 ID 도 준다 — 연혁 카드가 그 문서로 링크를 건다")
+    void 문서_ID_도_준다() {
+        UUID documentId = UUID.randomUUID();
+        applied(documentId, "쇼핑몰 요구사항 명세서", INSIDE);
+
+        assertThat(documentChangeReader.appliedDocuments(PROJECT, FROM, TO))
+                .singleElement()
+                .extracting(AppliedDocument::id)
+                .isEqualTo(documentId);
     }
 }

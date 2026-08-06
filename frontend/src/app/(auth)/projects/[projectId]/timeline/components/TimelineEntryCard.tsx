@@ -7,19 +7,31 @@ import {
   CircleCheck,
   CircleHelp,
   FileText,
+  Folder,
   Gavel,
   ListChecks,
   Sparkles,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 import { Badge } from '@/components/common';
-import { type ForecastVerdict, type TimelineEntry } from '@/hooks/useTimeline';
-import { countsLabel, weekOffsetFrom, weekRangeLabel, weekRelativeLabel } from '@/lib/timeline';
+import {
+  type ForecastVerdict,
+  type TimelineEntry,
+  type TimelineMeetingLink,
+} from '@/hooks/useTimeline';
+import {
+  countsLabel,
+  documentIdsByTitle,
+  weekOffsetFrom,
+  weekRangeLabel,
+  weekRelativeLabel,
+} from '@/lib/timeline';
 import { formatRelativeTime } from '@/lib/utils';
 
-import { TimelineFactList, type TimelineFact } from './TimelineFactList';
+import { FACT_LINK_CLASS, TimelineFactList, type TimelineFact } from './TimelineFactList';
 
 /**
  * 지난 제안의 채점 표식.
@@ -53,6 +65,52 @@ const VERDICT_TAG: Record<ForecastVerdict, string | undefined> = {
 };
 
 /**
+ * 그 구간의 회의록 — 카드에 적힌 거의 모든 줄의 출처다.
+ *
+ * 결정·미결·해결에는 **개별 회의 링크가 없다**(계약). 구간에 회의가 둘 이상이면 어느 회의에서
+ * 나왔는지 알 수 없어서라, 근거를 줄마다 흩지 않고 카드 한 곳에 모은다.
+ * 접힌 카드에는 두지 않는다 — 접힌 상태는 훑는 용도고, 숫자 줄이 이미 '회의 N' 을 말한다.
+ */
+function TimelineMeetingLinks({
+  projectId,
+  meetings,
+}: {
+  projectId: string;
+  meetings: TimelineMeetingLink[];
+}) {
+  // 회의록이 있는 회의만 온다 — 회의를 했어도 회의록이 없으면 갈 곳이 없어 아무것도 안 보인다
+  if (meetings.length === 0) return null;
+
+  const href = (meetingId: number) => `/projects/${projectId}/minutes/${meetingId}`;
+
+  if (meetings.length === 1) {
+    const [meeting] = meetings;
+    // 한 건을 목록으로 세우면 목록 형식이 내용보다 커진다 — 제목 자체가 링크인 한 줄로 둔다
+    return (
+      <section className="flex min-w-0 items-center gap-1.5">
+        <FileText size={12} className="text-text-secondary shrink-0" aria-hidden />
+        <span className="text-text-secondary shrink-0 text-xs font-medium">회의록</span>
+        <Link
+          href={href(meeting.id)}
+          title={meeting.title}
+          className={`text-text-primary truncate text-sm ${FACT_LINK_CLASS}`}
+        >
+          {meeting.title}
+        </Link>
+      </section>
+    );
+  }
+
+  return (
+    <TimelineFactList
+      title="회의록"
+      icon={FileText}
+      facts={meetings.map((meeting) => ({ primary: meeting.title, href: href(meeting.id) }))}
+    />
+  );
+}
+
+/**
  * 연혁 구간 하나. 기본은 접혀 있고(headline + 숫자 한 줄), 펼치면 갈래별로 한 줄씩 나온다.
  *
  * `FORECAST` 는 아직 오지 않은 주의 제안이다 — 점선 테두리·빈 점·'추정' 배지로
@@ -60,10 +118,13 @@ const VERDICT_TAG: Record<ForecastVerdict, string | undefined> = {
  */
 export function TimelineEntryCard({
   entry,
+  projectId,
   now,
   isLast,
 }: {
   entry: TimelineEntry;
+  /** 근거 링크가 프로젝트 안의 경로라 필요하다 */
+  projectId: string;
   now: number;
   /** 마지막 항목의 세로 레일은 점에서 끊는다 — 아래로 뻗으면 목록이 안 끝난 것처럼 보인다 */
   isLast: boolean;
@@ -79,10 +140,17 @@ export function TimelineEntryCard({
     primary: item.statement,
     secondary: item.rationale,
   }));
-  const changedDocs: TimelineFact[] = (body.changedDocs ?? []).map((item) => ({
-    primary: item.title,
-    secondary: item.summary,
-  }));
+  // 변경 항목에는 id 가 없다 — links.documents 와 제목이 같다는 계약을 이용해 맞춘다.
+  // 못 찾은 제목은 href 없이 남겨 평문 줄이 된다(정보를 지우지는 않는다).
+  const documentIds = documentIdsByTitle(entry.links);
+  const changedDocs: TimelineFact[] = (body.changedDocs ?? []).map((item) => {
+    const documentId = documentIds.get(item.title);
+    return {
+      primary: item.title,
+      secondary: item.summary,
+      href: documentId ? `/projects/${projectId}/documents/${documentId}` : undefined,
+    };
+  });
   const openIssues: TimelineFact[] = (body.openIssues ?? []).map((item) => ({
     primary: item.statement,
     secondary: item.reason,
@@ -184,7 +252,9 @@ export function TimelineEntryCard({
             {hasDetail ? (
               <>
                 <TimelineFactList title="결정" icon={Gavel} facts={decisions} />
-                <TimelineFactList title="문서 변경" icon={FileText} facts={changedDocs} />
+                {/* 문서는 사이드바와 같은 Folder 로 부른다 — 아래 회의록이 FileText 라, 한 카드
+                    안에서 두 갈래가 같은 그림을 쓰면 어디로 가는 링크인지 구별되지 않는다 */}
+                <TimelineFactList title="문서 변경" icon={Folder} facts={changedDocs} />
                 <TimelineFactList title="미결" icon={CircleAlert} facts={openIssues} />
                 <TimelineFactList title="해결" icon={CircleCheck} facts={resolved} />
                 <TimelineFactList title="제안" icon={Sparkles} facts={forecasts} />
@@ -195,6 +265,9 @@ export function TimelineEntryCard({
                 이 구간에는 정리된 내용이 없습니다.
               </p>
             )}
+            {/* 근거는 갈래들 아래에 둔다 — 위 내용이 "어디서 나왔는지"를 뒤에서 받쳐 준다.
+                FORECAST 는 links 가 null 이라(아직 일어나지 않은 일) 이 줄 자체가 없다 */}
+            <TimelineMeetingLinks projectId={projectId} meetings={entry.links?.meetings ?? []} />
             <p className="text-text-secondary text-xs">
               {formatRelativeTime(entry.generatedAt)} 생성
             </p>

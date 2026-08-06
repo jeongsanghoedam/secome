@@ -84,7 +84,12 @@ export default function TimelinePage() {
                     </div>
                   </li>
                 )}
-                <TimelineEntryCard entry={entry} now={now} isLast={index === entries.length - 1} />
+                <TimelineEntryCard
+                  entry={entry}
+                  projectId={projectId}
+                  now={now}
+                  isLast={index === entries.length - 1}
+                />
               </Fragment>
             );
           })}

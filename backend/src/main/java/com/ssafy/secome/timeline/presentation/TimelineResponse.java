@@ -17,8 +17,12 @@ public record TimelineResponse(List<Entry> entries) {
      * <p>{@code body} 는 저장은 문자열이지만 {@code @JsonRawValue} 로 <b>JSON 객체 그대로</b>
      * 나간다. 이스케이프된 문자열로 내보내면 프론트가 한 번 더 파싱해야 한다.
      *
-     * <p>{@code FORECAST} 칸은 {@code body} 에 제안만 들어 있고 숫자가 전부 0 이다 — 셀 것이
-     * 아직 일어나지 않았다.
+     * <p>{@code links} 는 이 요약의 근거 — 그 구간의 회의록과 바뀐 문서의 ID·제목이다. 같은 이유로
+     * JSON 객체 그대로 나간다. {@code documents[].title} 은 {@code body.changedDocs[].title} 과
+     * 글자까지 같아서, 화면이 제목으로 둘을 맞춰 문서 변경 줄에 링크를 건다.
+     *
+     * <p>{@code FORECAST} 칸은 {@code body} 에 제안만 들어 있고 숫자가 전부 0, {@code links} 는
+     * {@code null} 이다 — 셀 것도 근거로 걸 것도 아직 일어나지 않았다.
      */
     public record Entry(
             LocalDate periodStart,
@@ -30,7 +34,8 @@ public record TimelineResponse(List<Entry> entries) {
             int openIssueCount,
             int resolvedCount,
             Instant generatedAt,
-            @JsonRawValue @Schema(type = "object") String body
+            @JsonRawValue @Schema(type = "object") String body,
+            @JsonRawValue @Schema(type = "object") String links
     ) {
 
         public static Entry from(TimelineEntryResult result) {
@@ -44,7 +49,8 @@ public record TimelineResponse(List<Entry> entries) {
                     result.openIssueCount(),
                     result.resolvedCount(),
                     result.generatedAt(),
-                    result.body());
+                    result.body(),
+                    result.links());
         }
     }
 

@@ -11,6 +11,9 @@ import { kstWeekStart } from '@/lib/timeline';
  * - 결정 12건인 주 → '외 N건' 접기
  * - verdict 세 값이 모두 있는 채점 목록 → NOT_MENTIONED 가 실패로 보이지 않는지
  * - 이번 주에 남아 있는 지난주의 FORECAST → ACTUAL 이 이기는지(중복 제거)
+ * - 회의록 1건인 주와 2건인 주 → 한 줄 표현과 목록 표현이 둘 다 보이는지
+ * - changedDocs 에 있는데 links.documents 에 없는 제목 → 링크 없이 평문으로 남는지
+ * - 회의는 했지만 회의록이 없는 주(links.meetings 빈 배열) → 근거 줄이 아예 안 뜨는지
  */
 const week = (offset: number) => kstWeekStart(Date.now(), offset);
 
@@ -85,6 +88,16 @@ const CURRENT = {
       },
     ],
   },
+  links: {
+    meetings: [{ id: 15, title: '3차 회의 (운영 정책 변경 및 관련 문서 갱신)' }],
+    // 'API 명세 - 주문' 은 일부러 뺐다 — changedDocs 에는 있는데 여기 없는 제목이
+    // 화면에서 어떻게 보이는지(링크 없이 평문) 확인하기 위한 자리다
+    documents: [
+      { id: '3f2a1c9e-6b7d-4c2f-9a11-0e5d8b3c7a44', title: '쇼핑몰 요구사항 명세서' },
+      { id: '8c41d2b0-5e93-4a17-b6d8-2f7c9e1a5b30', title: '반품·환불 정책' },
+      { id: 'b0e7a934-1c58-42df-9e26-7a3d5f8c0b12', title: '고객센터 응대 스크립트' },
+    ],
+  },
 };
 
 /**
@@ -117,6 +130,8 @@ const CURRENT_STALE_FORECAST = {
       },
     ],
   },
+  // 아직 일어나지 않은 일이라 근거가 없다 — FORECAST 는 언제나 null 이다
+  links: null,
 };
 
 const LAST_WEEK = {
@@ -180,6 +195,18 @@ const LAST_WEEK = {
       },
     ],
   },
+  links: {
+    // 회의가 열린 순서 — 둘 이상이라 목록으로 보인다
+    meetings: [
+      { id: 12, title: '1차 스코프 정의 회의' },
+      { id: 13, title: '2차 회의 (R&R·마일스톤 확정)' },
+    ],
+    documents: [
+      { id: 'd41f6a72-9b03-4c85-8e17-6c2a9d4b1e58', title: 'MVP 스코프 문서' },
+      { id: '5a9c3e18-7d42-4f6b-a093-1e8b7c2d5049', title: '팀 R&R' },
+      { id: '7e2b845d-3c19-4a70-9f26-8d5a1b3c6e77', title: '마일스톤 계획' },
+    ],
+  },
 };
 
 const TWO_WEEKS_AGO = {
@@ -226,6 +253,15 @@ const TWO_WEEKS_AGO = {
       },
     ],
   },
+  links: {
+    // meetingCount 와 meetings 는 서버에서 같은 목록(회의록 있는 회의)에서 나오므로 길이가 늘
+    // 같다. 어긋난 목을 두면 화면이 없는 상태를 대비하게 된다.
+    meetings: [{ id: 9, title: '킥오프' }],
+    documents: [
+      { id: '2c8d5f31-4e07-4b92-8a65-9f1e3d7c0a26', title: '팀 그라운드 룰' },
+      { id: '9b3e7c40-6a15-4d83-b721-4c8f2e9a5d13', title: '프로젝트 개요' },
+    ],
+  },
 };
 
 const NEXT_WEEK = {
@@ -260,6 +296,7 @@ const NEXT_WEEK = {
       },
     ],
   },
+  links: null,
 };
 
 const IN_TWO_WEEKS = {
@@ -288,6 +325,7 @@ const IN_TWO_WEEKS = {
       },
     ],
   },
+  links: null,
 };
 
 export const timelineHandlers = [

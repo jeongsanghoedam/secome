@@ -11,6 +11,9 @@ import java.time.LocalDate;
  * <p>{@code body} 는 저장된 AI 응답 JSON <b>원본 문자열</b>이다. 여기서 파싱하지 않는다 —
  * 뜯었다 다시 조립하면 AI 가 준 필드가 조용히 빠질 수 있다 (ADR 0020). JSON 으로 내보내는
  * 책임은 응답 DTO 가 진다.
+ *
+ * <p>{@code links} 도 같은 이유로 문자열 그대로다. {@code FORECAST} 칸은 null 이다 —
+ * 아직 일어나지 않은 일이라 근거가 없다.
  */
 public record TimelineEntryResult(
         LocalDate periodStart,
@@ -22,7 +25,8 @@ public record TimelineEntryResult(
         int openIssueCount,
         int resolvedCount,
         Instant generatedAt,
-        String body) {
+        String body,
+        String links) {
 
     public static TimelineEntryResult from(TimelineEntry entry) {
         return new TimelineEntryResult(
@@ -35,6 +39,7 @@ public record TimelineEntryResult(
                 entry.getOpenIssueCount(),
                 entry.getResolvedCount(),
                 entry.getGeneratedAt(),
-                entry.getBody());
+                entry.getBody(),
+                entry.getLinks());
     }
 }
