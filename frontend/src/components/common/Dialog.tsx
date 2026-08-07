@@ -6,6 +6,8 @@ import { create } from 'zustand';
 
 export interface DialogOptions {
   className?: string;
+  /** 화면 전체를 채우는 다이얼로그. 뷰포트 중앙 한 점에서 확장되며 열린다 (그래프 뷰 전용으로 도입) */
+  fullscreen?: boolean;
 }
 
 interface DialogEntry {
@@ -121,6 +123,7 @@ function DialogLayer({ entry }: { entry: DialogEntry }) {
   }, []);
 
   const requestClose = () => closeDialog(entry.id);
+  const { fullscreen, className } = entry.options;
 
   return (
     <dialog
@@ -129,15 +132,36 @@ function DialogLayer({ entry }: { entry: DialogEntry }) {
       onClick={(e) => {
         if (e.target === dialogRef.current) requestClose();
       }}
-      className={`open:animate-in open:fade-in-0 open:zoom-in-95 fixed top-[50%] left-[50%] z-(--z-modal) w-full max-w-lg translate-x-[-50%] translate-y-[-50%] rounded-(--radius-lg) bg-(--color-bg-primary) p-0 text-(--color-text-primary) shadow-(--shadow-modal) duration-200 backdrop:bg-(--color-scrim) ${entry.options.className || ''}`}
+      className={
+        fullscreen
+          ? // 뷰포트 중앙 한 점에서 확장돼 화면 전체를 채운다 — transform-origin 이 기본값(center)이라
+            // inset-0 박스 자체의 중심이 곧 화면 중심이다. tailwindcss-animate 류 플러그인이 없어
+            // animate-dialog-expand(globals.css) 를 직접 정의해 쓴다.
+            // 그래프(우주 배경)는 다크 표면 예외라 stage-video(순검정)를 그대로 재사용한다 —
+            // GraphView 캔버스의 backgroundColor(#0b0e14)와 이어붙어 프레임 경계가 안 보인다.
+            `animate-dialog-expand fixed inset-0 z-(--z-modal) h-screen w-screen max-w-none max-h-none rounded-none bg-(--color-stage-video) p-0 text-(--color-stage-on-dark) shadow-(--shadow-modal) backdrop:bg-(--color-scrim) ${className || ''}`
+          : `open:animate-in open:fade-in-0 open:zoom-in-95 fixed top-[50%] left-[50%] z-(--z-modal) w-full max-w-lg translate-x-[-50%] translate-y-[-50%] rounded-(--radius-lg) bg-(--color-bg-primary) p-0 text-(--color-text-primary) shadow-(--shadow-modal) duration-200 backdrop:bg-(--color-scrim) ${className || ''}`
+      }
       style={{ margin: 0 }}
     >
-      <div className="relative flex max-h-[85vh] flex-col overflow-y-auto">
+      <div
+        className={
+          fullscreen
+            ? 'relative flex h-full flex-col overflow-hidden'
+            : 'relative flex max-h-[85vh] flex-col overflow-y-auto'
+        }
+      >
         {entry.content}
         <button
           type="button"
           onClick={requestClose}
-          className="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-(--color-bg-primary) transition-opacity hover:opacity-100 focus:ring-2 focus:ring-(--color-border) focus:ring-offset-2 focus:outline-none disabled:pointer-events-none"
+          className={
+            fullscreen
+              ? // 그래프 캔버스는 배경이 어두워서 다이얼로그 기본(잉크색) 아이콘이 묻힌다 —
+                // 회의 스테이지와 같은 "어두운 표면 위" 토큰으로 대비를 확보한다
+                'bg-(--color-stage-overlay) text-(--color-stage-on-dark) absolute top-4 right-4 rounded-sm p-1.5 opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-(--color-stage-on-dark) focus:outline-none disabled:pointer-events-none'
+              : 'absolute top-4 right-4 rounded-sm opacity-70 ring-offset-(--color-bg-primary) transition-opacity hover:opacity-100 focus:ring-2 focus:ring-(--color-border) focus:ring-offset-2 focus:outline-none disabled:pointer-events-none'
+          }
         >
           <X className="h-4 w-4" />
           <span className="sr-only">닫기</span>

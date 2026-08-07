@@ -342,6 +342,23 @@ pre {
   animation: fadeInStep 0.3s ease-out forwards;
 }
 
+/* 화면 전체 다이얼로그(그래프 뷰) — 뷰포트 중앙 한 점에서 확장되는 느낌.
+   transform-origin 기본값(center)을 그대로 쓴다: 다이얼로그 박스 자체가 뷰포트 전체(inset-0)라
+   박스 중심이 곧 화면 중심이다. */
+@keyframes dialogExpandFromCenter {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.animate-dialog-expand {
+  animation: dialogExpandFromCenter 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* ────────────────────────────────────────────────
    TIPTAP EDITOR CONTENT
    ──────────────────────────────────────────────── */
