@@ -22,7 +22,6 @@ import { searchDocuments } from '@/lib/documentSearch';
 import { DeleteNodeDialog } from './components/DeleteNodeDialog';
 import { DocumentSearchBar } from './components/DocumentSearchBar';
 import { DocumentSearchResults } from './components/DocumentSearchResults';
-import { GraphDialog } from './components/GraphDialog';
 import { MoveNodeDialog } from './components/MoveNodeDialog';
 import { NewFolderDialog } from './components/NewFolderDialog';
 import { NodeContextMenu } from './components/NodeContextMenu';
@@ -124,8 +123,6 @@ function DocumentsExplorer() {
   const openInitialDocs = () =>
     dialog.open(<InitialDocsDialog projectId={projectId} />, { className: 'max-w-xl' });
 
-  const openGraph = () => dialog.open(<GraphDialog projectId={projectId} />, { fullscreen: true });
-
   if (tree.length === 0) {
     return (
       <>
@@ -165,6 +162,18 @@ function DocumentsExplorer() {
             current: i === crumbs.length - 1,
           }))}
         />
+      </GlobalHeaderPortal>
+      <GlobalHeaderPortal slot="actions">
+        {/* 헤더 안 버튼은 알림 벨과 같은 배경 없는(ghost) 스타일로 통일한다.
+            새 폴더·새 문서는 우하단 플로팅 버튼이 맡는다 — 같은 동작을 두 곳에 두지 않는다 */}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="flex gap-1.5"
+          onClick={() => router.push(`/projects/${projectId}/graph`)}
+        >
+          <Waypoints size={14} /> 그래프
+        </Button>
       </GlobalHeaderPortal>
 
       <DocumentSearchBar
@@ -296,19 +305,9 @@ function DocumentsExplorer() {
         </>
       )}
 
-      {/* 우하단 플로팅 버튼(그래프·새 폴더·새 문서) — 스크롤은 그리드 안에서 일어나므로 페이지 기준
-          absolute 로 제자리에 남고, 우측 패널이 열려도 콘텐츠 영역 안에 머문다 (fixed 였다면 패널에 깔린다) */}
+      {/* 우하단 플로팅 생성 버튼 — 스크롤은 그리드 안에서 일어나므로 페이지 기준 absolute 로
+          제자리에 남고, 우측 패널이 열려도 콘텐츠 영역 안에 머문다 (fixed 였다면 패널에 깔린다) */}
       <div className="absolute right-6 bottom-6 z-30 flex gap-3">
-        <Tooltip content="그래프" position="top">
-          <button
-            type="button"
-            onClick={openGraph}
-            aria-label="그래프"
-            className="bg-bg-primary text-text-secondary border-border hover:bg-msg-hover hover:text-text-primary flex h-12 w-12 items-center justify-center rounded-full border transition-colors"
-          >
-            <Waypoints size={18} />
-          </button>
-        </Tooltip>
         <Tooltip content="새 폴더" position="top">
           <button
             type="button"
