@@ -1,52 +1,102 @@
 'use client';
 
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-export default function JoinProjectForm() {
-  const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
+import { Button, toast } from '@/components/common';
+import { CHATROOMS_QUERY_KEY } from '@/hooks/useChatRooms';
+import { PROJECTS_QUERY_KEY } from '@/hooks/useProjects';
+import { api, ApiError } from '@/lib/api';
+
+/** POST /projects/join 응답(ProjectMemberResponse) 중 여기서 쓰는 것 */
+interface JoinProjectResponse {
+  projectId: number;
+}
+
+const JOIN_ERROR_MESSAGES: Record<string, string> = {
+  PROJECT_008: '유효하지 않은 초대 코드입니다.',
+  PROJECT_002: '이미 이 프로젝트의 멤버입니다.',
+  PROJECT_003: '프로젝트 정원(10명)이 초과되었습니다.',
+};
+
+interface JoinProjectFormProps {
+  onBack: () => void;
+  /** 있으면 성공 후 처리를 호출자가 맡는다(다이얼로그 닫기 등) — CreateProjectForm 과 같은 계약 */
+  onSuccess?: (projectId: number) => void;
+}
+
+export default function JoinProjectForm({ onBack, onSuccess }: JoinProjectFormProps) {
+  const [inviteCode, setInviteCode] = useState('');
   const router = useRouter();
+  const queryClient = useQueryClient();
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const { mutate: joinProject, isPending: joining } = useMutation({
+    mutationFn: (code: string) =>
+      api.post<JoinProjectResponse>('/api/projects/join', { inviteCode: code }),
+    onSuccess: async (joined) => {
+      // 사이드바 프로젝트 목록이 새 프로젝트를 알게 한다
+      await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
+      // 참가하면 그 프로젝트의 채팅방이 내 목록에 생긴다 — 60초 폴링을 기다리지 않는다
+      queryClient.invalidateQueries({ queryKey: CHATROOMS_QUERY_KEY });
+      // 이제 내가 멤버다 — 멤버 목록(헤더 아바타 스택)도 낡았다
+      queryClient.invalidateQueries({ queryKey: ['project', String(joined.projectId), 'members'] });
+      toast.success('프로젝트에 참가했습니다.');
+      if (onSuccess) {
+        onSuccess(joined.projectId);
+        return;
+      }
+      router.push(`/projects/${joined.projectId}/dashboard`);
+    },
+    onError: (error) => {
+      const code = error instanceof ApiError ? (error.code ?? '') : '';
+      toast.error(JOIN_ERROR_MESSAGES[code] ?? '프로젝트 참가에 실패했습니다.');
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
-
-    setLoading(true);
-    // Mock API call
-    setTimeout(() => {
-      setLoading(false);
-      router.push('/dashboard');
-    }, 1000);
+    if (!inviteCode.trim()) {
+      toast.error('초대 코드를 입력해주세요.');
+      return;
+    }
+    joinProject(inviteCode.trim());
   };
 
   return (
-    <div className="flex w-full flex-col p-4 sm:p-6 text-left">
-      <h2 className="mb-2 text-lg font-semibold text-text-primary">Join a Project</h2>
-      <p className="mb-6 text-sm text-text-secondary">Enter the code provided by your Project administrator</p>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <div className="flex w-full flex-col text-left">
+      <h1 className="text-text-primary mb-2 text-center text-2xl font-bold">프로젝트 참가하기</h1>
+      <p className="text-text-secondary mb-8 text-center text-sm">
+        전달받은 8자리 초대 코드를 입력하여 프로젝트에 합류하세요.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-md flex-col gap-6">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="projectCode" className="text-sm font-medium text-text-primary">
-            Project Code
+          <label htmlFor="inviteCode" className="text-text-primary text-sm font-medium">
+            초대 코드 <span className="text-error">*</span>
           </label>
           <input
-            id="projectCode"
+            id="inviteCode"
             type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Enter project code"
-            className="rounded-sm border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            value={inviteCode}
+            onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+            placeholder="예: AB3D9F2K"
+            maxLength={8}
+            autoComplete="off"
+            className="border-border bg-bg-primary text-text-primary placeholder:text-text-muted rounded-sm border px-3 py-2 font-mono text-sm tracking-widest uppercase focus:outline-none"
             required
-            disabled={loading}
+            disabled={joining}
           />
         </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-2 w-full rounded-sm bg-btn-primary px-4 py-2 text-sm font-medium text-text-btn transition-colors hover:bg-btn-primary/90 focus:outline-none focus:ring-2 focus:ring-btn-primary focus:ring-offset-2 disabled:opacity-50"
-        >
-          {loading ? 'Joining...' : 'Join'}
-        </button>
+
+        <div className="mt-4 flex w-full gap-2">
+          <Button type="button" variant="secondary" onClick={onBack} className="w-1/3">
+            뒤로
+          </Button>
+          <Button type="submit" isLoading={joining} className="w-2/3">
+            프로젝트 참가
+          </Button>
+        </div>
       </form>
     </div>
   );

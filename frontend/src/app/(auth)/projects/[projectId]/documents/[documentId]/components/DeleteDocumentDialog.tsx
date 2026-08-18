@@ -1,0 +1,54 @@
+'use client';
+
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useParams, useRouter } from 'next/navigation';
+
+import { Button, Dialog, dialog, toast } from '@/components/common';
+import {
+  DOC_ERROR_MESSAGES,
+  DOCUMENT_QUERY_KEY,
+  DocumentDetail,
+  invalidateDocumentViews,
+} from '@/hooks/useDocuments';
+import { api, ApiError } from '@/lib/api';
+
+export function DeleteDocumentDialog({ doc }: { doc: DocumentDetail }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { projectId } = useParams<{ projectId: string }>();
+
+  const { mutate: deleteDocument, isPending: loading } = useMutation({
+    mutationFn: () => api.delete(`/api/documents/${doc.id}`),
+    onSuccess: () => {
+      invalidateDocumentViews(queryClient, projectId);
+      queryClient.removeQueries({ queryKey: DOCUMENT_QUERY_KEY(doc.id) });
+      toast.success('문서를 삭제했습니다.');
+      dialog.close();
+      router.replace(`/projects/${projectId}/documents`);
+    },
+    onError: (error) => {
+      const code = error instanceof ApiError ? (error.code ?? '') : '';
+      toast.error(DOC_ERROR_MESSAGES[code] ?? '문서 삭제에 실패했습니다.');
+    },
+  });
+
+  return (
+    <Dialog>
+      <Dialog.Header>문서 삭제</Dialog.Header>
+      <Dialog.Body>
+        <p className="text-text-secondary text-sm">
+          <span className="text-text-primary font-medium">&lsquo;{doc.title}&rsquo;</span> 문서를
+          삭제할까요? 삭제한 문서는 되돌릴 수 없습니다.
+        </p>
+      </Dialog.Body>
+      <Dialog.Footer>
+        <Button variant="outline" onClick={() => dialog.close()}>
+          취소
+        </Button>
+        <Button variant="danger" isLoading={loading} onClick={() => deleteDocument()}>
+          삭제하기
+        </Button>
+      </Dialog.Footer>
+    </Dialog>
+  );
+}

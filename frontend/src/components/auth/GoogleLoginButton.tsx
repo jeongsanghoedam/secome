@@ -2,15 +2,17 @@
 
 import { useState } from 'react';
 
+import { API_BASE_PATH } from '@/lib/api';
+
 export default function GoogleLoginButton() {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = () => {
     setIsLoading(true);
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.NEXT_PUBLIC_MSW === 'true' && process.env.NODE_ENV === 'development') {
       window.location.href = '/oauth/callback?accessToken=mock-dev-token-12345';
     } else {
-      window.location.href = 'https://i15e105.p.ssafy.io/api/oauth2/authorization/google';
+      window.location.href = `${API_BASE_PATH}/api/oauth2/authorization/google`;
     }
   };
 
@@ -19,11 +21,11 @@ export default function GoogleLoginButton() {
       type="button"
       onClick={handleLogin}
       disabled={isLoading}
-      className="flex w-full items-center justify-center gap-2 rounded-md border border-border bg-bg-primary p-3 text-sm font-medium text-text-primary hover:bg-bg-hover disabled:opacity-50"
+      className="border-btn-outline bg-bg-primary text-text-primary hover:bg-bg-hover flex w-full items-center justify-center gap-2 rounded-md border p-3 text-sm font-medium transition-[transform,background-color] hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-50"
     >
       {isLoading ? (
         <svg
-          className="h-5 w-5 animate-spin text-neutral-600"
+          className="text-text-secondary h-5 w-5 animate-spin"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -43,11 +45,7 @@ export default function GoogleLoginButton() {
           ></path>
         </svg>
       ) : (
-        <svg
-          className="h-5 w-5"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 48 48"
-        >
+        <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
           <path
             fill="#EA4335"
             d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -67,7 +65,7 @@ export default function GoogleLoginButton() {
           <path fill="none" d="M0 0h48v48H0z" />
         </svg>
       )}
-      {isLoading ? 'Loading...' : 'Continue with Google'}
+      {isLoading ? '로딩 중...' : 'Google로 계속하기'}
     </button>
   );
 }

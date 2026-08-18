@@ -14,13 +14,16 @@ public class MemberRegistrationService {
 
     /**
      * 소셜 계정으로 회원을 찾고, 없으면 그 자리에서 가입시킨다.
+     * 이미 있는 회원이면 로그인할 때마다 프로필을 최신 값으로 갱신한다.
      */
     @Transactional
     public Long getOrRegister(SocialMemberRegisterCommand command) {
-        return memberRepository.findByProviderAndOauthId(command.provider(), command.oauthId())
+        Member member = memberRepository.findByProviderAndOauthId(command.provider(), command.oauthId())
                 .orElseGet(() -> memberRepository.save(
-                        Member.register(command.provider(), command.oauthId(), command.email())
-                ))
-                .getId();
+                        Member.register(command.provider(), command.oauthId(), command.email(),
+                                command.name(), command.profileImageUrl())
+                ));
+        member.updateProfile(command.name(), command.profileImageUrl());
+        return member.getId();
     }
 }

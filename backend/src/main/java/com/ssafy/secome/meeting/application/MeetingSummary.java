@@ -13,13 +13,13 @@ public record MeetingSummary(
         Long id,
         String title,
         Instant startAt,
+        /** 종료 완료 시각. 진행 중·예정 회의 목록에서는 null 이다. */
+        Instant endedAt,
         int totalDurationMinutes,
         String hostName,
         int participantCount,
         List<String> topics
 ) {
-
-    private static final String UNKNOWN_HOST = "미정";
 
     public static MeetingSummary of(
             Meeting meeting,
@@ -35,6 +35,7 @@ public record MeetingSummary(
                 meeting.getId(),
                 meeting.getTitle(),
                 meeting.getStartAt(),
+                meeting.getEndedAt(),
                 ordered.stream().mapToInt(Session::getDurationMinutes).sum(),
                 hostName(participants, hostNames),
                 participants.size(),
@@ -46,7 +47,7 @@ public record MeetingSummary(
                 .filter(participant -> participant.getRole() == ParticipantRole.HOST)
                 .map(MeetingParticipant::getMemberId)
                 .findFirst()
-                .map(hostId -> hostNames.getOrDefault(hostId, UNKNOWN_HOST))
-                .orElse(UNKNOWN_HOST);
+                .map(hostNames::get)
+                .orElse(null);
     }
 }

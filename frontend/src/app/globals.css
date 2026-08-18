@@ -1,129 +1,180 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap");
-@import "tailwindcss";
+/* 코드 전용 폰트 — 본문 폰트 교체 대상이 아니라 그대로 유지한다.
+   외부 @import 는 인라인되지 않고 @import 규칙으로 남으므로, 반드시 아래 self-host 폰트보다
+   먼저 와야 한다. (@import 는 다른 규칙보다 앞서야 한다는 CSS 제약) */
+@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap');
+/* 본문 폰트 — Pretendard Variable (self-host, dynamic subset)
+   92개 unicode-range 청크로 쪼개져 있어 브라우저가 실제 렌더링에 필요한 조각만 내려받는다.
+   가변 폰트라 weight 45~920을 파일 하나로 커버한다. */
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import 'tailwindcss';
+
+/* Tailwind v4 는 gitignore 되지 않은 모든 파일에서 클래스 문자열을 긁는다.
+   AGENTS.md 가 규칙 설명으로 적어 둔 잘못된 클래스 예시까지 CSS 로 생성돼
+   빌드가 깨진 적이 있다 — 문서는 스캔에서 뺀다. */
+@source not '../../**/*.md';
+
+/* 조건부 className 의 거짓 분기('hidden')를 스캐너가 놓쳐 CSS 에서 빠진 적이 있다 —
+   탭처럼 마운트를 유지한 채 숨기는 UI 가 기대는 유틸이라 명시적으로 생성을 보장한다. */
+@source inline('hidden');
 
 @theme inline {
   /* ════════════════════════════════════════════════
-     BASE COLORS
-     ════════════════════════════════════════════════ */
+     BASE COLORS — 표면 사다리 (AGENTS.md § 색·표면 규칙)
+     ════════════════════════════════════════════════
+
+     모든 무채색 배경은 아래 5단 사다리에서만 고른다. 웜 그레이(hue ≈ 45°)로
+     통일되어 있고, 단 사이가 눈으로 구분되도록 명도를 계단식으로 깎았다.
+     예전 값은 hover 가 캔버스(tertiary)와 동일했고 active 와도 3% 차이라
+     "지금 어디에 있는지"가 회색조만으로 읽히지 않았다.
+
+       00 #FFFFFF  콘텐츠 표면 — 카드·문서·다이얼로그
+       01 #F8F7F4  사이드바·패널
+       02 #F2F1ED  앱 캔버스 (콘텐츠 뒤 바닥)
+       03 #ECEAE4  hover        (rest 가 00~02 어디든 +1단 이상)
+       04 #E4E1D9  active·선택   (hover 와 반드시 한 단 차이)
+  */
 
   /* Surface */
-  --color-bg-primary: #FFFFFF;
-  /* 메인 콘텐츠 영역 */
-  --color-bg-secondary: #F7F7F5;
-  /* 사이드바·패널 */
-  --color-bg-tertiary: #EFEFED;
-  /* 앱 기본 배경 */
-  --color-bg-hover: #EFEFED;
-  /* hover / active */
-  --color-bg-active: #E8E8E5;
-  /* 선택된 채널·페이지 항목 */
-  --color-border: #E9E9E7;
-  /* 구분선·테두리 */
+  --color-bg-primary: #ffffff;
+  /* 00 — 카드·문서·다이얼로그 */
+  --color-bg-secondary: #f8f7f4;
+  /* 01 — 사이드바·패널 */
+  --color-bg-tertiary: #f2f1ed;
+  /* 02 — 콘텐츠 내부 fill (코드블록·콜아웃·칩·행 hover). 캔버스로 깔지 않는다 */
+  --color-bg-hover: #eceae4;
+  /* 03 — hover 전용. rest 색과 겸용 금지 */
+  --color-bg-active: #e4e1d9;
+  /* 04 — 선택·활성. hover 보다 한 단 진하다 */
+  --color-border: #e7e4dd;
+  /* 표면이 만나는 곳의 구분선. 02½ 단 */
 
-  /* Text */
-  --color-text-primary: #1A1A1A;
-  --color-text-secondary: #6B6B6B;
-  --color-text-muted: #ABABAB;
-  /* placeholder */
-  --color-text-on-accent: #FFFFFF;
-  /* accent 배경 위 텍스트 */
+  /* Text — 웜 잉크 3단. 이 셋 밖의 회색 텍스트 금지 */
+  --color-text-primary: #1b1a17;
+  --color-text-secondary: #6e6a62;
+  --color-text-muted: #a6a198;
+  /* placeholder·장식 전용 (대비 <3:1) — 읽어야 하는 정보에 쓰지 않는다 */
 
-  /* Brand accent  (Discord Blurple 계열) */
-  --color-accent: #5865F2;
-  --color-accent-hover: #4752C4;
-  --color-accent-light: #EEF0FD;
-  /* accent 배경 tint — 활성 채널 bg */
-
-  /* Semantic */
-  --color-success: #2FA84F;
-  --color-warning: #F5A623;
-  --color-error: #E74C3C;
+  /* Semantic — 상태 전달 전용. 장식으로 쓰지 않는다 */
+  --color-success: #2fa84f;
+  --color-warning: #f5a623;
+  --color-error: #e74c3c;
 
   /* Buttons */
-  --color-btn-primary: #1A1A1A;
-  --color-btn-secondary: #6B6B6B;
-  --color-text-btn: #F0F0F0;
+  --color-btn-primary: #1b1a17;
+  --color-btn-primary-text: #ffffff;
+  --color-btn-secondary: #f2f1ed;
+  /* 02 — 흰 카드(00) 위에서도 보이도록 예전(01)보다 한 단 내림 */
+  --color-btn-secondary-hover: #eceae4;
+  /* 03 */
+  --color-btn-secondary-text: #1b1a17;
+  --color-btn-danger: #e74c3c;
+  --color-btn-danger-text: #ffffff;
+  --color-btn-ghost-hover: #eceae4;
+  /* 03 */
+  --color-btn-outline: #dbd8d0;
+  /* 눌리는 것의 테두리 — 정지 표면의 --color-border 보다 한 단 진해 상호작용을 암시 */
 
-
+  /* Brand */
+  --color-logo: #f4e1a1;
+  /* 🦊 로고 배지 배경 — 크롬에서 허용되는 유일한 장식 유채색 */
+  --color-scrim: rgba(27, 26, 23, 0.4);
+  /* 다이얼로그 뒤 차단막 */
   /* ════════════════════════════════════════════════
      MESSAGING
      ════════════════════════════════════════════════ */
 
   /* 읽지 않은 메시지 · 알림 배지 */
-  --color-unread: #1A1A1A;
+  --color-unread: #1b1a17;
   /* 읽지 않은 채널 텍스트 */
-  --color-badge: #E74C3C;
-  /* 멘션 배지 배경 */
-  --color-badge-text: #FFFFFF;
+  --color-badge: #5865f2;
+  /* 멘션 배지 배경 — 기능적 신호라 유채색 허용 */
+  --color-badge-text: #ffffff;
 
   /* 메시지 영역 */
-  --color-msg-hover: #F4F4F2;
-  /* 메시지 행 hover */
-  --color-msg-mention-bg: #FFF8E6;
-  /* @mention 하이라이트 행 배경 */
-  --color-msg-mention-bar: #F5A623;
+  --color-msg-hover: #f2f1ed;
+  /* 메시지 행 hover — 흰 표면(00) 위라 02 로 충분히 구분된다 */
+  --color-msg-mention-bg: #fff8e6;
+  /* @mention 하이라이트 행 배경 (warning 틴트) */
+  --color-msg-mention-bar: #f5a623;
   /* mention 행 왼쪽 강조 바 */
-  --color-msg-own-bg: #F0F0FE;
-  /* 내 DM 메시지 버블 */
-  --color-msg-reaction-bg: #F0F0EF;
-  /* 이모지 리액션 칩 배경 */
-  --color-msg-reaction-active-bg: #EEF0FD;
-  /* 내가 누른 리액션 배경 */
-  --color-msg-thread-line: #E9E9E7;
-  /* 스레드 연결선 */
+  --color-msg-own-bg: #f0f0fe;
+  /* 내 DM 메시지 버블 (badge 틴트) */
+  --color-msg-reaction-bg: #f2f1ed;
+  /* 이모지 리액션 칩 배경 — 02 */
+  --color-msg-reaction-active-bg: #eef0fd;
+  /* 내가 누른 리액션 배경 (badge 틴트) */
+  --color-msg-thread-line: #e7e4dd;
+  /* 스레드 연결선 = --color-border */
 
   /* 온라인 프레즌스 (Discord 4-state) */
-  --color-presence-online: #2FA84F;
+  --color-presence-online: #2fa84f;
   /* 초록 — 온라인 */
-  --color-presence-idle: #F5A623;
+  --color-presence-idle: #f5a623;
   /* 노랑 — 자리비움 */
-  --color-presence-busy: #E74C3C;
+  --color-presence-busy: #e74c3c;
   /* 빨강 — 방해금지 */
-  --color-presence-offline: #ABABAB;
+  --color-presence-offline: #ababab;
   /* 회색 — 오프라인 */
 
+  /* ════════════════════════════════════════════════
+     MEETING  (회의 방 전용)
+     ════════════════════════════════════════════════ */
+
+  /* 라이트 테마 안에서 영상만 다크로 남긴다 — 영상 대비를 지키기 위한 예외 표면 */
+  --color-stage-tile: #1e1e1e;
+  /* 참가자 타일 배경 */
+  --color-stage-tile-empty: #3a3a3a;
+  /* 카메라 off 시 아바타 배경 */
+  --color-stage-video: #000000;
+  /* 화면 공유 letterbox */
+  --color-stage-overlay: rgba(0, 0, 0, 0.6);
+  /* 타일 위 라벨 배경 */
+  --color-stage-on-dark: #ffffff;
+  /* 타일 위 텍스트 */
+  --color-stage-on-dark-muted: rgba(255, 255, 255, 0.6);
+  /* 타일 위 보조 텍스트 */
 
   /* ════════════════════════════════════════════════
      DOCUMENT  (Notion 기능 전용)
      ════════════════════════════════════════════════ */
 
-  --color-bg-callout: #F0F0EF;
-  /* 콜아웃 블록 배경 */
-  --color-bg-code: #F3F3F1;
-  /* 코드블록·인라인 코드 */
-  --color-bg-selection: #D4D8FB;
+  --color-bg-callout: #f2f1ed;
+  /* 콜아웃 블록 배경 — 02 */
+  --color-bg-code: #f2f1ed;
+  /* 코드블록·인라인 코드 — 02 */
+  --color-bg-selection: #d4d8fb;
   /* 텍스트 드래그 선택 */
-  --color-bg-tooltip: #1A1A1A;
-  /* 툴팁 배경 */
+  --color-bg-tooltip: #1b1a17;
+  /* 툴팁 배경 — 다크 표면 예외. 이 위 텍스트만 흰색 허용 */
 
   /* Notion 10색 라벨 팔레트 — text / background 쌍 */
   --color-tag-gray: #787774;
-  --color-tag-gray-bg: #F1F1EF;
-  --color-tag-brown: #9F6B53;
-  --color-tag-brown-bg: #F4EEEE;
-  --color-tag-orange: #D9730D;
-  --color-tag-orange-bg: #FBECDD;
-  --color-tag-yellow: #CB912F;
-  --color-tag-yellow-bg: #FBF3DB;
+  --color-tag-gray-bg: #f1f1ef;
+  --color-tag-brown: #9f6b53;
+  --color-tag-brown-bg: #f4eeee;
+  --color-tag-orange: #d9730d;
+  --color-tag-orange-bg: #fbecdd;
+  --color-tag-yellow: #cb912f;
+  --color-tag-yellow-bg: #fbf3db;
   --color-tag-green: #448361;
-  --color-tag-green-bg: #EDF3EC;
-  --color-tag-blue: #337EA9;
-  --color-tag-blue-bg: #E7F3F8;
-  --color-tag-purple: #9065B0;
-  --color-tag-purple-bg: #F4F0F7;
-  --color-tag-pink: #C14C8A;
-  --color-tag-pink-bg: #FAF0F5;
-  --color-tag-red: #D44C47;
-  --color-tag-red-bg: #FDEBEC;
-
+  --color-tag-green-bg: #edf3ec;
+  --color-tag-blue: #337ea9;
+  --color-tag-blue-bg: #e7f3f8;
+  --color-tag-purple: #9065b0;
+  --color-tag-purple-bg: #f4f0f7;
+  --color-tag-pink: #c14c8a;
+  --color-tag-pink-bg: #faf0f5;
+  --color-tag-red: #d44c47;
+  --color-tag-red-bg: #fdebec;
 
   /* ════════════════════════════════════════════════
      TYPOGRAPHY
      ════════════════════════════════════════════════ */
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Fira Code", "JetBrains Mono", ui-monospace, monospace;
-
+  --font-sans:
+    'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code', 'JetBrains Mono', ui-monospace, monospace;
 
   /* ════════════════════════════════════════════════
      SHAPE
@@ -138,15 +189,20 @@
   --radius-full: 9999px;
   /* 뱃지, 아바타, 온라인 점 */
 
-
   /* ════════════════════════════════════════════════
-     SHADOW
-     ════════════════════════════════════════════════ */
+     SHADOW — 2계층: 정지 / 부유
+     ════════════════════════════════════════════════
 
-  --shadow-card: 0 1px 4px rgba(0, 0, 0, 0.08);
-  --shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.12);
-  --shadow-modal: 0 8px 40px rgba(0, 0, 0, 0.18);
+     그림자는 "떠 있는 정도"를 말한다. 페이지에 붙어 있는 것(정지)과
+     페이지 위에 뜬 것(부유)의 두 계층뿐이고, 부유 안에서만 dropdown < modal 로
+     높이가 갈린다. 색은 잉크(#1B1A17) 기반 — 검정 그림자는 웜 그레이 위에서 차갑게 뜬다. */
 
+  --shadow-card: 0 1px 2px rgba(27, 26, 23, 0.05);
+  /* 정지 — 흰 표면(00)이 흰 바닥(00) 위에 놓일 때만. 평소엔 배경차·테두리가 구분을 맡는다 */
+  --shadow-dropdown: 0 8px 24px rgba(27, 26, 23, 0.12);
+  /* 부유 — 드롭다운·팝오버·토스트 */
+  --shadow-modal: 0 16px 48px rgba(27, 26, 23, 0.18);
+  /* 부유(차단) — 다이얼로그. 스크림과 함께 쓴다 */
 
   /* ════════════════════════════════════════════════
      MOTION
@@ -157,7 +213,6 @@
   --transition-base: 200ms ease;
   /* 패널·아코디언 토글 */
 
-
   /* ════════════════════════════════════════════════
      Z-INDEX
      ════════════════════════════════════════════════ */
@@ -166,42 +221,77 @@
   --z-modal: 200;
   --z-toast: 300;
 
-
   /* ════════════════════════════════════════════════
      LAYOUT  (Slack/Discord 3-column + Notion 문서 뷰)
      ════════════════════════════════════════════════ */
 
-  --thread-panel-width: 360px;
+  /* 레이아웃 치수도 rem 이다 — 배율을 올리면 콘텐츠와 함께 커져야 비율이 유지된다.
+     값은 루트 16px 기준 360·48·900px 와 같다. */
+  --thread-panel-width: 22.5rem;
   /* 스레드·상세 패널 (우측) */
-  --topbar-height: 48px;
+  --timeline-detail-width: 28rem;
+  /* 타임라인 상세 패널 — 넓은 화면(xl)에서만 여기까지 넓힌다. 스레드 패널(360px)은
+     한 줄짜리 메시지 기준이라, 본문+근거를 두 줄로 펴는 상세에서는 줄이 너무 자주 접힌다.
+     값은 루트 16px 기준 448px 와 같다. */
+  --topbar-height: 3rem;
   /* 상단 네비게이션 바 */
 
-  --content-max-width: 900px;
+  --content-max-width: 56.25rem;
   /* 문서 본문 최대 너비 */
 
+  /* ════════════════════════════════════════════════
+     SPACING  (base 4px = 0.25rem)
+     ════════════════════════════════════════════════
+
+     rem 으로 적는다 — px 로 박으면 p-1~8·gap-1~8·h-8 처럼 가장 많이 쓰는 단이
+     루트 글자 크기를 무시한다. 그러면 아래 html 의 앱 배율도, 사용자의 브라우저 글꼴
+     확대 설정도 "글자만 커지고 여백은 그대로"가 되어 레이아웃이 어긋난다.
+     값은 루트 16px 기준 4·8·12…px 와 정확히 같다. */
+
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-5: 1.25rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
 
   /* ════════════════════════════════════════════════
-     SPACING  (base 4px)
+     TYPOGRAPHY
      ════════════════════════════════════════════════ */
 
-  --spacing-1: 4px;
-  --spacing-2: 8px;
-  --spacing-3: 12px;
-  --spacing-4: 16px;
-  --spacing-5: 20px;
-  --spacing-6: 24px;
-  --spacing-8: 32px;
+  /* H3(15px)의 유틸. Tailwind 기본 스케일에 15px 가 없어서 text-[15px] 임의 값이
+     퍼지고 있었다 — 임의 px 는 스케일을 우회하고 브라우저 폰트 설정도 무시한다.
+     그 외 단계는 기본 유틸을 쓴다: H1=text-2xl, H2=text-lg, Body=text-sm, Caption=text-xs */
+  --text-h3: 0.9375rem;
+  --text-h3--line-height: 1.5;
+
+  /* 문서 제목(노션식 40px) — 본문 UI 스케일 밖의 단 하나뿐인 예외.
+     em 이라 문서 표면(.doc-surface)의 글자 크기를 따라간다 = 문서 배율에 반응한다.
+     2.8571em × 14px = 40px. */
+  --text-doc-title: 2.8571em;
+  --text-doc-title--line-height: 1.25;
 }
 
 /* ────────────────────────────────────────────────
    GLOBAL BASE STYLES
    ──────────────────────────────────────────────── */
 
+/* 앱 배율 — 요소가 자잘해서 읽기 어렵다는 피드백에, 브라우저 배율 110% 가 더 낫다는
+   의견이 모여 그 상태를 기본값으로 굳혔다. rem·em 으로 짠 모든 크기가 여기에 걸린다.
+
+   px 가 아니라 % 여야 한다: px 로 박으면 사용자가 브라우저에서 키운 기본 글꼴이
+   무력화된다(접근성 회귀). % 는 그 값에 곱해진다. */
+html {
+  font-size: 110%;
+}
+
 body {
   background-color: var(--color-bg-primary);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
-  font-size: 14px;
+  /* 클래스 없는 상속 텍스트의 기준 — text-sm 과 같은 값(rem)이라 배율을 따라간다 */
+  font-size: var(--text-sm);
   line-height: 1.6;
 }
 
@@ -216,5 +306,375 @@ code,
 kbd,
 pre {
   font-family: var(--font-mono);
-  font-size: 13px;
+  /* 본문보다 한 단 작게. rem = 루트 16px 기준 13px */
+  font-size: 0.8125rem;
+}
+
+/* ────────────────────────────────────────────────
+   ANIMATIONS
+   ──────────────────────────────────────────────── */
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fade-slide {
+  animation: fadeSlideIn 0.3s ease-out forwards;
+}
+
+@keyframes fadeInStep {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.animate-fade-in-step {
+  animation: fadeInStep 0.3s ease-out forwards;
+}
+
+/* ────────────────────────────────────────────────
+   TIPTAP EDITOR CONTENT
+   ──────────────────────────────────────────────── */
+
+/* 문서 읽기·쓰기 표면 — **문서 배율(--doc-scale)의 경계**.
+   rem 은 언제나 루트 기준이라 하위 트리만 키울 수 없다. 그래서 이 표면의 글자 크기를
+   배율로 정하고, 안쪽 문서 스타일(아래 .tiptap · 제목 토큰)을 모두 em 배수로 짜서
+   이 값을 따라가게 한다. --doc-scale 이 없는 곳(회의록·채팅)은 1 로 떨어져 그대로다. */
+.doc-surface {
+  font-size: calc(var(--doc-scale, 1) * var(--text-sm));
+}
+
+/* 아래 크기는 전부 em 이다 — 문서 배율에 반응해야 하기 때문이다.
+   각 값은 "그 요소 자신의 글자 크기" 기준이라(margin 은 font-size 배수),
+   주석의 px 는 기준 글자 14px 에서의 환산값이다. rem 을 섞으면 배율에서 어긋난다. */
+.tiptap {
+  outline: none;
+}
+.tiptap h2 {
+  font-size: 1.7143em; /* 24px */
+  font-weight: 700;
+  margin-top: 1em; /* 24px */
+  margin-bottom: 0.3333em; /* 8px */
+}
+.tiptap h3 {
+  font-size: 1.2857em; /* 18px */
+  font-weight: 600;
+  margin-top: 1.1111em; /* 20px */
+  margin-bottom: 0.4444em; /* 8px */
+}
+.tiptap h4 {
+  font-size: 1.0714em; /* 15px */
+  font-weight: 600;
+  margin-top: 1.0667em; /* 16px */
+  margin-bottom: 0.2667em; /* 4px */
+}
+.tiptap p {
+  margin-top: 0.5714em; /* 8px */
+  margin-bottom: 0.5714em;
+}
+.tiptap ul,
+.tiptap ol {
+  padding-left: 1.7143em; /* 24px */
+  margin-top: 0.5714em; /* 8px */
+  margin-bottom: 0.5714em;
+}
+.tiptap ul {
+  list-style: disc;
+}
+.tiptap ol {
+  list-style: decimal;
+}
+/* 코드는 본문보다 한 단 작다(13/14). 전역 code 규칙은 rem 이라 문서 배율을 못 따라오므로
+   문서 안에서만 em 으로 덮는다. pre > code 는 pre 에서 이미 줄어든 크기를 물려받아야
+   한다 — 1em 으로 끊지 않으면 중첩되어 두 번 작아진다. */
+.tiptap code {
+  font-size: 0.9286em; /* 13px */
+  background-color: var(--color-bg-code);
+  border-radius: 4px;
+  padding: 0.1538em 0.3077em; /* 2px 4px */
+}
+.tiptap pre {
+  font-size: 0.9286em; /* 13px */
+  background-color: var(--color-bg-code);
+  border-radius: var(--radius-sm);
+  padding: 0.9231em 1.2308em; /* 12px 16px */
+  margin-top: 0.6154em; /* 8px */
+  margin-bottom: 0.6154em;
+  overflow-x: auto;
+}
+.tiptap pre code {
+  font-size: 1em;
+  background-color: transparent;
+  padding: 0;
+}
+.tiptap a {
+  color: var(--color-tag-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ────────────────────────────────────────────────
+   CHAT MARKDOWN — 작성기(tiptap)·수신 메시지(react-markdown) 공용, 채팅 스케일
+   작성기 루트에는 .tiptap 도 붙으므로, 문서 스케일을 이기도록 .tiptap 블록보다 뒤에 둔다.
+   ──────────────────────────────────────────────── */
+
+.chat-markdown h1 {
+  font-size: 1.125rem; /* 18px */
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown h2 {
+  font-size: 1rem; /* 16px */
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown h3 {
+  font-size: 0.9375rem; /* 15px */
+  font-weight: 600;
+  margin: var(--spacing-2) 0 var(--spacing-1);
+}
+.chat-markdown p {
+  margin: 0;
+  /* 마크다운 soft break(\n 한 번)는 공백으로 접힌다 — 채팅에서는 줄바꿈으로 보여야 한다 */
+  white-space: pre-wrap;
+}
+.chat-markdown li {
+  white-space: pre-wrap;
+}
+.chat-markdown p + p {
+  margin-top: var(--spacing-1);
+}
+.chat-markdown ul,
+.chat-markdown ol {
+  padding-left: var(--spacing-5);
+  margin: var(--spacing-1) 0;
+}
+.chat-markdown ul {
+  list-style: disc;
+}
+.chat-markdown ol {
+  list-style: decimal;
+}
+.chat-markdown code {
+  background-color: var(--color-bg-code);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.chat-markdown pre {
+  background-color: var(--color-bg-code);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-2) var(--spacing-3);
+  margin: var(--spacing-1) 0;
+  overflow-x: auto;
+}
+.chat-markdown pre code {
+  background-color: transparent;
+  padding: 0;
+}
+.chat-markdown a {
+  color: var(--color-tag-blue);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.chat-markdown blockquote {
+  border-left: 3px solid var(--color-border);
+  padding-left: var(--spacing-3);
+  margin: var(--spacing-1) 0;
+  color: var(--color-text-secondary);
+}
+.chat-markdown hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: var(--spacing-2) 0;
+}
+/* GFM 표 — 개발자 대상 채팅이라 표가 자주 나온다 */
+.chat-markdown table {
+  border-collapse: collapse;
+  margin: var(--spacing-2) 0;
+}
+.chat-markdown th,
+.chat-markdown td {
+  border: 1px solid var(--color-border);
+  padding: var(--spacing-1) var(--spacing-2);
+}
+
+/* 이모지 전송 파티클 — 보낸 이모지 메시지에서 솟아오르며 사라진다.
+   fill-mode 는 반드시 both: backwards 로 delay 동안 0%(투명)를 유지하고,
+   forwards 로 끝난 뒤에도 100%(투명)에 머문다 — forwards 가 빠지면 먼저 끝난
+   파티클이 DOM 정리 전까지 원위치에 불투명하게 되살아난다. */
+@keyframes emoji-burst {
+  0% {
+    transform: translate(-50%, 0) scale(0.5);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--burst-x, 0px)), -72px) scale(1.2);
+    opacity: 0;
+  }
+}
+.emoji-burst {
+  animation: emoji-burst 900ms ease-out both;
+}
+
+/* ────────────────────────────────────────────────
+   LANDING — 첫인상 화면(랜딩 · 로그인) 전용 모션
+
+   제품 화면은 조용해야 하지만 첫인상 화면은 "무엇을 하는 도구인지" 눈으로 보여줘야 한다.
+   색은 그대로 토큰만 쓰고, 움직임으로만 표현한다.
+   .landing 안에서만 도는 애니메이션이라 접근성 스위치도 여기서 한 번에 끈다 —
+   그래서 로그인 화면도 같은 클래스를 붙인다.
+   ──────────────────────────────────────────────── */
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+/* 스크롤로 들어올 때 한 번. both: delay 동안 투명을 유지하고 끝난 뒤 제자리에 머문다 */
+.animate-landing-rise {
+  animation: landing-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(var(--landing-tilt, 0deg));
+  }
+  50% {
+    transform: translate3d(0, -1.25rem, 0) rotate(calc(var(--landing-tilt, 0deg) + 6deg));
+  }
+}
+.animate-landing-float {
+  animation: landing-float 9s ease-in-out infinite;
+}
+
+@keyframes landing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 도형·궤도 회전. transform-box 를 fill-box 로 둬야 SVG 안에서 자기 중심으로 돈다 */
+.animate-landing-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-spin 24s linear infinite;
+}
+.animate-landing-spin-reverse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-spin 18s linear infinite reverse;
+}
+/* 궤도를 도는 점. fill-box(자기 bbox)로 두면 점이 제자리에서 돌아 버린다 —
+   view-box 여야 transform-origin 을 viewBox 좌표(원의 중심)로 줄 수 있다. */
+.animate-landing-orbit {
+  transform-box: view-box;
+  animation: landing-spin 9s linear infinite;
+}
+
+/* 점선이 선을 따라 흐른다 — 연결의 방향을 보여주는 가장 싼 방법 */
+@keyframes landing-dash {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+.animate-landing-dash {
+  animation: landing-dash 3s linear infinite;
+}
+
+/* 세션 진행 표시 — 채움과 재생 헤드를 한 요소로 합친다.
+   예전에는 블록마다 delay 를 달리 준 채움 3개 + 재생 헤드 1개가 각자 돌아서,
+   시작 타이밍이 어긋나며 툭툭 끊겨 보였다. 하나가 훑으면 어긋날 곳이 없다.
+   transform 대신 width 를 움직인다 — scaleX 로 늘리면 오른쪽 경계선(재생 헤드)도
+   함께 눌려 얇아진다. */
+@keyframes landing-sweep {
+  0% {
+    width: 0;
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    width: 100%;
+    opacity: 0;
+  }
+}
+.animate-landing-sweep {
+  animation: landing-sweep 7s ease-in-out infinite;
+}
+
+/* 그래프 노드가 차례로 숨을 쉰다 — 지식이 살아 있다는 신호 */
+@keyframes landing-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+}
+.animate-landing-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-pulse 3.2s ease-in-out infinite;
+}
+
+/* 점 격자가 아주 느리게 흐른다. 배경이 "정지 화면"이 아니라는 것만 알린다 */
+@keyframes landing-grid {
+  to {
+    background-position: var(--landing-grid-size) var(--landing-grid-size);
+  }
+}
+.landing-grid {
+  --landing-grid-size: 1.5rem;
+  background-image: radial-gradient(circle, var(--color-border) 1px, transparent 1px);
+  background-size: var(--landing-grid-size) var(--landing-grid-size);
+  animation: landing-grid 12s linear infinite;
+}
+
+/* 움직임에 민감한 사용자에게는 정지 화면을 준다 — 배치는 그대로 유지된다 */
+@media (prefers-reduced-motion: reduce) {
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 단계를 잇는 세로선 — 점선이 아래로 흐른다. SVG 없이 배경만으로 만든다 */
+@keyframes landing-flow {
+  to {
+    background-position-y: 0.5rem;
+  }
+}
+.landing-flow {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--color-badge) 0 0.25rem,
+    transparent 0.25rem 0.5rem
+  );
+  opacity: 0.45;
+  animation: landing-flow 1.2s linear infinite;
 }

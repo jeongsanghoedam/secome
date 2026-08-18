@@ -1,5 +1,6 @@
 package com.ssafy.secome.project.application;
 
+import com.ssafy.secome.chat.application.ChatRoomProvisioningService;
 import com.ssafy.secome.project.application.CreateProjectCommand.InterviewAnswerCommand;
 import com.ssafy.secome.project.domain.Project;
 import com.ssafy.secome.project.domain.ProjectInterviewAnswer;
@@ -19,6 +20,7 @@ public class ProjectCreationService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectInterviewAnswerRepository projectInterviewAnswerRepository;
+    private final ChatRoomProvisioningService chatRoomProvisioningService;
 
     @Transactional
     public Project createProject(CreateProjectCommand command) {
@@ -30,8 +32,9 @@ public class ProjectCreationService {
         for (int i = 0; i < answers.size(); i++) {
             InterviewAnswerCommand answer = answers.get(i);
             projectInterviewAnswerRepository.save(
-                    ProjectInterviewAnswer.create(project.getId(), answer.questionKey(), answer.answerText(), i));
+                    ProjectInterviewAnswer.create(project.getId(), answer.questionText(), answer.answerText(), i));
         }
+        chatRoomProvisioningService.createFor(project.getId(), command.leaderId());
         return project;
     }
 }

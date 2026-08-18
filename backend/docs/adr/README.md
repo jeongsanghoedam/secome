@@ -71,3 +71,19 @@
 | [0002](0002-jwt-oauth2-authentication.md) | JWT·OAuth2 인증 모델 | Accepted |
 | [0003](0003-postgresql.md) | PostgreSQL 채택 | Accepted |
 | [0004](0004-common-error-response.md) | 공통 예외 응답 형식 | Accepted |
+| [0005](0005-meeting-end-consistency.md) | 회의 종료(`/end`)의 DB·LiveKit 정합성 처리 | Proposed |
+| [0006](0006-notification-domain-dependency.md) | 알림 도메인 의존 방식 | Accepted |
+| [0007](0007-flyway-schema-migration.md) | 스키마 관리를 Flyway로 전환하고 FK를 DB 제약으로 명시 | Accepted |
+| [0008](0008-meeting-join-cutoff-by-explicit-end.md) | 회의 입장 마감 기준을 명시적 종료로 통일 | Accepted |
+| [0009](0009-host-disconnect-on-demand-self-claim.md) | 호스트 부재 시 참가자 본인의 온디맨드 셀프 클레임 허용 | Accepted |
+| [0010](0010-exception-boundary-and-ceiling.md) | 예외 전략: 경계에서 변환하고, 레이어마다 상한을 둔다 | Proposed |
+| [0011](0011-core-document-draft-domain-boundary.md) | 핵심 문서·변경 초안(Draft)·변경 이력의 도메인 경계 | Proposed |
+| [0012](0012-folder-entity-over-document-self-reference.md) | 문서 자기참조 대신 폴더 엔티티로 계층을 표현한다 | Accepted |
+| [0013](0013-outbound-port-for-external-systems.md) | 외부 시스템 연결은 `application` 이 소유한 포트 뒤에 둔다 | Proposed |
+| [0014](0014-thin-project-assistant-integration.md) | 챗봇(프로젝트 어시스턴트) 연동은 얇게 둔다 | Proposed |
+| [0015](0015-support-package-for-shared-technical-ports.md) | 도메인 둘 이상이 쓰는 기술 기능은 `support` 에 둔다 | Proposed |
+| [0016](0016-public-upload-bucket-without-access-control.md) | 업로드 파일은 익명 읽기 + 만료 없는 주소로 연다 | Proposed |
+| [0017](0017-markdown-as-single-content-format.md) | 본문 저장 포맷을 마크다운으로 통일한다 (WYSIWYG 입력은 유지) | Proposed |
+| [0018](0018-ai-call-rate-limit.md) | AI 호출 제한은 회원별 요청 횟수를 고정 윈도로 세고, 메모리에 둔다 | Proposed |
+| [0019](0019-timeline-domain-with-readers.md) | 연혁은 별도 도메인으로 두고, 타 도메인은 Reader 로만 읽는다 | Proposed |
+| [0020](0020-timeline-entry-body-as-json.md) | 연혁 항목 본문을 정규화하지 않고 JSON 으로 저장한다 | Proposed |

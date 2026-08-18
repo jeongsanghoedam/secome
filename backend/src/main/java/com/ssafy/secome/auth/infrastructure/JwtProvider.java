@@ -48,6 +48,10 @@ public class JwtProvider {
         return Instant.now().plusMillis(refreshTokenExpiry);
     }
 
+    public long getAccessTokenExpirySeconds() {
+        return accessTokenExpiry / 1000;
+    }
+
     private JwtBuilder builder(Long memberId, String type, long expiry) {
         Date now = new Date();
         return Jwts.builder()

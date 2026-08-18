@@ -1,6 +1,13 @@
 server:
   servlet:
     context-path: /api
+    # 세션 쿠키 Path 를 명시적으로 루트로 넓힌다. 기본값(context-path)이면
+    # dev 처럼 Caddy 가 프록시 단에서 prefix(/dev)를 떼고 넘기는 환경에서,
+    # 브라우저가 실제로 보는 경로(/dev/api/...)와 쿠키 Path(/api)가 어긋나
+    # OAuth 콜백에서 세션을 못 찾는다(authorization_request_not_found).
+    session:
+      cookie:
+        path: /
   forward-headers-strategy: framework
 
 spring:
@@ -17,8 +24,27 @@ spring:
       - optional:file:../.env[.properties]
       - optional:file:./.env[.properties]
 
+  # 기본값이 파일 1MB 라 안 올리면 업로드가 전부 막힌다.
+  #
+  # 이 상한은 프로퍼티 한 벌뿐이라 용처별로 나눌 수 없다. 그래서 가장 큰 용처(채팅 첨부)에
+  # 맞추고, 더 작아야 하는 것은 도메인이 검증한다 — 대표 이미지는 5MB
+  # (ProjectImage.MAX_BYTES). 여기를 넘으면 우리 코드에 닿기 전에 Spring 이 거부하므로
+  # 도메인 예외가 아니라 COMMON_006 이 나간다.
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
   jpa:
     open-in-view: false
+
+  flyway:
+    # 브랜치를 나눠 작업하면 마이그레이션 버전은 "만든 순서"로 매겨지고 DB 에는
+    # "머지된 순서"로 적용된다. 늦게 머지된 브랜치가 더 작은 버전을 들고 오면
+    # 기본 설정(out-of-order=false)은 이걸 "빠진 마이그레이션"으로 보고 부팅을
+    # 거부한다 — 타임스탬프 버전은 번호 충돌만 막고 이 역전은 막지 못한다.
+    # 늦게 도착한 낮은 버전도 그 시점에 적용한다.
+    out-of-order: true
 
   # 시크릿과 환경별로 갈리는 값은 프로파일 쪽에 둔다. 여기는 어디서나 같은 값만.
   security:
@@ -36,6 +62,23 @@ jwt:
   # 단위는 밀리초.
   access-token-expiry: ${JWT_ACCESS_TOKEN_EXPIRY:1800000}      # 30분
   refresh-token-expiry: ${JWT_REFRESH_TOKEN_EXPIRY:1209600000} # 14일
+
+# 회원 한 명이 AI 를 얼마나 자주 부를 수 있는지. 아래 기본값이 운영 값이다.
+#
+# 환경 변수로 연 이유는 dev 배포에서 한도를 사실상 풀어야 하기 때문이다. dev 와 prod 는 같은
+# prod 프로파일로 뜨므로(docker-compose.dev.yml) 프로파일로는 갈릴 수 없다. dev 값은 Jenkins
+# Credential(secome-dev-env)이 배포 때 만드는 .env.dev 에 있다. prod 에 변수가 없으면 아래
+# 기본값을 그대로 쓴다.
+#
+# 분 한도가 10 인 근거: 회의 종료 직후가 세 기능(회의록 → 문서 갱신 추천 → 어시스턴트 질문)을
+# 연달아 쓰는 시점이라, 낮게 잡으면 악용자가 아니라 성실한 사용자가 걸린다. 막으려는 건 무한
+# 재시도와 스크립트 남용이고 그건 분당 수십 회부터라, 10 회로 둬도 방어력은 그대로다.
+#
+# 시간 한도는 분 한도의 짝이다 — 이유는 AiCallQuota 주석에 있다.
+ai:
+  rate-limit:
+    per-minute: ${AI_RATE_LIMIT_PER_MINUTE:10}
+    per-hour: ${AI_RATE_LIMIT_PER_HOUR:30}
 
 management:
   endpoints:

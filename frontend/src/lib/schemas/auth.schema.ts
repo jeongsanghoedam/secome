@@ -5,8 +5,8 @@ import { z } from 'zod';
  * Used for standard email/password authentication
  */
 export const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  email: z.string().email('유효하지 않은 이메일 주소입니다.'),
+  password: z.string().min(8, '비밀번호는 8자 이상이어야 합니다.'),
   rememberMe: z.boolean().optional().default(false),
 });
 
@@ -16,11 +16,11 @@ export const loginSchema = z.object({
  */
 export const registerSchema = loginSchema
   .extend({
-    name: z.string().min(2, 'Name must be at least 2 characters'),
+    name: z.string().min(2, '이름은 2자 이상이어야 합니다.'),
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords don't match",
+    message: '비밀번호가 일치하지 않습니다.',
     path: ['confirmPassword'],
   });
 
